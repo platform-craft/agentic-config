@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from agentic_watchdog.policy import PolicyError, load_policy
-from watchdog import BASE_FORBIDDEN
+from agentic_watchdog.engine import ONCE, STOP, decide
 
 TODAY = dt.date(2026, 11, 27)
 GRANT = """
@@ -32,10 +32,9 @@ class PolicyTest(unittest.TestCase):
         g = self.write("grants.toml", grants) if grants is not None else None
         return load_policy(self.write("project.toml", project), g, today=TODAY)
 
-    def test_defaults_keep_base_forbidden_first(self):
-        p = self.load('extra_forbidden = ["gh\\\\s+release"]')
-        self.assertEqual(p.forbidden[: len(BASE_FORBIDDEN)], tuple(BASE_FORBIDDEN))
-        self.assertEqual(p.forbidden[-1], "gh\\s+release")
+    def test_defaults_and_extra_forbidden(self):
+        p = self.load('extra_forbidden = ["^gh release"]')
+        self.assertEqual(p.forbidden, ("^gh release",))
         self.assertEqual((p.mode, p.hung_minutes, p.max_unpublished_lines), ("denylist", 25, 700))
 
     def test_project_keys(self):
@@ -49,15 +48,14 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(p.unpublished_exclude, ("*.lock",))
 
     def test_deny_and_worktrees(self):
-        p = self.load('deny = [["gh", "release"]]\n[[target]]\nlabel = "A"\ndirectory = "/w/a/sub"\n'
+        p = self.load('deny = ["^gh release"]\nallowed_dirs = ["/scratch"]\n[[target]]\nlabel = "A"\ndirectory = "/w/a/sub"\n'
                       'worktree = "/w/a"\n[[target]]\nlabel = "B"\ndirectory = "/w/b"')
-        self.assertTrue(p.denied(["gh", "release", "create"]))
-        self.assertFalse(p.denied(["gh", "pr"]))
+        self.assertEqual((p.deny, p.allowed_dirs), (("^gh release",), ("/scratch",)))
         self.assertEqual((p.worktree_for("A"), p.worktree_for("B"), p.worktree_for("C")),
                          ("/w/a", "/w/b", None))
 
     def test_rejects_bad_project(self):
-        for text in ('mode = "yolo"', 'extra_forbidden = ["("]', 'allow = [[]]', 'deny = ["gh"]',
+        for text in ('mode = "yolo"', 'extra_forbidden = ["("]', 'allow = [[]]', 'deny = ["("]', 'allowed_dirs = ["rel"]',
                      '[[grant]]\nid = "x"', '[[target]]\nlabel = "A"'):
             with self.subTest(text=text), self.assertRaises(PolicyError):
                 self.load(text)
@@ -88,6 +86,18 @@ class PolicyTest(unittest.TestCase):
         for text in bad:
             with self.subTest(text=text), self.assertRaises(PolicyError):
                 self.load(grants=text)
+
+
+    def test_engine_reads_policy(self):
+        p = self.load('deny = ["^gh release"]\nextra_forbidden = ["^curl "]\n[[target]]\nlabel = "A"\ndirectory = "/work/impl_a"',
+                      GRANT.format(end='until = "task-close"').replace('["./proof.sh"]', '["curl", "localhost"]'))
+        def bash(cmd):
+            return decide({"harness": "claude", "label": "A", "cwd": "/work/impl_a", "root": "/work/impl_a",
+                           "tool": "bash", "command": cmd}, p)[:2]
+        self.assertEqual(bash("gh release create v1"), ("deny", "denied"))
+        self.assertEqual(bash("curl example.com"), (STOP, "forbidden"))
+        self.assertEqual(bash("curl localhost && git status"), (ONCE, ""))
+        self.assertEqual(bash("git push origin main"), (STOP, "forbidden"))
 
 
 if __name__ == "__main__":

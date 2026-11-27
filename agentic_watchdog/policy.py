@@ -1,6 +1,7 @@
-"""Layered watchdog policy: the built-in forbidden list, then project rules, then user grants.
+"""Layered watchdog policy: the engine's built-in forbidden list, then project rules, then user grants.
 
-Each layer can only add to the forbidden list; nothing removes a built-in pattern. A grant is
+The engine always applies its own BASE_FORBIDDEN; `Policy.forbidden` holds only the project's
+additions, so nothing here can remove a built-in pattern. A grant is
 standing permission that the user gave in words: it records those words, it names one directory
 glob and one command prefix, and it ends on a date or when the task closes. A director never
 writes a grant the user did not approve.
@@ -12,11 +13,6 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-
-try:
-    from .engine import BASE_FORBIDDEN
-except ImportError:  # until engine.py lands; the list is still defined in the CLI
-    from watchdog import BASE_FORBIDDEN
 
 MODES = ("denylist", "allowlist")
 TASK_CLOSE = "task-close"
@@ -41,10 +37,15 @@ class Grant:
 
 @dataclass(frozen=True)
 class Policy:
+    """The duck-typed policy `engine.decide` reads: mode, forbidden, deny, allow, allowed_dirs,
+    grant_for. `forbidden` and `deny` are regexes on one simple command; `allow` holds argv
+    prefixes."""
+
     mode: str
     forbidden: tuple[str, ...]
     allow: tuple[tuple[str, ...], ...]
-    deny: tuple[tuple[str, ...], ...]
+    deny: tuple[str, ...]
+    allowed_dirs: tuple[str, ...]
     worktrees: dict[str, str]
     grants: tuple[Grant, ...]
     dropped: tuple[str, ...]
@@ -58,9 +59,6 @@ class Policy:
 
     def allowed(self, argv: list[str]) -> bool:
         return _prefixed(argv, self.allow)
-
-    def denied(self, argv: list[str]) -> bool:
-        return _prefixed(argv, self.deny)
 
     def worktree_for(self, label: str) -> str | None:
         """The root a target's cwd and workdir must stay inside (the raw-text checks use it)."""
@@ -106,6 +104,18 @@ def _grant(raw: dict, today: dt.date) -> Grant | None:
     return Grant(gid, words, directory, _argv(raw.get("argv"), f"grant {gid}"), expires, until)
 
 
+def _regexes(cfg: dict, key: str) -> tuple[str, ...]:
+    pats = cfg.get(key, [])
+    if not isinstance(pats, list):
+        raise PolicyError(f"{key}: expected a list of regexes")
+    for pat in pats:
+        try:
+            re.compile(pat)
+        except (re.error, TypeError) as e:
+            raise PolicyError(f"{key}: bad pattern {pat!r}") from e
+    return tuple(pats)
+
+
 def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
                 today: dt.date | None = None) -> Policy:
     today = today or dt.date.today()
@@ -115,14 +125,12 @@ def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
     mode = cfg.get("mode", "denylist")
     if mode not in MODES:
         raise PolicyError(f"mode must be one of {MODES}")
-    extra = cfg.get("extra_forbidden", [])
-    for pat in extra:
-        try:
-            re.compile(pat)
-        except (re.error, TypeError) as e:
-            raise PolicyError(f"extra_forbidden: bad pattern {pat!r}") from e
+    extra = _regexes(cfg, "extra_forbidden")
+    deny = _regexes(cfg, "deny")
     allow = tuple(_argv(a, "allow") for a in cfg.get("allow", []))
-    deny = tuple(_argv(a, "deny") for a in cfg.get("deny", []))
+    allowed_dirs = cfg.get("allowed_dirs", [])
+    if not isinstance(allowed_dirs, list) or not all(isinstance(d, str) and d.startswith("/") for d in allowed_dirs):
+        raise PolicyError("allowed_dirs: expected a list of absolute paths")
     worktrees = {}
     for t in cfg.get("target", []):
         if not isinstance(t.get("label"), str) or not isinstance(t.get("directory"), str):
@@ -146,9 +154,10 @@ def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
 
     return Policy(
         mode=mode,
-        forbidden=tuple(BASE_FORBIDDEN) + tuple(extra),
+        forbidden=extra,
         allow=allow,
         deny=deny,
+        allowed_dirs=tuple(allowed_dirs),
         worktrees=worktrees,
         grants=tuple(grants),
         dropped=tuple(dropped),
