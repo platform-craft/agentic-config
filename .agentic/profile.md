@@ -37,7 +37,7 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 - Usage docs: `docs/usage.md`. Pull request template: none; use the Gate 7 sections.
 - `.claude/` is ignored by the machine-wide gitignore. The wrappers in `.claude/agents/*.md` are tracked: stage them with `git add -f -- <path>`.
 - Worktrees: siblings of `main/` under the repository folder, one per branch.
-- Host: Gitea, `platformcraft/agentic-watchdog`; the API token is `GITEA_CLAUDE_ACCESS_TOKEN` for Claude Code sessions.
+- Host: Gitea, `platformcraft/agentic-config`; the API token is `GITEA_CLAUDE_ACCESS_TOKEN` for Claude Code sessions.
 
 ## Recurring review findings
 
