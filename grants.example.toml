@@ -1,0 +1,20 @@
+# Standing grants: permission the user gave in words. Keep the real file outside the repository.
+# Only the user creates a grant. A director adds one only after the user approved it in words,
+# and quotes those words here. Every grant ends: on a date (expires) or when the task closes
+# (until = "task-close"; the director deletes it then). Expired grants are ignored.
+
+[[grant]]
+id = "proof-reruns"
+approved_by = "user"
+user_words = "Allow proof reruns"
+directory = "/home/you/dev/project/impl_*"  # fnmatch glob on the agent's working directory
+argv = ["./proof.sh"]                        # command prefix, matched token by token
+until = "task-close"
+
+[[grant]]
+id = "refresh-references"
+approved_by = "user"
+user_words = "you can refresh the references in that worktree today"
+directory = "/home/you/dev/project/.worktrees/refs"
+argv = ["./gradlew", "-PrefreshReferences=true"]
+expires = 2026-11-28

@@ -26,3 +26,29 @@ Run it in slices (`--slice 480`) under whatever supervises the director: a model
 the STOP line and reports, or a user service. Exit code 10 is a stop; 0 is a slice that ended
 quietly. Configuration: `watchdog.example.toml`. Keep real configurations out of the repository,
 since they hold machine paths.
+
+## Layered policy (`agentic_watchdog/policy.py`)
+
+`load_policy(project_toml, grants_toml=None)` builds one policy from three layers. Each layer
+can only add restrictions or record permission the user gave; nothing removes a built-in pattern.
+
+1. **Built-in:** `BASE_FORBIDDEN` from the engine, always first.
+2. **Project** (the watchdog configuration file):
+   - `mode`: `denylist` (default) or `allowlist`.
+   - `extra_forbidden`: regexes added to the built-in list.
+   - `allow`: command prefixes as token lists, for example `[["git", "status"]]`.
+   - `deny`: command prefixes the engine denies outright. In denylist mode, only these are denied;
+     anything else that is not approved is a stop.
+   - `hung_minutes`, `max_unpublished_lines` (0 disables), `unpublished_check_seconds` and
+     `unpublished_exclude` (fnmatch globs).
+   - `[[target]]`: `label`, `directory`, and an optional `worktree` root (default `directory`).
+     The engine's raw-text check stops a cwd or workdir outside this root.
+3. **Grants** (a separate file; see `grants.example.toml`): standing permission the user gave in
+   words. The loader refuses a grant unless it has `approved_by = "user"`, a non-empty `user_words`
+   quote, a `directory` glob, an `argv` prefix, and exactly one end: `expires = YYYY-MM-DD` or
+   `until = "task-close"`. It drops an expired grant and lists its id in `Policy.dropped`.
+   `Policy.grant_for(directory, argv)` returns the grant that covers one command segment.
+
+Only the user creates a grant. A director writes one only after the user approved it in words, and
+quotes those words. No grant overrides the raw-text checks (secret-looking paths, a cwd outside
+the worktree). The grants file holds machine paths, so keep it outside the repository.
