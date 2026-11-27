@@ -23,4 +23,4 @@ Calibrate severity and confidence. Do not promote taste into repository law.
 
 ## Output
 
-Run the profile's required checks and record the result. Write `agent-artifacts/iteration-{n}/reviewer-report.md` and return its absolute path: at most eight ranked findings, each `F-N`, category, location, severity, confidence, issue, impact, evidence, fix, and checklist item, plus **Clean** and **Scope check** sections. `blocker` means an approved-scope correctness or contract failure; a follow-up never blocks.
+Run the profile's required checks and record the result. Write `agent-artifacts/iteration-{n}/reviewer-<lens>-report.md` (`reviewer-report.md` without a lens) and return its absolute path: at most eight ranked findings, each `F-N`, category, location, severity, confidence, issue, impact, evidence, fix, and checklist item, plus **Clean** and **Scope check** sections. `blocker` means an approved-scope correctness or contract failure; a follow-up never blocks.

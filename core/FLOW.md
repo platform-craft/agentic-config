@@ -37,7 +37,7 @@ Every scope brief names one unit type. The type selects the pipeline.
 |---|---|---|
 | **Decision** | one governing decision in one decision record | brief (user-approved) → `architect` → `architect-reviewer` → scope gate → **user decision**. No implementer. |
 | **Feature** | code under accepted decisions and merged specs | full pipeline |
-| **Contained fix** | ≤5 lines, one non-generated file | compact brief → `bug-squasher` → `reviewer-light` |
+| **Contained fix** | ≤5 lines, one non-generated file | compact brief → `bug-squasher` → `reviewer-light`; plus `security-reviewer` → `review-defender` → adjudicate when Gate 8 lists the fix |
 
 A decision ends at a user decision, never at implementation. A reviewer verdict is not acceptance. A feature that needs an unresolved decision returns to the user as a decision proposal; it does not settle the decision inside a feature plan.
 
@@ -63,7 +63,9 @@ When several units run at once, the `director` sits between the user and one pri
 ## Pipelines
 
 ```
-contained fix  bug-squasher → reviewer-light → principal publishes
+contained fix  bug-squasher → reviewer-light
+               [security-reviewer → review-defender → adjudicate]  when the fix touches anything Gate 8 lists
+               principal publishes
 
 decision       architect → architect-reviewer → scope gate (trace table) → user decision
                (at most one bounded revision; another cycle needs a new user decision)
@@ -97,11 +99,11 @@ cross_harness = "codex"   # review-defender and security-reviewer run in a codex
 
 **Review independence.** `review-defender` should be a different model family from `reviewer` and `implementer`; a same-family defender inherits their blind spots. The default is a subagent in the principal's own harness. Its report must then state `independence: same-family`, and the principal carries that into adjudication. With `cross_harness` set, the principal runs the defender (and the security reviewer) as a peer in another harness through Herdr:
 
-1. `herdr pane split --current`, then `herdr agent start <unit>-<role> --kind <harness> --pane <new pane>`.
-2. `herdr agent prompt <unit>-<role> "<dispatch>"`. The dispatch names the role file, the layers, the iteration directory, and every input artifact by absolute path, and the report path to write.
-3. `herdr agent wait <unit>-<role> --until idle --until done --until blocked`. A prompt that leaves the agent `idle` with no status change and no report file did not land; send it once more.
-4. Read the report at the path you named. `blocked` means the peer hit a permission prompt: read its pane and handle it as a watchdog stop.
-5. Close the pane when the stage settles.
+1. `herdr pane split --current --cwd <worktree>` prints the new pane id. Then `herdr agent start <unit>-<role> --kind <harness> --pane <id>`.
+2. `herdr agent prompt <unit>-<role> "<dispatch>" --wait --timeout <ms>`. The dispatch names the role file, the layers, the iteration directory, every input artifact by absolute path, and the report path to write. `agent_prompt_stalled` means the prompt did not land: send it once more. `agent_blocked` means a permission prompt is pending: read its pane and handle it as a watchdog stop.
+3. `herdr agent wait <unit>-<role> --timeout <ms>`; it returns on idle, done, or blocked.
+4. Read the report at the path you named.
+5. `herdr pane close <id>` when the stage settles.
 
 The peer gets the same inputs a subagent would, and its report records its actual harness and model.
 
@@ -181,7 +183,7 @@ Checked at review, built at implementation.
 2. **Brief.** Six fields for every dispatch; compact for a contained fix; user-approved for a decision.
 3. **Design before build** for anything non-trivial. Then `architect-reviewer` with the request, brief, and plan by absolute path. Implementation starts only after `APPROVE`; surface the approved plan to the user first.
 4. **Decompose** into the smallest independently deliverable units. Never dispatch two implementers into the same files in parallel.
-5. **Delegate with a contract**: the brief, the interfaces consumed and produced, the acceptance criteria, the canonical example, and the layers to read. Give each subagent its slice, not the conversation. No role covers it: ask the user; never improvise a role.
+5. **Delegate with a contract**: the brief, the interfaces consumed and produced, the acceptance criteria, the canonical example, and the layers to read. A review dispatch also carries the final diff and the proposed commit message (Gate 5). Give each subagent its slice, not the conversation. No role covers it: ask the user; never improvise a role.
 6. **Integrate and verify.** Compare the diff with the frozen brief before running checks. Never assert a result without the command output.
 7. **Review gate** by the scale below. Classify each finding first: `DEFECT` (an approved criterion or invariant fails), `SCOPE EXPANSION` (work outside the brief), or `FOLLOW-UP` (an improvement, not an obligation). Findings are reports, not work orders. Work that breaks the contract goes back with the rule cited, never hand-fixed.
 8. **Security, scope check, documentation**, in that order.
