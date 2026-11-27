@@ -1,0 +1,13 @@
+# agentic-watchdog
+
+A shared watchdog that lets a director agent, in Claude Code, Codex, or OpenCode, keep its principal agents moving without a human at every prompt.
+
+A deterministic policy engine decides each permission request: approve it once, or stop and report. It never answers "always". The watchdog agent only runs the engine and reports each stop to its director. The director decides, and the user decides anything the director cannot.
+
+Planned pieces, each arriving as its own pull request:
+
+- **Core engine:** standard-library Python. A normalized request comes in, and approve-once, stop(kind), or deny comes out.
+- **Layered policy:** a built-in forbidden list, then project rules, then standing grants that record the user's own words and expire.
+- **Harness adapters:** OpenCode (server poll), Claude Code (a permission hook), and Codex (a blocked-pane stop).
+- **Liveness stops:** idle, orphaned after a server restart, hung, model server down, unpublished work, and disk.
+- **Watchdog role file:** harness-neutral wording, so any director can run it.
