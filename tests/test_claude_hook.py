@@ -53,7 +53,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.verdict("cat <<'EOF' > r.md\nno printenv here\nEOF"), ("once", ""))
 
     def test_grant_covers_exact_segment_only(self):
-        self.assertEqual(self.verdict("git merge --no-edit origin/feature"), ("once", ""))
+        self.assertEqual(self.verdict("git merge --no-edit origin/feature"), ("once", "grant"))
         self.assertEqual(self.verdict("git merge --no-edit other"), ("stop", "forbidden"))
         self.assertEqual(self.verdict("git merge --no-edit origin/feature && git push origin main"),
                          ("stop", "forbidden"))
