@@ -22,6 +22,7 @@ Standard library only (Python 3.11+ for tomllib). See docs/usage.md.
 
 import fnmatch
 import json
+from types import SimpleNamespace
 import re
 import shutil
 import subprocess
@@ -32,18 +33,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-# Escalated regardless of configuration. Matched against the prompt's patterns and permission.
-BASE_FORBIDDEN = [
-    r"--no-verify|--no-gpg-sign",
-    r"git\s+push.*(--force|\s-f\b|\s\+|\bmain\b|\bmaster\b)",
-    r"git\s+merge(?![-\w])|/merge\b",
-    r"git\s+tag\s+(-[afsd]\b|[^-\s])|git\s+push\s+.*(--tags|refs/tags)",
-    r"\.env\b|\.pem\b|\.key\b|\bid_\w*|credentials|settings\.local\.json",
-    r"(^|[;&|]\s*|\s)env(\s*$|\s+[^-\s])|printenv|_TOKEN\b|_API_KEY\b",
-    r"rm\s+-[a-zA-Z]*r[a-zA-Z]*f|rm\s+-[a-zA-Z]*f[a-zA-Z]*r",
-]
-# A recursive force-remove is routine only under these scratch locations.
-SAFE_RM = r"/tmp/opencode|(^|\s|/)build/|/build\b"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agentic_watchdog.engine import ONCE, decide  # noqa: E402
 
 STOP_EXIT = 10
 
@@ -77,13 +68,17 @@ def reply_once(server: str, directory: str, pid: str) -> None:
         pass
 
 
-def forbidden(text: str, patterns: list[str]) -> str | None:
-    for pat in patterns:
-        if re.search(pat, text):
-            if pat.startswith("rm") and re.search(SAFE_RM, text):
-                continue
-            return pat
-    return None
+def opencode_request(prompt: dict, label: str, directory: str) -> dict:
+    """Normalize an OpenCode permission prompt into the engine's request shape."""
+    meta = prompt.get("metadata") or {}
+    pats = prompt.get("patterns") or []
+    req = {"harness": "opencode", "label": label, "cwd": meta.get("workdir") or directory,
+           "root": directory, "tool": prompt.get("permission", "")}
+    if req["tool"] == "bash":
+        req["command"] = meta.get("command") or "\n".join(pats)
+    else:
+        req["path"] = meta.get("filepath") or (pats[0] if pats else "")
+    return req
 
 
 def unpublished_lines(directory: str, exclude: list[str]) -> int:
@@ -133,7 +128,8 @@ def main() -> None:
     unpublished_every = cfg.get("unpublished_check_seconds", 300)
     unpublished_exclude = cfg.get("unpublished_exclude", [])
     next_unpublished = 0.0
-    patterns = BASE_FORBIDDEN + cfg.get("extra_forbidden", [])
+    policy = SimpleNamespace(forbidden=cfg.get("extra_forbidden", []),
+                             allowed_dirs=cfg.get("allowed_dirs", []))
     targets = cfg["target"]
     log = Path(cfg.get("log", Path.home() / ".local/state/agent-watchdog/approvals.log")).expanduser()
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -173,9 +169,9 @@ def main() -> None:
 
             for p in prompts:
                 pats = p.get("patterns") or []
-                why = forbidden(" ".join(pats + [p.get("permission", "")]), patterns)
-                if why:
-                    stop("forbidden", f"label={label} id={p['id']} patterns={pats} matched={why}")
+                verdict, kind, why = decide(opencode_request(p, label, directory), policy)
+                if verdict != ONCE:
+                    stop(kind or "forbidden", f"label={label} id={p['id']} patterns={pats} matched={why}")
                 try:
                     reply_once(server, directory, p["id"])
                 except Exception as e:  # noqa: BLE001 - a still-pending prompt reappears next poll
