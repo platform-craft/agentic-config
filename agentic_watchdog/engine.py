@@ -66,7 +66,8 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
     `command` (shell) or `path` (file tools). `policy` is any object with optional attributes
     `mode` ("denylist" or "allowlist"), `forbidden`, `deny`, `allow` (argv prefixes),
     `allowed_dirs`, and `grant_for(cwd, argv)`; `None` means the built-in denylist alone.
-    `detail` names the pattern or grant that decided.
+    `detail` names the pattern that decided. A pass that needed a grant returns kind `grant`
+    with the grant ids in `detail`, for the audit log.
     """
     mode = getattr(policy, "mode", "denylist")
     forbidden = BASE_FORBIDDEN + list(getattr(policy, "forbidden", []))
@@ -87,6 +88,7 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
     if "command" not in request:
         return ONCE, "", "file tool"
 
+    granted: list[str] = []
     try:
         parts = segments(request["command"])
     except Unparsable as e:
@@ -100,7 +102,11 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
         why = _segment_rule(argv, forbidden)
         unlisted = mode == "allowlist" and not any(argv[: len(p)] == p for p in allow)
         if why or unlisted:
-            if grant_for(cwd, argv):
+            if grant := grant_for(cwd, argv):
+                granted.append(str(grant.get("id") if isinstance(grant, dict) else
+                                   getattr(grant, "id", grant)))
                 continue
             return STOP, "forbidden" if why else "unlisted", why or text
+    if granted:
+        return ONCE, "grant", ",".join(granted)
     return ONCE, "", f"{len(parts)} segment(s)"
