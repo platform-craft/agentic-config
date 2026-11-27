@@ -10,9 +10,15 @@ when one has stopped.
 
 - It answers a permission prompt `once` when the prompt matches no forbidden pattern. It never
   answers `always`; widening an allow list is a committed configuration change the user makes.
-- The forbidden list (`BASE_FORBIDDEN`) escalates hook bypass, force or default-branch pushes,
-  merges, tags, secret-looking paths, environment dumps, and recursive force-removal outside
-  scratch build paths. A workspace can add patterns through `extra_forbidden`, never remove them.
+- Decisions come from `agentic_watchdog/engine.py`. It splits each shell command into simple
+  commands (`agentic_watchdog/shell.py`) and matches their argv, so text in here-documents and
+  quoted arguments is not mistaken for a command. The forbidden list (`BASE_FORBIDDEN`) stops
+  hook bypass, force and default-branch pushes, merges other than `origin/main`, tags,
+  environment dumps, and recursive force-removal outside `build/` paths. A workspace can add
+  patterns through `extra_forbidden`, never remove them.
+- Two checks read the raw text, because a clean argv can hide them: secret-looking paths and
+  credential variables, and a working directory or `cd` target outside the worktree (plus
+  `allowed_dirs`).
 - It exits on the first condition that needs a decision, with one `STOP <kind>` line: `forbidden`,
   `question`, `idle`, `server-unreachable`, `disk`, or `unpublished`. It never answers a question.
 - Unpublished means a worktree holds more than `max_unpublished_lines` changed lines (untracked
@@ -32,13 +38,16 @@ since they hold machine paths.
 `load_policy(project_toml, grants_toml=None)` builds one policy from three layers. Each layer
 can only add restrictions or record permission the user gave; nothing removes a built-in pattern.
 
-1. **Built-in:** `BASE_FORBIDDEN` from the engine, always first.
+1. **Built-in:** the engine's `BASE_FORBIDDEN` and raw-text checks. The engine always applies
+   them; `Policy.forbidden` holds only the project's additions.
 2. **Project** (the watchdog configuration file):
    - `mode`: `denylist` (default) or `allowlist`.
-   - `extra_forbidden`: regexes added to the built-in list.
-   - `allow`: command prefixes as token lists, for example `[["git", "status"]]`.
-   - `deny`: command prefixes the engine denies outright. In denylist mode, only these are denied;
+   - `extra_forbidden`: regexes on one simple command, added to the built-in list.
+   - `allow`: command prefixes as token lists, for example `[["git", "status"]]`. In allowlist
+     mode a simple command that matches none of them is a stop.
+   - `deny`: regexes on one simple command that the engine denies outright. Nothing else is denied;
      anything else that is not approved is a stop.
+   - `allowed_dirs`: absolute directories outside the worktree that a cwd or `cd` may enter.
    - `hung_minutes`, `max_unpublished_lines` (0 disables), `unpublished_check_seconds` and
      `unpublished_exclude` (fnmatch globs).
    - `[[target]]`: `label`, `directory`, and an optional `worktree` root (default `directory`).
@@ -47,7 +56,8 @@ can only add restrictions or record permission the user gave; nothing removes a 
    words. The loader refuses a grant unless it has `approved_by = "user"`, a non-empty `user_words`
    quote, a `directory` glob, an `argv` prefix, and exactly one end: `expires = YYYY-MM-DD` or
    `until = "task-close"`. It drops an expired grant and lists its id in `Policy.dropped`.
-   `Policy.grant_for(directory, argv)` returns the grant that covers one command segment.
+   `Policy.grant_for(cwd, argv)` returns the grant that covers one simple command, matched token
+   by token on the argv prefix. A grant only lifts a forbidden or unlisted stop for that command.
 
 Only the user creates a grant. A director writes one only after the user approved it in words, and
 quotes those words. No grant overrides the raw-text checks (secret-looking paths, a cwd outside
