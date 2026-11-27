@@ -63,6 +63,41 @@ Only the user creates a grant. A director writes one only after the user approve
 quotes those words. No grant overrides the raw-text checks (secret-looking paths, a cwd outside
 the worktree). The grants file holds machine paths, so keep it outside the repository.
 
+## Claude Code hook (`agentic_watchdog/adapters/claude_hook.py`)
+
+A synchronous PreToolUse hook for Claude Code principals. For each tool call it builds a request
+(`Bash` command, or the file path of `Read`/`Edit`/`Write`/`NotebookEdit`) and asks the engine.
+
+| Engine verdict | Hook decision | Effect |
+|---|---|---|
+| `once` | `allow` | This one call runs without a prompt. |
+| `stop` | `ask` | The normal permission prompt, with the stop kind and detail as its reason. |
+| `deny` | `deny` | The call is refused (only for the project's `deny` list). |
+
+It never edits permission rules and never answers "always". An error in the hook is an `ask`. Every
+decision is appended to a JSONL log (`AGENTIC_WATCHDOG_LOG`). The target is the `[[target]]` whose
+`worktree` contains the call's cwd; a cwd under no target is a stop.
+
+Add it to the principal's settings (not the repository's shared settings unless the user asks):
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "Bash|Read|Edit|Write|NotebookEdit",
+      "hooks": [{
+        "type": "command",
+        "command": "AGENTIC_WATCHDOG_CONFIG=$HOME/.config/agent-watchdog/project.toml AGENTIC_WATCHDOG_GRANTS=$HOME/.config/agent-watchdog/grants.toml PYTHONPATH=/path/to/agentic-watchdog python3 -m agentic_watchdog.adapters.claude_hook",
+        "timeout": 10
+      }]
+    }]
+  }
+}
+```
+
+The hook passes the target's worktree as the request `root`, and maps `Edit`, `MultiEdit` and
+`NotebookEdit` to `edit` and `Write` to `write`, so the engine stops a write outside the worktree.
+
 ## Herdr liveness (`agentic_watchdog/liveness/herdr.py`)
 
 For Claude Code and Codex principals and peers, liveness comes from Herdr's pane status. Add

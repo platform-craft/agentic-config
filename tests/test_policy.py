@@ -96,7 +96,7 @@ class PolicyTest(unittest.TestCase):
                            "tool": "bash", "command": cmd}, p)[:2]
         self.assertEqual(bash("gh release create v1"), ("deny", "denied"))
         self.assertEqual(bash("curl example.com"), (STOP, "forbidden"))
-        self.assertEqual(bash("curl localhost && git status"), (ONCE, ""))
+        self.assertEqual(bash("curl localhost && git status"), (ONCE, "grant"))
         self.assertEqual(bash("git push origin main"), (STOP, "forbidden"))
 
 
