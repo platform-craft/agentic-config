@@ -62,3 +62,30 @@ can only add restrictions or record permission the user gave; nothing removes a 
 Only the user creates a grant. A director writes one only after the user approved it in words, and
 quotes those words. No grant overrides the raw-text checks (secret-looking paths, a cwd outside
 the worktree). The grants file holds machine paths, so keep it outside the repository.
+
+## Herdr liveness (`agentic_watchdog/liveness/herdr.py`)
+
+For Claude Code and Codex principals and peers, liveness comes from Herdr's pane status. Add
+`harness` (`claude` or `codex`) and `pane` (a pane id such as `w2Z:p2`, or the agent name) to a
+`[[target]]`; keep its `directory`, which the policy needs.
+
+```toml
+[[target]]
+label = "A-review"
+directory = "/home/you/dev/project/.worktrees/a"
+harness = "codex"
+pane = "a-codex"
+```
+
+Run `python3 -m agentic_watchdog.liveness.herdr <config> --slice 480`. It polls `herdr agent list`
+every `poll_seconds` and exits 10 with one line on the first stop:
+
+- `STOP blocked`: the pane waits on a prompt. For Codex the director reports it and never sends
+  keys into the pane.
+- `STOP idle`: the pane was `idle` or `done` for `idle_stop_seconds`; its turn ended.
+- `STOP gone`: the pane is no longer listed.
+- `STOP herdr-unreachable`: `herdr agent list` failed.
+
+A target with `harness = "opencode"` is refused. After an OpenCode server restart the TUI keeps its
+old screen and Herdr keeps reporting the pane, so OpenCode liveness comes from the server's
+`GET /session/status`, read by the OpenCode adapter.
