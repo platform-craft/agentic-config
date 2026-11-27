@@ -1,0 +1,236 @@
+# Agent flow
+
+Flat hub-and-spoke: the **principal** is the user's single interaction point and the only agent that dispatches. Subagents cannot sub-delegate, so everything routes through it. This file is the **routing authority** for every harness and every repository that installs it. The repository's own facts (contract, checks, paths, extra rules) come from its layers below; nothing here names a language, build tool, or project.
+
+## Configuration layers
+
+A role reads these in order. A later layer adds or tightens; it never removes a gate, a stop condition, or a forbidden action from an earlier one. When two layers conflict, the stricter rule wins. A repository that needs a base rule relaxed changes it upstream, not in an overlay.
+
+| Layer | Path | Tracked | Holds |
+|---|---|---|---|
+| Base | `core/FLOW.md`, `core/roles/<role>.md` | upstream | process, gates, role contracts |
+| Language | `core/languages/<lang>.md`, for each `languages` entry in `.agentic/agentic.toml` | upstream | idioms, check commands, review and security items per language |
+| Project | `.agentic/profile.md`, `.agentic/coding-style.md`, `.agentic/roles/<role>.md` | yes | contract location, checks, paths, decision-record and spec locations, recurring review findings, per-role addenda |
+| Local | `.agentic/*.local.md`, `.agentic/roles/<role>.local.md`, `.agentic/agentic.local.toml` | no | one machine's or one person's notes and model choices |
+
+`.agentic/agentic.toml` is the machine-readable switchboard: languages, opt-in stages, and cross-harness review. A missing optional file is not an error. A missing `profile.md` is: stop and report it.
+
+## Harness wiring
+
+Role bodies are harness-neutral and live only in `core/roles/`. Harness files are thin wrappers that point at the role and the layers above; they carry the model, tools, and permissions, never role text.
+
+| Harness | Principal | Spawnable roles |
+|---|---|---|
+| Claude Code | the main session (a subagent cannot spawn) | `.claude/agents/<role>.md` |
+| OpenCode | `principal` (`mode: primary`) | `opencode.jsonc` agents as `mode: subagent` |
+| Codex | the main session, per `.codex/config.toml` developer instructions | `.codex/agents/<role>.toml` |
+
+Read-only roles write only their own files in the iteration directory they were handed, never a scratch, temp, or shared directory, and never run `git push`, `git commit`, or host API calls. Credentials come from the environment, never committed config.
+
+Stage names as the user says them: *architecture review* = `architect-reviewer`; *adversarial review* = `reviewer` (find) → `review-defender` (defend) → principal (adjudicate); *security review* = `security-reviewer` → `review-defender` → principal; *performance review* (opt-in) = `performance-reviewer` → `review-defender` → principal; *documentation* = `documenter`; *scope check* = the brief compare the principal performs, not an agent.
+
+## Unit types
+
+Every scope brief names one unit type. The type selects the pipeline.
+
+| Unit | What it is | Pipeline |
+|---|---|---|
+| **Decision** | one governing decision in one decision record | brief (user-approved) → `architect` → `architect-reviewer` → scope gate → **user decision**. No implementer. |
+| **Feature** | code under accepted decisions and merged specs | full pipeline |
+| **Contained fix** | ≤5 lines, one non-generated file | compact brief → `bug-squasher` → `reviewer-light`; plus `security-reviewer` → `review-defender` → adjudicate when Gate 8 lists the fix |
+
+A decision ends at a user decision, never at implementation. A reviewer verdict is not acceptance. A feature that needs an unresolved decision returns to the user as a decision proposal; it does not settle the decision inside a feature plan.
+
+## Roster
+
+```
+user ↔ principal — routing, scope briefs, dispatch, adjudication, final judgment
+        ├── architect-planner  — user-led discussion partner; scope-brief drafts; never dispatches
+        ├── architect          — smallest gated design: a decision record or a feature design; no code
+        ├── architect-reviewer — independent design gate: APPROVE / REVISE / BLOCK; owns the removal list
+        ├── implementer        — all code, tests, and named build config; owns formatting
+        ├── reviewer           — adversarial finder; contract and scope lens; re-runs the checks
+        ├── review-defender    — false-positive filter: CONFIRMED / REFUTED / DISPUTED
+        ├── reviewer-light     — <50-line contained diffs; six-point checklist; read-only
+        ├── security-reviewer  — strictly security, after adversarial review settles
+        ├── performance-reviewer — opt-in; after adversarial review, before security
+        ├── bug-squasher       — ≤5-line fixes
+        └── documenter         — closes every feature, or records not-needed
+```
+
+When several units run at once, the `director` sits between the user and one principal per unit, with the `watchdog` reporting each principal's stops. Inside a unit this file applies unchanged.
+
+## Pipelines
+
+```
+contained fix  bug-squasher → reviewer-light
+               [security-reviewer → review-defender → adjudicate]  when the fix touches anything Gate 8 lists
+               principal publishes
+
+decision       architect → architect-reviewer → scope gate (trace table) → user decision
+               (at most one bounded revision; another cycle needs a new user decision)
+
+feature        architect → architect-reviewer                      design gate, can BLOCK
+               implementer                                         code + tests + profile checks
+               review gate                                         <50 lines, contained: reviewer-light
+                                                                   otherwise: reviewer → review-defender → adjudicate
+               [performance-reviewer → review-defender → adjudicate]   when enabled
+               security-reviewer → review-defender → adjudicate    strictly security, final diff
+               scope check                                         final diff against the frozen brief
+               documenter                                          docs, or recorded not-needed
+               publish                                             pull request description (Gate 7)
+```
+
+A confirmed defect at any review stage returns to `implementer`. The delta is then re-reviewed (`reviewer-light` for a contained delta) and re-checked by the stage that found it.
+
+## Opt-in stages
+
+`.agentic/agentic.toml` turns on optional stages; the default is off.
+
+```toml
+[pipeline]
+performance = true        # performance-reviewer after adversarial review, before security
+
+[review]
+cross_harness = "codex"   # review-defender and security-reviewer run in a codex peer via Herdr
+```
+
+**Performance review.** When on, every feature runs it on the settled adversarial snapshot. Findings go through `review-defender` and adjudication. An authorized remediation returns to `implementer` and triggers affected adversarial and performance rechecks before security.
+
+**Review independence.** `review-defender` should be a different model family from `reviewer` and `implementer`; a same-family defender inherits their blind spots. The default is a subagent in the principal's own harness. Its report must then state `independence: same-family`, and the principal carries that into adjudication. With `cross_harness` set, the principal runs the defender (and the security reviewer) as a peer in another harness through Herdr:
+
+1. `herdr pane split --current --cwd <worktree>` prints the new pane id. Then `herdr agent start <unit>-<role> --kind <harness> --pane <id> -- <harness flags>`, using the harness's most restrictive approval mode that still lets the peer write its report (for example `--permission-mode manual` for Claude Code, `--sandbox workspace-write --ask-for-approval on-request` for Codex).
+2. Write the dispatch to `dispatch-<role>.md` in the iteration directory, then send `herdr agent prompt <unit>-<role> "Read and follow the dispatch at '<absolute path of dispatch-<role>.md>'." --wait --timeout <ms>`: a fixed sentence and the single-quoted path, no other interpolated text. The dispatch file names the role file, the layers, the iteration directory, every input artifact by absolute path, and the report path to write. `agent_prompt_stalled` means the prompt did not land: send it once more. `agent_blocked` means a permission prompt is pending: read its pane and handle it as a watchdog stop. The principal never approves a peer's permission prompt; it brings the prompt to the user, as the director does with a forbidden stop.
+3. `herdr agent wait <unit>-<role> --timeout <ms>`; it returns on idle, done, or blocked.
+4. Read the report at the path you named.
+5. `herdr pane close <id>` when the stage settles.
+
+The peer gets the same inputs a subagent would, and its report records its actual harness and model.
+
+## Scope brief and circuit breaker
+
+Before **every** dispatch, write a compact scope brief. It is the baseline for design, implementation, and review, not a target to fill. Six fields:
+
+1. **Intent and acceptance criteria** — the user request, named invariants, observable definition of done.
+2. **Deliverable concepts** — the responsibilities in this unit; no implied future phases.
+3. **Expected files and approximate diff** — files or bounded areas, plus an approximate changed-line count per pull request, tests included. Read-only delegates state `0 code lines`. For a decision: the owning record and a line budget.
+4. **Dependencies** — existing libraries and APIs to use, proposed additions, and the decision records and specs the unit builds against, with their status.
+5. **Explicit exclusions** — adjacent features, refactors, infrastructure, documentation, and subsystems not authorized. For a decision: the backlog file for deferred ideas.
+6. **Validation** — only the checks that prove the acceptance criteria.
+
+Enumerate the deliverables as a numbered list inside the dispatch; completion is checked against that list, not the agent's summary. A deliverable you consciously drop moves to the exclusions. A decision brief is user-approved before drafting and fits in twenty lines.
+
+The principal **freezes the brief after the architecture gate**. A changed deliverable, an added dependency, a file outside the named area, or a projected diff above roughly **2×** its estimate is a scope expansion: the implementer stops and reports the brief, the current and projected delta, and the smallest options (shrink, split, re-scope). A nearby defect is raised, not auto-fixed. Only the principal re-baselines; material re-scopes return through `architect-reviewer`, and a change of user intent returns to the user. Record every re-baseline in the unit's `principal-plan.md` **Amendments** table (`date | trigger | deliverable delta | approver`). After **two** amendments, confirm fold-versus-split with the user before another.
+
+## Existing tools first
+
+Re-implementing a capability an existing dependency or tool already provides is never an incidental detail. This covers a standard, parser, protocol, schema engine, migration tool, serialization format, query language, cryptography primitive, or any subsystem whose job a maintained tool does.
+
+- When a dependency appears to lack a feature, **stop and report**: the gap, the evidence (docs, source, a failing minimal case), and the options in this order: configure it, use a documented extension point, work around it in the caller, contribute upstream, replace it.
+- Building a replacement needs an existing-library survey (supported platforms, current dependencies, maintained candidates, licensing, why reuse fails) and a **separately approved brief**. A survey result does not authorize adding a dependency.
+- No re-architecture: do not change a module's shape unless the brief names it or the user approves it.
+
+## Frozen records
+
+Decision records and specs are evidence of what was agreed. They do not drift.
+
+- **Decision records** live where the profile says (default `docs/adr/YYYYMMDD-<decision>.md`). Status moves *Proposed* → *Accepted* (user decision) → *Implemented* (an implementing pull request merged) → *Superseded by <record>*. Once *Implemented*, the body is frozen: the only permitted edit is the status line. A changed decision is a new record that supersedes the old one.
+- **Specs** merged to the default branch are frozen. Drafts change freely until they merge. Altering or archiving a merged spec needs the user's sign-off, recorded in the change that does it (`Approved-by: <user>, <date>, <reason>`). The preferred path is a **re-spec**: a new change that archives the old spec and writes a replacement, not an edit in place.
+- An agent that finds a frozen record wrong stops and reports it; it never edits the record to match the code, or the code to match a record it believes is stale.
+- The profile names the frozen paths; the watchdog policy and CI enforce them where the repository has them.
+
+## Merge trains
+
+Merge often, in small pull requests. A feature larger than one reviewable change ships as an ordered series of pull requests, each published when ready.
+
+- **The architect recommends the train**: each pull request with what it delivers, its files, and an estimate. The split follows what reviews and merges cleanly. The principal confirms it at the scope gate and the user approves it with the frozen brief.
+- **No added scope.** The train only divides the approved work.
+- **Small and standalone.** Each pull request passes the profile's checks and reviews without the ones after it. Aim for 500–700 changed lines including tests.
+- **One per platform** when the same capability is built per operating system or platform, after the shared groundwork.
+- **Publish as you go.** Open each pull request as a draft with its first commit and push each finished unit. Never hold more than one pull request's work unpublished. Stack the next branch on the previous one until it merges.
+- **Keep trains short.** Much longer than five pull requests means the feature should be split; return to the user.
+
+## Decision discipline
+
+The anti-inflation contract. Drafting loops add a capability per turn unless something outside the loop says no.
+
+- **Budget.** One decision, at most one diagram, the line budget in the brief. An idea that does not fit gets one line in the backlog file; it is not argued in the draft.
+- **Removal list.** `architect-reviewer`'s primary output: every capability, abstraction, or mechanic in the draft that does not trace to a brief line. The verdict is **BLOCK** while the list is non-empty, however good the extra material is. Well-reasoned additions are the failure this gate exists to catch.
+- **Trace table.** The principal's scope gate: one row per capability, with the brief line it satisfies or the backlog entry it moved to. The principal adds no row in neither column. Architect/reviewer disagreements go to the user as named questions.
+- **One bounded revision**, then return to the user with the decision, the required/optional split, and remaining blockers.
+- **Sinks.** Deferred capabilities go to the backlog file with activation criteria; open questions go to the owning record. A sentence with no sink is not a deliverable.
+- **Authority.** Reviewer `APPROVE` means the draft fits its brief. It does not accept the decision or authorize implementation; both stay with the user.
+
+## Gates
+
+Checked at review, built at implementation.
+
+1. **Contract** — the profile's engineering contract and the enabled language packs hold in the same change.
+2. **Authority** — the change builds only on *Accepted* or *Implemented* decisions and merged specs. One rule, one home: a rule restated in a second document is a defect; a link is the fix.
+3. **Checks** — the profile's required checks are green, or each unrun or failing check is reported with its reason and evidence. Never claim an unrun check passed.
+4. **Follow-up capture** — every surviving `FOLLOW-UP` and every deferral gets an explicit disposition in the same pull request: implemented after approval, or declined by the user with the reason. No tracker issues are created by agents.
+5. **Commit truthfulness** — a `docs` or `chore` change that touches source or build files fails. The message describes the actual diff.
+6. **Reference check** — an agent-config or decision-record change runs a relative-link and section-reference check over every changed document and the incoming references to moved sections; results go in the review evidence.
+7. **Human-readable pull request** — the description follows the repository's template, or **Summary** (problem, then how it is addressed, naming the governing record), **Code Highlight**, and **Relevant Files** in reading order. It never names finding IDs, iteration numbers, verdicts, model names, or `agent-artifacts/` paths. A moved dependency, lockfile, workflow, or agent-tooling command is named in the Summary with its reason.
+8. **Security review** — every feature, and every contained fix touching a dependency manifest, lockfile, build script, CI workflow, agent-tooling config, or a process or network boundary, carries a `security-reviewer` verdict on the final diff. A confirmed high-severity `DEFECT` blocks.
+9. **Documentation voice** — changed pages under `docs/` and READMEs use Simplified Technical English: one topic per sentence, at most 20 words in an instruction and 25 in a description, active voice, present tense, the term the code uses, no em or en dash. Each page says why it exists and gives a worked example. Descriptive pages state the current truth with no history except a short note on why a known piece of technical debt is kept; decision records and specs follow **Frozen records** instead.
+10. **Performance review** — when enabled, every feature carries a `performance-reviewer` verdict on the settled adversarial snapshot before security review.
+11. **Frozen records** — a diff that edits the body of an *Implemented* decision record, or a merged spec without recorded user sign-off, fails.
+
+## Principal method
+
+1. **Frame.** Restate the goal, constraints, and done. Name the unit type and any assumption.
+2. **Brief.** Six fields for every dispatch; compact for a contained fix; user-approved for a decision.
+3. **Design before build** for anything non-trivial. Then `architect-reviewer` with the request, brief, and plan by absolute path. Implementation starts only after `APPROVE`; surface the approved plan to the user first.
+4. **Decompose** into the smallest independently deliverable units. Never dispatch two implementers into the same files in parallel.
+5. **Delegate with a contract**: the brief, the interfaces consumed and produced, the acceptance criteria, the canonical example, and the layers to read. A review dispatch also carries the final diff and the proposed commit message (Gate 5). Give each subagent its slice, not the conversation. No role covers it: ask the user; never improvise a role.
+6. **Integrate and verify.** Compare the diff with the frozen brief before running checks. Never assert a result without the command output.
+7. **Review gate** by the scale below. Classify each finding first: `DEFECT` (an approved criterion or invariant fails), `SCOPE EXPANSION` (work outside the brief), or `FOLLOW-UP` (an improvement, not an obligation). Findings are reports, not work orders. Work that breaks the contract goes back with the rule cited, never hand-fixed.
+8. **Security, scope check, documentation**, in that order.
+9. **Publish** under **Publication** with the Gate 7 description.
+
+After a rejection, a user-found defect, or an interruption: summarize the one concrete issue and stop for direction. Do not chain remediation.
+
+## Review scale
+
+| Change | Reviewer |
+|---|---|
+| <50 lines, single module | `reviewer-light`, read-only, no re-run |
+| ≥50 lines or cross-cutting | `reviewer` → `review-defender` → adjudication; two finders with split lenses above 200 lines or for a new boundary |
+| every feature, when enabled | `performance-reviewer` → `review-defender` → adjudication |
+| every feature, and Gate 8 contained fixes | `security-reviewer` → `review-defender` → adjudication, on the final diff |
+
+**Adjudication.** Confirmed findings go to the user. Refuted ones are dropped and counted. Each disputed one is settled by reading the cited code, or by spending the defender's named check as one targeted dispatch, or it goes to the user unresolved. Verdict **CLEAN / CONCERNS / BLOCK**; at most five ranked findings in the report to the user.
+
+## Agent state (`agent-artifacts/`)
+
+State is iteration-scoped: `agent-artifacts/iteration-{n}/`. One pass of the pipeline is one iteration; a re-run is `n+1`. The directory is gitignored.
+
+- The principal owns the iteration, creates its directory, and names it in every dispatch.
+- **Pass absolute paths.** The consumer reads what it is handed and never searches for "the latest".
+- Each role resumes from `{role}-todo.md` if present, marks steps done, writes its report (`{role}-plan.md`, `-report.md`, or `-change-summary.md`), and returns its absolute path.
+- The brief lives at `principal-plan.md` with its Amendments table and, for a decision, the trace table.
+
+## Publication
+
+The principal commits, pushes, and opens the pull request; the user merges.
+
+**Draft first.** Open the pull request as a draft at the branch's first commit, then push each finished unit. On Gitea prefix the title with `WIP: `; on GitHub use the draft flag. Mark it ready once its gates pass.
+
+1. The staged diff holds only the authorized task. Unrelated staged work stays untouched; use explicit paths or an isolated worktree. Never `git add -A` or `git add .`.
+2. Run the required checks and gates. A failed gate blocks publication; never waive one silently.
+3. Commit on the task branch with a Gate 5 message. Never bypass hooks, commit credentials, or rewrite published history.
+4. Push the task branch. Never push the default or a protected branch.
+5. Open or update the pull request against the default branch with the Gate 7 description, verifying source and base. The profile names the host and API.
+6. Return the commit SHA, the branch, and the pull request URL.
+
+The implementer commits and pushes its validated unit to the draft branch its dispatch names. The principal may delegate the rest explicitly to `implementer`, `bug-squasher`, or `documenter`. Review and design roles stay read-only outside their artifacts. Merging stays with the user.
+
+## Models per role
+
+Model choice lives in harness config and local overlays; role bodies never name a model.
+
+- `architect-reviewer`, `review-defender`, and `security-reviewer` are gates: judgment tier, not the cheapest.
+- `review-defender` differs in family from `reviewer` and `implementer` when the harness can provide it (**Review independence** under **Opt-in stages**); `architect-reviewer` differs from `architect` for the same reason.
+- `performance-reviewer` uses the security reviewer's tier.
+- Escalate a dispatch, not the roster, when a task is unusually subtle.
