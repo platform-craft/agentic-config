@@ -1,0 +1,23 @@
+# Watchdog configuration for one workspace. Copy it outside the repository (the per-machine paths
+# below must not be committed) and pass it as: python3 <agentic-watchdog>/watchdog.py <file> --slice 480
+
+server = "http://localhost:4096"
+poll_seconds = 15
+idle_stop_seconds = 180
+min_free_gb = 5
+disk_paths = ["/home"]
+# Stop when a worktree holds more unpushed changed lines than this (0 disables).
+max_unpublished_lines = 700
+unpublished_check_seconds = 300
+# Generated files that do not count toward max_unpublished_lines (fnmatch globs on repo paths).
+unpublished_exclude = ["*/reachability-metadata.json", "*.lock"]
+log = "~/.local/state/agent-watchdog/interpraxis.log"
+
+# Added to the built-in forbidden list (watchdog.py BASE_FORBIDDEN); never removes from it.
+extra_forbidden = []
+
+# One table per principal. `note` is for the reader: the herdr pane and agent name.
+[[target]]
+label = "A"
+directory = "/home/you/dev/interpraxis/impl_example"
+note = "example-impl, herdr pane w1:p1"
