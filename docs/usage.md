@@ -95,5 +95,5 @@ Add it to the principal's settings (not the repository's shared settings unless 
 }
 ```
 
-Until `engine.py` lands, the hook decides through `agentic_watchdog/engine_shim.py`, a temporary
-copy of the agreed rules that is deleted when the engine merges.
+The hook passes the target's worktree as the request `root`, and maps `Edit`, `MultiEdit` and
+`NotebookEdit` to `edit` and `Write` to `write`, so the engine stops a write outside the worktree.

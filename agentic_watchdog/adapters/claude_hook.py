@@ -15,15 +15,12 @@ import sys
 import time
 from pathlib import Path
 
+from agentic_watchdog.engine import STOP, decide
 from agentic_watchdog.policy import load_policy
 
-try:
-    from agentic_watchdog.engine import decide
-except ImportError:  # until engine.py lands
-    from agentic_watchdog.engine_shim import decide
-
 VERDICT = {"once": "allow", "stop": "ask", "deny": "deny"}
-PATH_TOOLS = {"Read", "Edit", "Write", "NotebookEdit", "MultiEdit"}
+# Claude tool name -> the engine's tool kind; the engine stops edits and writes outside the root.
+PATH_TOOLS = {"Read": "read", "Edit": "edit", "MultiEdit": "edit", "NotebookEdit": "edit", "Write": "write"}
 
 
 def label_for(policy, cwd: str) -> str | None:
@@ -33,9 +30,10 @@ def label_for(policy, cwd: str) -> str | None:
                  if cwd == root or cwd.startswith(root.rstrip("/") + "/")), None)
 
 
-def request_for(event: dict, label: str | None) -> dict:
+def request_for(event: dict, label: str | None, root: str | None) -> dict:
     tool, args = event.get("tool_name", ""), event.get("tool_input") or {}
-    req = {"harness": "claude", "label": label, "cwd": event.get("cwd", ""), "tool": tool, "patterns": []}
+    req = {"harness": "claude", "label": label, "cwd": event.get("cwd", ""), "root": root,
+           "tool": PATH_TOOLS.get(tool, tool.lower())}
     if tool == "Bash":
         req["command"] = args.get("command", "")
     elif tool in PATH_TOOLS:
@@ -44,7 +42,10 @@ def request_for(event: dict, label: str | None) -> dict:
 
 
 def handle(event: dict, policy) -> dict:
-    req = request_for(event, label_for(policy, event.get("cwd", "")))
+    label = label_for(policy, event.get("cwd", ""))
+    req = request_for(event, label, policy.worktree_for(label) if label else None)
+    if label is None:  # no worktree root to check against: the human decides
+        return {"request": req, "verdict": STOP, "kind": "unknown-target", "detail": f"cwd {req['cwd']}"}
     verdict, kind, detail = decide(req, policy)
     return {"request": req, "verdict": verdict, "kind": kind, "detail": detail}
 
@@ -70,7 +71,7 @@ def main() -> None:
             f.write(json.dumps({"time": time.strftime("%FT%T%z"), **result}) + "\n")
     except OSError:
         pass
-    print(json.dumps(output(result["verdict"], f"{result['kind']} {result['detail']}")))
+    print(json.dumps(output(result["verdict"], f"{result['kind'] or 'approved'} {result['detail']}")))
 
 
 if __name__ == "__main__":
