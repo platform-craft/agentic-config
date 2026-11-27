@@ -86,7 +86,7 @@ class Decide(unittest.TestCase):
             def grant_for(self, cwd, argv):
                 return {"id": "proof-reruns"} if argv[:2] == ["nohup", "java"] else None
         req = {"cwd": ROOT, "root": ROOT, "command": "nohup java -cp x Main"}
-        self.assertEqual(decide(req, P())[0], ONCE)
+        self.assertEqual(decide(req, P()), (ONCE, "grant", "proof-reruns"))
 
     def test_allowlist_mode_stops_unlisted(self):
         class P:
