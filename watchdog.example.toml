@@ -13,8 +13,10 @@ unpublished_check_seconds = 300
 unpublished_exclude = ["*/reachability-metadata.json", "*.lock"]
 log = "~/.local/state/agent-watchdog/interpraxis.log"
 
-# Added to the built-in forbidden list (watchdog.py BASE_FORBIDDEN); never removes from it.
+# Added to the built-in forbidden list (agentic_watchdog/engine.py BASE_FORBIDDEN); never removes from it.
 extra_forbidden = []
+# Directories outside a target's worktree that a command may cd into or write under.
+allowed_dirs = []
 
 # One table per principal. `note` is for the reader: the herdr pane and agent name.
 [[target]]
