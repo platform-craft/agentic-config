@@ -14,4 +14,10 @@ Planned pieces, each arriving as its own pull request:
 
 ## Shared agent flow
 
-`core/` holds the agent flow that other repositories install: `core/FLOW.md` routes the work, `core/roles/` holds one harness-neutral role per file, and `core/languages/` holds one pack per language. A repository adds its own facts in `.agentic/`. Tracked files hold the profile, the coding style, and per-role addenda. Files named `*.local.md` stay on one machine. This repository installs its own flow: see `.agentic/profile.md` and `CLAUDE.md`.
+Other repositories install the shared agent flow from `core/`, so every repository routes work the same way.
+
+`core/FLOW.md` routes the work. `core/roles/` holds one harness-neutral role per file. `core/languages/` holds one pack per language.
+
+A repository adds its own facts in `.agentic/`. Tracked files there hold the profile, the coding style, and `roles/<role>.md` additions. Files named `*.local.md` stay on one machine.
+
+Example: this repository installs its own flow. Its checks and paths are in `.agentic/profile.md`, and its entry point is `CLAUDE.md`.
