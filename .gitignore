@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+agent-artifacts/
+.agentic/**/*.local.md
+.agentic/*.local.toml
+.claude/settings.local.json

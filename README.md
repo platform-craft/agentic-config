@@ -11,3 +11,7 @@ Planned pieces, each arriving as its own pull request:
 - **Harness adapters:** OpenCode (server poll), Claude Code (a permission hook), and Codex (a blocked-pane stop).
 - **Liveness stops:** idle, orphaned after a server restart, hung, model server down, unpublished work, and disk.
 - **Watchdog role file:** harness-neutral wording, so any director can run it.
+
+## Shared agent flow
+
+`core/` holds the agent flow that other repositories install: `core/FLOW.md` routes the work, `core/roles/` holds one harness-neutral role per file, and `core/languages/` holds one pack per language. A repository adds its own facts in `.agentic/`. Tracked files hold the profile, the coding style, and per-role addenda. Files named `*.local.md` stay on one machine. This repository installs its own flow: see `.agentic/profile.md` and `CLAUDE.md`.

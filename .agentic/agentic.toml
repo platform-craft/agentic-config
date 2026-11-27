@@ -1,0 +1,10 @@
+# Switchboard for core/FLOW.md. Machine-local overrides go in agentic.local.toml (gitignored).
+languages = ["python"]
+
+[pipeline]
+performance = false
+
+[review]
+# Set to a Herdr agent kind (for example "codex") to run review-defender and
+# security-reviewer as a peer in another harness. Unset: same-harness subagents.
+# cross_harness = "codex"

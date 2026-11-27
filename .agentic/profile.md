@@ -1,0 +1,44 @@
+# agentic-watchdog profile
+
+This repository is both the upstream for `core/` and its first consumer. A change under `core/` changes every repository that installs it; treat it as agent-tooling config (Gate 8).
+
+## Contract
+
+- Standard-library Python only, Python 3.11 or later (`tomllib`). Adding any third-party package, or a manifest that declares one, is a stop: return to the user.
+- The engine is deterministic and never answers "always". A layer can add forbidden patterns; nothing removes one from `BASE_FORBIDDEN` in `agentic_watchdog/engine.py`.
+- Every adapter fails closed: an error becomes a stop or an ask, never an approval.
+- Canonical examples: `agentic_watchdog/engine.py` for pure decision logic, `agentic_watchdog/adapters/claude_hook.py` for an adapter, `tests/test_claude_hook.py` for tests.
+
+## Components
+
+| Path | Responsibility |
+|---|---|
+| `agentic_watchdog/engine.py`, `shell.py` | request in, verdict out; command tokenizing |
+| `agentic_watchdog/policy.py` | layered policy and user grants |
+| `agentic_watchdog/adapters/` | one harness adapter per file |
+| `agentic_watchdog/liveness/` | liveness stops per source |
+| `watchdog.py` | OpenCode runner |
+| `core/` | shared flow, roles, and language packs |
+| `.agentic/`, `.claude/` | this repository's own layers and wrappers |
+
+## Checks
+
+| Purpose | Command | When |
+|---|---|---|
+| Tests | `python3 -m unittest` | every code change |
+| Compile | `python3 -m compileall -q agentic_watchdog watchdog.py` | every code change |
+| Format | none configured; keep the surrounding style | author only |
+| Docs and agent config | relative links resolve; every role a wrapper names exists | changes under `core/`, `.agentic/`, `.claude/`, `docs/` |
+
+## Paths
+
+- Decision records: `docs/adr/YYYYMMDD-<decision>.md` (none yet). Specs: none.
+- Frozen: `docs/adr/*` bodies once *Implemented*.
+- Usage docs: `docs/usage.md`. Pull request template: none; use the Gate 7 sections.
+- `.claude/` is ignored by the machine-wide gitignore. The wrappers in `.claude/agents/*.md` are tracked: stage them with `git add -f -- <path>`.
+- Worktrees: siblings of `main/` under the repository folder, one per branch.
+- Host: Gitea, `platformcraft/agentic-watchdog`; the API token is `GITEA_CLAUDE_ACCESS_TOKEN` for Claude Code sessions.
+
+## Recurring review findings
+
+- Tests written against an older engine return shape break when stacked branches meet; merge `main` and re-run before marking ready.
