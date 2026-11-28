@@ -4,3 +4,8 @@ agent-artifacts/
 .agentic/**/*.local.md
 .agentic/*.local.toml
 .claude/settings.local.json
+# The machine-wide gitignore hides .claude/; track the agent wrappers and the composed settings.json.
+!.claude/
+.claude/*
+!.claude/agents/
+!.claude/settings.json

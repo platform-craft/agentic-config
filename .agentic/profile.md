@@ -35,12 +35,14 @@ The reference check reads backticked paths, FLOW section names, and wrapper role
 
 ## Paths
 
-- Decision records: `docs/adr/YYYYMMDD-<decision>.md`; open items in `docs/adr/backlog.md`. Specs: none.
+- Decision records: `docs/adr/YYYYMMDD-<decision>.md`. Specs: none.
 - Frozen: `docs/adr/*` bodies once *Implemented*.
-- Deferred-work tracker: `docs/adr/backlog.md`, one line per idea with the condition that activates it.
+- Decision-record archive: `docs/adr/archive/`. A condensed record's original moves here unchanged (FLOW **Frozen records**).
+- Deferred-work tracker: issues on the Gitea repository, filed under FLOW Gate 4, each with the condition that activates it.
 - Usage docs: `docs/usage.md`. Pull request template: none; use the Gate 7 sections.
-- `.claude/` is ignored by the machine-wide gitignore. The wrappers in `.claude/agents/*.md` are tracked: stage them with `git add -f -- <path>`.
+- `.claude/` is ignored by the machine-wide gitignore. The repository `.gitignore` re-includes `.claude/agents/` with `!` negations (FLOW **Configuration layers**). Stage wrappers with a plain `git add -- <path>`.
 - Worktrees: siblings of `main/` under the repository folder, one per branch.
+- Push remote: `origin`, over SSH to the Gitea host. It is the only entry in `[publication] remotes`.
 - Host: Gitea, `platformcraft/agentic-config`. Each harness has its own API token:
   - Claude Code: the `GITEA_CLAUDE_ACCESS_TOKEN` variable.
   - OpenCode: the `GITEA_AI_ACCESS_TOKEN` variable.

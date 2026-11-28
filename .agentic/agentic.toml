@@ -8,6 +8,8 @@ performance = false
 # "allow" keeps the harness's Co-Authored-By trailer and generated-by line.
 # Unset or "none" removes both from commits and pull requests.
 attribution = "allow"
+# Remotes an agent may push to; the profile names each transport.
+remotes = ["origin"]
 
 [review]
 # Set to a Herdr agent kind (for example "codex") to run review-defender and

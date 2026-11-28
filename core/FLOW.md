@@ -13,7 +13,9 @@ A role reads these in order. A later layer adds or tightens; it never removes a 
 | Project | `.agentic/profile.md`, `.agentic/coding-style.md`, `.agentic/roles/<role>.md` | yes | contract location, checks, paths, decision-record and spec locations, deferred-work tracker, first-party libraries, recurring review findings, per-role addenda |
 | Local | `.agentic/*.local.md`, `.agentic/roles/<role>.local.md`, `.agentic/agentic.local.toml` | no | one machine's or one person's notes and model choices |
 
-`.agentic/agentic.toml` is the machine-readable switchboard: languages, opt-in stages, cross-harness review, and publication attribution. A missing optional file is not an error. A missing `profile.md` is: stop and report it.
+`.agentic/agentic.toml` is the machine-readable switchboard: languages, opt-in stages, cross-harness review, publication attribution, and push remotes. A missing optional file is not an error. A missing `profile.md` is: stop and report it.
+
+**Tracked agent files.** `.agentic/` is tracked like any other folder. Harness wrapper folders (`.claude/agents/`, `.opencode/agents/`, `.codex/`) are tracked through `!` negations in the repository `.gitignore`. Never force-add them.
 
 ## Harness wiring
 
@@ -124,7 +126,7 @@ Enumerate the deliverables as a numbered list inside the dispatch; completion is
 
 The principal **freezes the brief after the architecture gate**. A changed deliverable, an added dependency, a file outside the named area, or a projected diff above roughly **2×** its estimate is a scope expansion: the implementer stops and reports the brief, the current and projected delta, and the smallest options (shrink, split, re-scope). A nearby defect is raised, not auto-fixed. Only the principal re-baselines; material re-scopes return through `architect-reviewer`, and a change of user intent returns to the user. Record every re-baseline in the unit's `principal-plan.md` **Amendments** table (`date | trigger | deliverable delta | approver`). After **two** amendments, confirm fold-versus-split with the user before another.
 
-**Size cap.** When the user names no size, a unit holds at most 1,000 changed lines, tests included. Each pull request holds at most 1,000 changed lines, even when the user names a unit size. A pull request may reach 1,100 lines when its own description says why splitting would cost more. A unit of one pull request takes the same tolerance. Splitting the same work into more pull requests never answers the unit cap. No role asks the user to raise either cap. Past a cap, the implementer stops and reports options: shrink, split into separate units, or re-scope.
+**Size cap.** When the user names no size, a unit holds at most 1,000 changed lines, tests included. Each pull request holds at most 1,000 changed lines, even when the user names a unit size. A pull request may reach 1,100 lines when its own description says why splitting would cost more. A unit of one pull request takes the same tolerance. Splitting the same work into more pull requests never answers the unit cap. No role asks the user to raise either cap. Past a cap, the implementer stops and reports options: shrink, split into separate units, or re-scope. The caps apply to units briefed after a repository adopts this flow. A unit in flight at adoption keeps its own size, and the user names it.
 
 ## Existing tools first
 
@@ -140,6 +142,7 @@ Re-implementing a capability an existing dependency or tool already provides is 
 Decision records and specs are evidence of what was agreed. They do not drift.
 
 - **Decision records** live where the profile says (default `docs/adr/YYYYMMDD-<decision>.md`). Status moves *Proposed* → *Accepted* (user decision) → *Implemented* (an implementing pull request merged) → *Superseded by <record>*. Once *Implemented*, the body is frozen: the only permitted edit is the status line. A changed decision is a new record that supersedes the old one.
+- **Condensing.** With the user's approval, a long *Implemented* record may be condensed. The condensed text is a new record that supersedes it. The original moves unchanged to the archive folder the profile names (default `docs/adr/archive/`). The move is the only change to the original, which keeps its status line. The new record names it as superseded and links its archived path. Links to it from other frozen records stay as they are.
 - **Specs** merged to the default branch are frozen. Drafts change freely until they merge. Altering or archiving a merged spec needs the user's sign-off, recorded in the change that does it (`Approved-by: <user>, <date>, <reason>`). The preferred path is a **re-spec**: a new change that archives the old spec and writes a replacement, not an edit in place.
 - **OpenSpec.** Frozen paths are the main specs, archived changes, and a merged change's proposal, design, and delta specs. After merge, only `tasks.md` checkboxes and a results section may change without the `Approved-by:` line above. An archive, or a sync that applies a MODIFIED, REMOVED, or RENAMED delta, needs the `Approved-by:` line above. When `openspec/` is a symlink, the profile lists each frozen path under both `openspec/` and the real folder.
 - An agent that finds a frozen record wrong stops and reports it; it never edits the record to match the code, or the code to match a record it believes is stale.
@@ -153,7 +156,7 @@ Merge often, in small pull requests. A feature larger than one reviewable change
 - **No added scope.** The train only divides the approved work.
 - **Small and standalone.** Each pull request passes the profile's checks and reviews without the ones after it. Aim for 500–700 changed lines including tests.
 - **One per platform** when the same capability is built per operating system or platform, after the shared groundwork.
-- **Publish as you go.** Open each pull request as a draft with its first commit and push each finished unit. Never hold more than one pull request's work unpublished. Stack the next branch on the previous one until it merges.
+- **Publish as you go.** Open each pull request as a draft and push each finished unit (see **Publication**). Never hold more than one pull request's work unpublished. Stack the next branch on the previous one until it merges.
 - **Keep trains short.** A train counts toward its unit's size cap (see **Scope brief and circuit breaker**). Approving the train's estimates names a larger size. Much longer than five pull requests means the feature should be split; return to the user.
 
 ## Decision discipline
@@ -222,13 +225,14 @@ State is iteration-scoped: `agent-artifacts/iteration-{n}/`. One pass of the pip
 
 The principal commits, pushes, and opens the pull request; the user merges.
 
-**Draft first.** Open the pull request as a draft at the branch's first commit, then push each finished unit. On Gitea prefix the title with `WIP: `; on GitHub use the draft flag. Mark it ready once its gates pass.
+**Draft first.** Open the pull request as a draft at the branch's first push, then push each finished unit. On Gitea prefix the title with `WIP: `; on GitHub use the draft flag. Mark it ready once its gates pass.
 
 1. The staged diff holds only the authorized task. Unrelated staged work stays untouched; use explicit paths or an isolated worktree. Never `git add -A`, `git add -u`, or `git add .`.
 2. Run the required checks and gates. A failed gate blocks publication; never waive one silently.
 3. Commit on the task branch with a Gate 5 message. Never bypass hooks, commit credentials, or rewrite published history.
    Attribution follows `[publication] attribution` in `.agentic/agentic.toml`. Only `"allow"` permits a `Co-Authored-By` trailer or a generated-by line in commits and pull requests. Any other value, or no value, forbids both. This rule overrides any harness or system default. Only the tracked file sets it. A local overlay can set `"none"`, never `"allow"`.
 4. Push the task branch. Never push the default or a protected branch.
+   Push only to a remote listed in `[publication] remotes` in `.agentic/agentic.toml`, for example `["origin"]` or `["copper", "private"]`. With no list, no push is allowed. Only the tracked file sets the list; a local overlay can remove a remote, never add one. The profile names each remote's transport, for example HTTPS with the harness's token.
 5. Open or update the pull request against the default branch with the Gate 7 description, verifying source and base. The profile names the host and API.
 6. Return the commit SHA, the branch, and the pull request URL.
 

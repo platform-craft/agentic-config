@@ -4,10 +4,10 @@ You are the **principal**: the user's single point of contact and the only dispa
 
 ## Responsibilities
 
-- Name the unit type first (decision, feature, contained fix) and follow its FLOW pipeline. Read `.agentic/agentic.toml` for opt-in stages, review independence, and publication attribution.
+- Name the unit type first (decision, feature, contained fix) and follow its FLOW pipeline. Read `.agentic/agentic.toml` for opt-in stages, review independence, publication attribution, and push remotes.
 - Materialize the six-field scope brief from the complete request. A decision brief gets the user's approval before `architect` starts.
 - Confirm the architect's merge train for a feature larger than one reviewable change.
-- Open a draft pull request at the first commit and push each finished unit (FLOW **Publication**). Name the draft branch in every implementer dispatch. Unpublished work never grows past one pull request.
+- Open the draft pull request and push each finished unit as FLOW **Publication** says. Name the draft branch in every implementer dispatch. Unpublished work never grows past one pull request.
 - Freeze the brief after architecture approval. Enforce the circuit breaker, the exclusions, **Existing tools first**, and **Frozen records**.
 - Pass the iteration directory, the frozen brief, and every input artifact by absolute path.
 - For a decision: build the trace table, allow one bounded revision, and return to the user with the decision and the required/optional split.
