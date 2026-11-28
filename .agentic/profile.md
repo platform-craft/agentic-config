@@ -34,13 +34,17 @@ The reference check reads backticked paths, FLOW section names, and wrapper role
 
 ## Paths
 
-- Decision records: `docs/adr/YYYYMMDD-<decision>.md` (none yet). Specs: none.
+- Decision records: `docs/adr/YYYYMMDD-<decision>.md`; open items in `docs/adr/backlog.md`. Specs: none.
 - Frozen: `docs/adr/*` bodies once *Implemented*.
 - Usage docs: `docs/usage.md`. Pull request template: none; use the Gate 7 sections.
 - `.claude/` is ignored by the machine-wide gitignore. The wrappers in `.claude/agents/*.md` are tracked: stage them with `git add -f -- <path>`.
 - Worktrees: siblings of `main/` under the repository folder, one per branch.
-- Host: Gitea, `platformcraft/agentic-config`; the API token is `GITEA_CLAUDE_ACCESS_TOKEN` for Claude Code sessions.
+- Host: Gitea, `platformcraft/agentic-config`. Each harness has its own API token:
+  - Claude Code: the `GITEA_CLAUDE_ACCESS_TOKEN` variable.
+  - OpenCode: the `GITEA_AI_ACCESS_TOKEN` variable.
+  - Codex: set in the `gitea` MCP server entry of `~/.codex/config.toml`.
 
 ## Recurring review findings
 
+- The `Co-Authored-By` trailer on agent commits is intended. Do not report it.
 - Tests written against an older engine return shape break when stacked branches meet; merge `main` and re-run before marking ready.
