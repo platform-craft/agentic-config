@@ -4,6 +4,11 @@ languages = ["python"]
 [pipeline]
 performance = false
 
+[publication]
+# "allow" keeps the harness's Co-Authored-By trailer and generated-by line.
+# Unset or "none" removes both from commits and pull requests.
+attribution = "allow"
+
 [review]
 # Set to a Herdr agent kind (for example "codex") to run review-defender and
 # security-reviewer as a peer in another harness. Unset: same-harness subagents.

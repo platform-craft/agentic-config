@@ -13,7 +13,7 @@ A role reads these in order. A later layer adds or tightens; it never removes a 
 | Project | `.agentic/profile.md`, `.agentic/coding-style.md`, `.agentic/roles/<role>.md` | yes | contract location, checks, paths, decision-record and spec locations, deferred-work tracker, first-party libraries, recurring review findings, per-role addenda |
 | Local | `.agentic/*.local.md`, `.agentic/roles/<role>.local.md`, `.agentic/agentic.local.toml` | no | one machine's or one person's notes and model choices |
 
-`.agentic/agentic.toml` is the machine-readable switchboard: languages, opt-in stages, and cross-harness review. A missing optional file is not an error. A missing `profile.md` is: stop and report it.
+`.agentic/agentic.toml` is the machine-readable switchboard: languages, opt-in stages, cross-harness review, and publication attribution. A missing optional file is not an error. A missing `profile.md` is: stop and report it.
 
 ## Harness wiring
 
@@ -227,6 +227,7 @@ The principal commits, pushes, and opens the pull request; the user merges.
 1. The staged diff holds only the authorized task. Unrelated staged work stays untouched; use explicit paths or an isolated worktree. Never `git add -A`, `git add -u`, or `git add .`.
 2. Run the required checks and gates. A failed gate blocks publication; never waive one silently.
 3. Commit on the task branch with a Gate 5 message. Never bypass hooks, commit credentials, or rewrite published history.
+   Attribution follows `[publication] attribution` in `.agentic/agentic.toml`. Only `"allow"` permits a `Co-Authored-By` trailer or a generated-by line in commits and pull requests. Any other value, or no value, forbids both. This rule overrides any harness or system default. Only the tracked file sets it. A local overlay can set `"none"`, never `"allow"`.
 4. Push the task branch. Never push the default or a protected branch.
 5. Open or update the pull request against the default branch with the Gate 7 description, verifying source and base. The profile names the host and API.
 6. Return the commit SHA, the branch, and the pull request URL.

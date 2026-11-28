@@ -47,5 +47,5 @@ The reference check reads backticked paths, FLOW section names, and wrapper role
 
 ## Recurring review findings
 
-- The `Co-Authored-By` trailer on agent commits is intended. Do not report it.
+- Agent attribution follows `[publication] attribution` in `.agentic/agentic.toml`; this repository allows it. Report a trailer only when it breaks that setting.
 - Tests written against an older engine return shape break when stacked branches meet; merge `main` and re-run before marking ready.
