@@ -1,6 +1,6 @@
 # Upstream sources
 
-Status: *Accepted* (2026-11-27, by the user)
+Status: *Accepted* (2026-11-27, by the user; amended 2026-11-28, by the user)
 
 ## Context
 
@@ -28,18 +28,26 @@ Two mechanisms carry upstream material. [Rulesync](https://github.com/dyoshikawa
 
    The user merges.
 5. **Patch.** Nobody edits a fetched file. A needed change goes, in order, to a project layer that adds a rule and to an upstream contribution. Last, it goes to a local file of the same name. Rulesync then uses that file in place of the remote file. A local replacement names its reason and its upstream issue in its first lines. Nobody patches a plugin's hooks. If a hook is unacceptable, the plugin leaves the marketplace.
-6. **Pass on.** Agentic-config tracks the reviewed instruction-file copies with each upstream's license file. Rulesync gitignores fetched copies by default, and agentic-config overrides that ignore rule. Consumers fetch instruction files only from agentic-config and need no token. Each harness fetches a plugin from its upstream, at the `sha` pinned in agentic-config's marketplace.
-   - Rulesync fetches by agentic-config's tag, with the commit and hashes in the consumer's lock.
-   - Claude Code registers agentic-config's marketplace in project `extraKnownMarketplaces` as a `git` source whose `ref` is the same tag.
-   - Codex runs `codex plugin marketplace add <agentic-config URL> --ref <tag>`.
-   - Each consumer runs the same weekly job as a reusable workflow that agentic-config owns. It calls `uses: platformcraft/agentic-config/.gitea/workflows/<job>.yaml@<tag>` on the same Gitea instance.
+6. **Pass on.** Each consumer takes agentic-config as a Nix flake input. The consumer's `flake.lock` holds the pinned commit. Agentic-config tracks the reviewed instruction-file copies with each upstream's license file. Rulesync gitignores fetched copies by default, and agentic-config overrides that ignore rule. Consumers need no token, because agentic-config is public on the VPN host.
+   - *Input.* The input URL is `git+https://git.infra.lan.animus.design/platformcraft/agentic-config.git?ref=main`. The input sets `flake = false`. Tags mark releases only. A URL that names a tag uses the `ref=refs/tags/<tag>` form.
+   - *Bump.* Each consumer's weekly flake bump runs `nix flake update`. That moves the lock to the newest commit on `main`. The pull request stays lock-only, and the user merges it.
+   - *Link.* On each shell entry, the devShell `shellHook` finds the repository root with `git rev-parse --show-toplevel`. At that root, it links the pinned tree to `.agentic/upstream`. It also links each skill folder under `.rulesync/skills/` and `.rulesync/skills/.curated/` into `.claude/skills/`, `.agents/skills/` and `.opencode/skills/`. The link target is a read-only Nix store path.
+   - *Collisions.* A linked upstream skill never lands in or over a tracked skill folder of the same name. The hook skips that link, and the consumer's tracked folder wins.
+   - *Ignore rules.* The consumer's `.gitignore` lists `.agentic/upstream` and each linked skill path. Each new upstream skill therefore needs a tracked `.gitignore` edit in each consumer.
+   - *Reference.* Harness wrappers in `.claude/agents/`, `.opencode/agents/` or `opencode.jsonc`, and `.codex/agents/` name each role file by its `.agentic/upstream/core/roles/` path. The consumer's `AGENTS.md` names each passed-on rule file by its `.agentic/upstream/.rulesync/rules/` path.
+   - *Plugins.* Each harness fetches a plugin from its upstream, at the `sha` pinned in agentic-config's marketplace. Claude Code registers the marketplace in project `extraKnownMarketplaces` as a `directory` source at `.agentic/upstream`. Codex runs `codex plugin marketplace add ./.agentic/upstream`. The flake lock is then the one consumer pin.
+   - *Staleness.* The hook rewrites the links on each shell entry. The links match the lock as of the last shell entry. A harness that starts outside the devShell finds no link, or the link from the last entry.
+   - *Version.* The hook exports `AGENTIC_CONFIG_REV` and `AGENTIC_CONFIG_NARHASH` from `inputs.agentic-config`. Agents name that revision in their reports.
+   - *Copies.* The hook links, exports, and checks. It never copies. One devShell command, `agentic-sync`, writes every file copied from the pinned tree. It seeds a missing language seed file and never overwrites an existing one. A seeded file then belongs to the consumer, so step 5 does not cover it. It runs the harness composer to write the harness permission files. It stamps `AGENTIC_CONFIG_REV` into each file it writes.
+   - *Drift.* `agentic-sync --check` reports each stamp that differs from `AGENTIC_CONFIG_REV`. It fails when a composed file differs from the composer's output at that revision. CI and the director run it.
+   - *Scope.* A consumer without a Nix devShell is out of scope. All current consumers have one (user, 2026-11-28).
 
 ### Local setup
 
 The Herdr skill is not an upstream source. Herdr binary versions cannot be guaranteed across machines, so the installed binary on each machine is the authority.
 
 - **List.** Agentic-config tracks one declared list, `local-setup.sh`. Each entry is one command and names the paths it writes.
-- **Transport.** The script travels inside a skill folder at agentic-config's tag. The consumer's lock holds one hash for that whole folder. Every change to it gets a Gate 8 review naming each command it runs and each path it writes.
+- **Transport.** The script travels inside a skill folder in agentic-config. The consumer's `flake.lock` pins the whole tree, that folder included. Every change to it gets a Gate 8 review naming each command it runs and each path it writes.
 - **Entries.** The first entries come from Herdr:
   - `herdr --skill` prints the skill. The entry redirects that output to `herdr/SKILL.md` in each harness's project skills folder. It writes `herdr --version` output to `herdr.version` beside it. The list also writes a matching ignore rule for those paths into the consumer's `.gitignore`.
   - `herdr integration install <harness>` installs Herdr's agent-state hooks for Claude Code, Codex, and OpenCode. The list skips OpenCode when `~/.config/opencode` is absent.
@@ -51,16 +59,18 @@ The Herdr skill is not an upstream source. Herdr binary versions cannot be guara
   - OpenCode, under `~/.config/opencode/`: `plugins/herdr-agent-state.js`, `herdr-tui-session.js`, `tui.jsonc`, `cli.json`, and `herdr-opencode/tui.js`.
 
   Herdr writes no `trusted_hash`. Codex writes it to `~/.codex/config.toml` when the user trusts a hook.
-- **Who and when.** The user or the director runs the list on demand with `sh`, and again after each local `rulesync install`. CI and the weekly job never run it.
+- **Who and when.** The user or the director runs the list on demand with `sh`, and again after each merge that moves the agentic-config input. It runs the list from `.agentic/upstream`. CI and the weekly job never run it.
 - **Staleness.** This assumes the consumer has a Nix devShell entered through direnv. On each direnv entry, its `shellHook` runs two read-only checks. It skips them when `CI` is set. It prints a notice naming the list when:
   - `herdr integration status --outdated-only` prints any line;
   - `herdr --version` differs from the recorded `herdr.version`.
-- **Without a devShell.** `sh local-setup.sh --check` runs the same two read-only checks by hand. The director runs it before it opens a unit.
+- **Without direnv.** For a shell entered without direnv, `sh local-setup.sh --check` runs the same two read-only checks by hand. The director runs it before it opens a unit.
 
 ```
-ponytail ─┬─ rulesync (tag; lock: commit + hashes) ──> agentic-config ──┬─> consumer A (tag, weekly PR)
-          └─ marketplace entry (ref + sha) ────────────> (copies,       ├─> consumer B
-             weekly PR, security review, user merges      marketplace)  └─> ...
+ponytail ─┬─ rulesync (tag; lock: commit + hashes) ──> agentic-config main
+          └─ marketplace entry (ref + sha) ────────────> (copies, marketplace)
+             weekly PR, security review, user merges           │
+                                                                ▼
+consumer flake.lock (weekly lock-only PR) ──> devShell shellHook ──> .agentic/upstream, skill links
 herdr binary on each machine ──> local-setup.sh ──> project skills folders (ignored), user hook paths
 ```
 
@@ -71,6 +81,7 @@ herdr binary on each machine ──> local-setup.sh ──> project skills folde
 - FLOW **Existing tools first**: existing tools do the fetch, the lock, and the hash work. Rulesync handles instruction files, and the harness plugin systems handle hooks.
 - The runner is Gitea Actions on the platformcraft instance, version 1.27.3.
 - Agentic-config is public, and its Gitea host is reachable only on the internal VPN (user, 2026-11-28). No collaborative-owners grant is needed.
+- All consumers use Nix flake devShells (user, 2026-11-28: "all are using flake.nix dev shells").
 
 ## Alternatives
 
@@ -81,19 +92,23 @@ herdr binary on each machine ──> local-setup.sh ──> project skills folde
 - **Run the list from the devShell `shellHook`.** It would write into home paths on every direnv entry, and a slow command would stall the shell. The hook only checks.
 - **Rulesync as the runner.** Its documented configuration and commands have no step that runs a local command.
 - **Harness session hooks.** Each harness would need its own copy, run at every session start.
+- **A tag in the input URL.** `nix flake update` never moves a tag. Each release would need a hand edit of `flake.nix` in every consumer. The bump would then stop being lock-only.
+- **Copy the tree instead of a link.** A copy can drift from the lock and can be edited. The store link is read-only.
+- **Link at the consumer's `core/`.** kjs already has a top-level `core/` folder.
+- **Rulesync in each consumer, from agentic-config's tag.** It needs Node.js and a second weekly job in each consumer. It also adds a second pin beside `flake.lock`.
 
 ## Consequences
 
-- Rulesync becomes a tool dependency of agentic-config and of each consumer's weekly job. It needs Node.js or its single binary in CI. The profile's standard-library rule needs a later amendment that names this tooling exception.
+- Rulesync becomes a tool dependency of agentic-config's weekly job and CI only. It needs Node.js or its single binary there. Consumers need only Nix, which they already use. The profile's standard-library rule needs a later amendment that names this tooling exception.
 - The tracked copies make each instruction-file change visible as a normal diff in review. A plugin bump shows in the diff only as a new `ref` and `sha`. The reviewer reads the upstream diff between the two commits that the job puts in the pull request body.
 - The reviewed hook code (`ebd8654`) is not the pinned hook code (`v5.3.3`). The review of the first plugin sync therefore covers every part at `v5.3.3`.
 - OpenCode has no plugin path here, so it gets ponytail's rule file and skills but not its hooks.
 - Plugin hooks run code on every consumer's machines, and ponytail's hooks need `node` there. Codex sets `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA`, which ponytail's hook commands read, and skips a plugin's hooks until the user trusts the current hook definition. Codex asks for trust again whenever a hook changes, so each such bump needs a fresh trust on every machine.
-- An upstream change reaches a consumer once the user merges both pull requests: the agentic-config bump, then the consumer's.
+- An upstream change reaches a consumer after two merges. The user merges the agentic-config bump. Then the user merges the consumer's flake bump.
 - Each machine runs one more step after a sync. The devShell notice or `sh local-setup.sh --check` says when it is due.
-- The two flake-bump workflows stay as they are. This record does not change them.
+- Each consumer's flake-bump workflow stays as it is. It now also moves the agentic-config input.
+- `core/FLOW.md` names base and language paths as `core/...`. In a consumer, those paths resolve under `.agentic/upstream/`. FLOW **Configuration layers** needs one line that says so.
 
 ## Open questions
 
-- Rulesync and both harnesses pinned to a Gitea tag, and one consumer calling the shared workflow at that tag. Both are tested at agentic-config's first release tag, `v0.1.0`.
-- Which tracked path in agentic-config the consumers fetch from, so that rulesync can read it as a source.
+- Rulesync, and both harnesses reading the marketplace from `.agentic/upstream`, are tested at agentic-config's first release tag, `v0.1.0`. The same test checks that each harness reads role files and skills through the link.
