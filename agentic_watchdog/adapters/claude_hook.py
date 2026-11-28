@@ -38,6 +38,8 @@ def request_for(event: dict, label: str | None, root: str | None) -> dict:
         req["command"] = args.get("command", "")
     elif tool in PATH_TOOLS:
         req["path"] = args.get("file_path") or args.get("notebook_path") or ""
+    elif tool.startswith("mcp__"):  # sorted JSON, so the engine reads the arguments as text
+        req["args"] = json.dumps(args, sort_keys=True)
     return req
 
 

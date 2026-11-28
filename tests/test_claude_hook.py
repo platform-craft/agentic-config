@@ -64,6 +64,22 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.verdict("git status", cwd="/other"), ("stop", "unknown-target"))
         self.assertEqual(self.verdict(tool="Write", path="/w/b/x.kt"), ("stop", "outside"))
         self.assertEqual(self.verdict(tool="Edit", path="/w/a/src/x.kt"), ("once", ""))
+        self.assertEqual(self.verdict(tool="Read", path="/w/a/local.env"), ("stop", "forbidden"))
+
+    def mcp(self, tool, tool_input):
+        r = handle({"tool_name": tool, "tool_input": tool_input, "cwd": "/w/a"}, self.policy)
+        return r["verdict"], r["kind"]
+
+    def test_mcp_calls_pass_their_arguments(self):
+        self.assertEqual(self.mcp("mcp__gitea__pull_request_merge", {}), ("stop", "forbidden"))
+        self.assertEqual(self.mcp("mcp__gitea__pull_request_write", {"method": "merge", "index": 3}),
+                         ("stop", "forbidden"))
+        self.assertEqual(self.mcp("mcp__gitea__create_or_update_file", {"branch": "main", "content": "x"}),
+                         ("stop", "forbidden"))
+        self.assertEqual(self.mcp("mcp__filesystem__read_file", {"path": "/home/u/.ssh/id_ed25519"}),
+                         ("stop", "forbidden"))
+        self.assertEqual(self.mcp("mcp__gitea__get_pull_request", {"index": 3}), ("once", ""))
+        self.assertEqual(self.mcp("mcp__gitea__create_issue", {"body": "x" * 70000}), ("stop", "forbidden"))
 
     def test_allowlist_mode(self):
         p = load_policy(self.dir / "allow.toml", today=dt.date(2026, 11, 27))

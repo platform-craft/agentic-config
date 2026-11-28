@@ -13,9 +13,11 @@ when one has stopped.
 - Decisions come from `agentic_watchdog/engine.py`. It splits each shell command into simple
   commands (`agentic_watchdog/shell.py`) and matches their argv, so text in here-documents and
   quoted arguments is not mistaken for a command. The forbidden list (`BASE_FORBIDDEN`) stops
-  hook bypass, force and default-branch pushes, merges other than `origin/main`, tags,
-  environment dumps, and recursive force-removal outside `build/` paths. A workspace can add
-  patterns through `extra_forbidden`, never remove them.
+  hook bypass, force, delete and default-branch pushes, bulk staging, discards, history rewrites,
+  `find` actions, and host merges. It also stops tags, environment dumps, and recursive
+  force-removal outside `build/` paths. It stops `git merge` of any branch other than
+  `origin/main`. It stops `curl` or `wget` to a host repository API. Use the host integration
+  instead. A workspace can add patterns through `extra_forbidden`, never remove them.
 - Two checks read the raw text, because a clean argv can hide them: secret-looking paths and
   credential variables, and a working directory or `cd` target outside the worktree (plus
   `allowed_dirs`).
@@ -66,13 +68,27 @@ the worktree). The grants file holds machine paths, so keep it outside the repos
 ## Claude Code hook (`agentic_watchdog/adapters/claude_hook.py`)
 
 A synchronous PreToolUse hook for Claude Code principals. For each tool call it builds a request
-(`Bash` command, or the file path of `Read`/`Edit`/`Write`/`NotebookEdit`) and asks the engine.
+and asks the engine. The request holds a `Bash` command, a file path, or the arguments of an
+`mcp__` tool.
 
 | Engine verdict | Hook decision | Effect |
 |---|---|---|
 | `once` | `allow` | This one call runs without a prompt. |
 | `stop` | `ask` | The normal permission prompt, with the stop kind and detail as its reason. |
 | `deny` | `deny` | The call is refused (only for the project's `deny` list). |
+
+With `mcp__.*` in the matcher, the hook stops an MCP call whose name holds a risky verb. These
+verbs include `merge`, `delete`, `admin`, `remove`, `trash`, `transfer`, `force_push`, and `unlink`.
+A write tool also stops on `tag`, `release`, `archive`, or `protection`; a read such as `list_tags`
+passes. The hook also reads the call's arguments. A merge method or merged state, a write to
+`main` or `master`, or a secret-looking path stops the call. A pull request with `base` set to
+`main` passes. Arguments longer than 65,536 characters also stop it. The watchdog approves every
+other MCP call, such as a send or a create. Without the matcher, Claude's own prompt asks for
+those calls.
+
+The project's `deny` and `extra_forbidden` patterns also match MCP tool names, in any case. In
+allowlist mode, list an MCP tool by its full name in lower case, for example
+`allow = [["mcp__gitea__get_pull_request"]]`. The hook lowercases tool names.
 
 It never edits permission rules and never answers "always". An error in the hook is an `ask`. Every
 decision is appended to a JSONL log (`AGENTIC_WATCHDOG_LOG`). The target is the `[[target]]` whose
@@ -84,7 +100,7 @@ Add it to the principal's settings (not the repository's shared settings unless 
 {
   "hooks": {
     "PreToolUse": [{
-      "matcher": "Bash|Read|Edit|Write|NotebookEdit",
+      "matcher": "Bash|Read|Edit|Write|NotebookEdit|mcp__.*",
       "hooks": [{
         "type": "command",
         "command": "AGENTIC_WATCHDOG_CONFIG=$HOME/.config/agent-watchdog/project.toml AGENTIC_WATCHDOG_GRANTS=$HOME/.config/agent-watchdog/grants.toml PYTHONPATH=/path/to/agentic-watchdog python3 -m agentic_watchdog.adapters.claude_hook",
