@@ -28,7 +28,9 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 | Tests | `python3 -m unittest` | every code change |
 | Compile | `python3 -m compileall -q agentic_watchdog watchdog.py` | every code change |
 | Format | none configured; keep the surrounding style | author only |
-| Docs and agent config | relative links resolve; every role a wrapper names exists | changes under `core/`, `.agentic/`, `.claude/`, `docs/` |
+| Agent config references | `python3 scripts/check_references.py` | changes under `core/`, `.agentic/`, `.claude/`, or to `CLAUDE.md`, `AGENTS.md`, `README.md` |
+
+The reference check reads backticked paths, FLOW section names, and wrapper roles. It does not check Markdown links or files under `docs/` yet.
 
 ## Paths
 

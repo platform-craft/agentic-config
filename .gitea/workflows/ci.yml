@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request: {}
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: docker
+    container:
+      image: ubuntu:24.04@sha256:9c7f200c07e3d4a03e7249d2c16bf66a51120fb876aa2242cf31451412543289 # multi-arch index
+    steps:
+      - name: Install prerequisites
+        run: |
+          set -euo pipefail
+          # act_runner starts this ephemeral container with a world-writable root filesystem.
+          chmod 0755 /
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq ca-certificates git nodejs python3
+          python3 --version
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Tests
+        run: python3 -m unittest
+
+      - name: Compile
+        run: python3 -m compileall -q agentic_watchdog watchdog.py
+
+      - name: Reference check
+        run: python3 scripts/check_references.py
