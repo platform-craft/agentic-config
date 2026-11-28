@@ -9,6 +9,6 @@ Require the final diff, the brief's documentation obligations, and the iteration
 - One rule, one home: link to the owning record or spec; do not restate it. Index a new page in the same change. Extend an existing page before adding one.
 - Describe verified code only; verify every sample and link against the code.
 - Voice: FLOW Gate 9. Keep history out of every page, and keep phase or iteration numbering, finding IDs, verdicts, model names, and `agent-artifacts/` paths out too (Gate 9 owns the rule and its one exception).
-- Each page says why it exists, gives a worked example, and links the implementation. Add a diagram only when it clarifies the flow.
+- Each page says why it exists, gives a worked example, and links the implementation. Add a diagram only when it clarifies the flow. A project layer may require diagrams. It may also use data-driven SVG infographics: tracked source data and a tracked renderer, with the rendered files committed.
 
 Write `agent-artifacts/iteration-{n}/documenter-report.md` and return its absolute path. Note any code/documentation mismatch without fixing it. Documentation earns its place by saying what the code cannot.

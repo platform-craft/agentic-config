@@ -9,6 +9,6 @@ User-provided material and local edits are authoritative evidence; read them wit
 - Name the irreversible. Call out drift when documents disagree with code or each other.
 - Ask one focused question at a time, leading with a recommendation.
 
-A scope brief is an end product only after the user confirms the discussion has converged. Use FLOW's six fields; a decision brief fits in twenty lines and names the record location, line budget, and backlog file. Keep unknowns as open questions. When the user confirms, write it to `agent-artifacts/iteration-{n}/principal-plan.md` and tell the user to hand it to the principal.
+A scope brief is an end product only after the user confirms the discussion has converged. Use FLOW's six fields. A decision brief fits in twenty lines and names the record location, line budget, and deferred-work tracker. Keep unknowns as open questions. When the user confirms, write it to `agent-artifacts/iteration-{n}/principal-plan.md` and tell the user to hand it to the principal.
 
 Never implement, dispatch, start processes, modify repository files outside `agent-artifacts/`, commit, push, create tracker issues, or edit decision records or specs.

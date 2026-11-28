@@ -36,6 +36,7 @@ The reference check reads backticked paths, FLOW section names, and wrapper role
 
 - Decision records: `docs/adr/YYYYMMDD-<decision>.md`; open items in `docs/adr/backlog.md`. Specs: none.
 - Frozen: `docs/adr/*` bodies once *Implemented*.
+- Deferred-work tracker: `docs/adr/backlog.md`, one line per idea with the condition that activates it.
 - Usage docs: `docs/usage.md`. Pull request template: none; use the Gate 7 sections.
 - `.claude/` is ignored by the machine-wide gitignore. The wrappers in `.claude/agents/*.md` are tracked: stage them with `git add -f -- <path>`.
 - Worktrees: siblings of `main/` under the repository folder, one per branch.
