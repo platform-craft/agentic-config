@@ -1,0 +1,114 @@
+# OpenCode 1.x rules. The last matching rule wins. "*" crosses "/" and spaces; a leading "~/" means home.
+# Order and composition rules: the docstring of agentic-config scripts/compose_harness.py.
+
+[edit]
+ask = { "*" = "ask", "agent-artifacts/iteration-*" = "allow", "agent-artifacts/*/worktree*" = "deny" }
+allow = { "*" = "allow" }
+artifacts = { "*" = "deny", "agent-artifacts/iteration-*" = "allow", "agent-artifacts/*/worktree*" = "deny" }
+
+[shell]
+publisher_default = "ask"
+reader_default = "deny"
+# Read-only git, word-bound: a trailing " *" also matches the bare command. File reads use the read tool, whose secret denies a shell `cat` would bypass.
+read = [
+  "git status", "git status *", "git diff", "git diff *", "git log", "git log *", "git show", "git show *",
+  "git blame *", "git rev-parse *", "git merge-base *", "git ls-files", "git ls-files *",
+  "git branch --show-current", "git worktree list", "ls", "ls *", "pwd",
+]
+# Publication to the role's own branch.
+publish = ["git add -- *", "git commit *", "git push -u origin *", "mkdir *"]
+
+# Every shell role, after every allow. Git accepts unique abbreviations of long options, so denies match short prefixes.
+[tail]
+"git *--no-ver*" = "deny"
+"git *--up*" = "deny"
+"git *--out*" = "deny"
+"git *--ext*" = "deny"
+"git *--no-index*" = "deny"
+"git *--textconv*" = "deny"
+"git difftool*" = "deny"
+"git *--no-gpg-sign*" = "deny"
+"git commit* -n" = "deny"
+"git commit* -n *" = "deny"
+"git commit* --amend*" = "ask"
+"git push*--force*" = "deny"
+"git push* -f" = "deny"
+"git push* -f *" = "deny"
+"git push* +*" = "deny"
+"git push* *:*" = "deny"
+"git push*--m*" = "deny"
+"git push*--al*" = "deny"
+"git push*--br*" = "deny"
+"git push*--de*" = "deny"
+"git push*--pru*" = "deny"
+"git push*--rec*" = "deny"
+"git push*--ex*" = "deny"
+"git push* -uf*" = "deny"
+"git push* -fu*" = "deny"
+"git push* -d *" = "deny"
+"git push* {branch}" = "deny"
+"git push* {branch} *" = "deny"
+"git push*refs/heads/{branch}*" = "deny"
+"git push*'*" = "deny"
+"git push*\"*" = "deny"
+"git push*\\*" = "deny"
+"git push*$*" = "deny"
+"git push*`*" = "deny"
+"git push*{*" = "deny"
+"git push*[*" = "deny"
+"git reset --hard*" = "deny"
+"git clean -*f*" = "deny"
+"git add ." = "deny"
+"git add -- ." = "deny"
+"git add -A*" = "deny"
+"git add --all*" = "deny"
+"git add -u*" = "deny"
+"rm -rf*" = "deny"
+"rm -fr*" = "deny"
+"find * -delete*" = "deny"
+"find * -exec*" = "deny"
+"find * -ok*" = "deny"
+"find * -fprint*" = "deny"
+"curl *{host}*" = "deny"
+"wget *{host}*" = "deny"
+"env" = "deny"
+"printenv*" = "deny"
+"direnv *" = "deny"
+"* .env*" = "deny"
+"*/.env*" = "deny"
+"*<.env*" = "deny"
+"*.env" = "deny"
+"*.envrc*" = "deny"
+"*local.env*" = "deny"
+"*.direnv*" = "deny"
+"*settings.local.json*" = "deny"
+"*.mcp.json*" = "deny"
+"*credentials*" = "deny"
+"*auth.json*" = "deny"
+"*.ssh/*" = "deny"
+"*id_rsa*" = "deny"
+"*id_ed25519*" = "deny"
+"*.netrc*" = "deny"
+"*.pgpass*" = "deny"
+"*.aws/*" = "deny"
+"*.gnupg*" = "deny"
+"*~/.codex*" = "deny"
+"*$HOME/.codex*" = "deny"
+"*.config/opencode*" = "deny"
+"*.local/share/opencode*" = "deny"
+"*.hprof*" = "deny"
+
+# Read-only roles, after the shared tail: no project grant lifts these.
+[reader_tail]
+"git add*" = "deny"
+"git commit*" = "deny"
+"git push*" = "deny"
+
+# Read and edit paths denied for every role, after the global read map and after the edit mode.
+[secrets]
+paths = [
+  ".env*", "*/.env*", "*.env", "*.mcp.json*", "*settings.local.json",
+  "*credentials*", "*auth.json", "*.direnv/*", "*.hprof",
+  "~/.ssh/*", "~/.aws/*", "~/.gnupg/*", "~/.netrc", "~/.pgpass",
+  "~/.codex/*", "~/.config/opencode/*", "~/.local/share/opencode/*",
+]

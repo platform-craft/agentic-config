@@ -13,3 +13,20 @@ attribution = "allow"
 # Set to a Herdr agent kind (for example "codex") to run review-defender and
 # security-reviewer as a peer in another harness. Unset: same-harness subagents.
 # cross_harness = "codex"
+
+[harness]
+# Harness files that scripts/compose_harness.py writes from core/harness/. Run it after editing this table.
+targets = ["claude"]
+# Pushes to these branches are denied in every harness.
+protected_branches = ["main"]
+# Every role denies curl, wget and WebFetch to these hosts; host work goes through the integration.
+host_api = ["git.infra.lan.animus.design"]
+# Command prefixes, as tokens, that every shell role may run without a prompt.
+check = [
+  ["python3", "-m", "unittest"],
+  ["python3", "-m", "compileall"],
+  ["python3", "scripts/check_references.py"],
+  ["python3", "scripts/compose_harness.py", "--check"],
+]
+# Paths the architect may edit for decision records.
+decision_records = ["docs/adr/*"]

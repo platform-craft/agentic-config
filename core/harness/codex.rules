@@ -1,0 +1,41 @@
+# Forbidden commands for every Codex session. The strictest matching rule wins.
+# Rules match token prefixes. Later options and abbreviated long options (git accepts `--mir`) are not matched; the watchdog and branch protection cover them.
+
+prefix_rule(
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease", "--mirror", "--all", "--delete", "-d"]],
+    decision = "forbidden",
+    justification = "Never rewrite or delete published history.",
+    match = ["git push --force origin feat/x", "git push -d origin feat/x"],
+    not_match = ["git push -u origin feat/x"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", "origin", [{branches}]],
+    decision = "forbidden",
+    justification = "Never push the default or a protected branch.",
+    not_match = ["git push origin feat/x"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", ["-u", "--set-upstream"], "origin", [{branches}]],
+    decision = "forbidden",
+    justification = "Never push the default or a protected branch.",
+    not_match = ["git push -u origin feat/x"],
+)
+
+prefix_rule(
+    pattern = ["git", "commit", ["--no-verify", "-n", "--no-gpg-sign"]],
+    decision = "forbidden",
+    justification = "Never bypass hooks or signing.",
+)
+
+prefix_rule(
+    pattern = ["git", "add", ["-A", "--all", "-u", "."]],
+    decision = "forbidden",
+    justification = "Stage explicit paths only.",
+)
+
+prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden", justification = "Destroys uncommitted work.")
+prefix_rule(pattern = ["git", "clean", ["-f", "-fd", "-fdx", "-xdf", "--force"]], decision = "forbidden", justification = "Destroys untracked work.")
+prefix_rule(pattern = ["rm", ["-rf", "-fr"]], decision = "forbidden", justification = "Recursive force removal.")
+prefix_rule(pattern = [["env", "printenv"]], decision = "forbidden", justification = "Dumps credentials from the environment.")

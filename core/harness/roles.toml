@@ -1,0 +1,16 @@
+# Access class per role for the harness templates. The role bodies in core/roles/ say what each role does.
+# publisher: edits files and publishes its own branch. reader: read-only, runs checks. none: read-only, no shell.
+# edit: "ask" (prompt; iteration directory free), "allow", or "artifacts" (iteration directory only).
+[roles]
+principal = { edit = "ask", shell = "publisher" }
+implementer = { edit = "allow", shell = "publisher" }
+bug-squasher = { edit = "allow", shell = "publisher" }
+documenter = { edit = "allow", shell = "publisher" }
+reviewer = { edit = "artifacts", shell = "reader" }
+security-reviewer = { edit = "artifacts", shell = "reader" }
+performance-reviewer = { edit = "artifacts", shell = "reader" }
+architect-reviewer = { edit = "artifacts", shell = "reader" }
+architect = { edit = "artifacts", shell = "none", decision_records = true }
+architect-planner = { edit = "artifacts", shell = "none" }
+review-defender = { edit = "artifacts", shell = "none" }
+reviewer-light = { edit = "artifacts", shell = "none" }
