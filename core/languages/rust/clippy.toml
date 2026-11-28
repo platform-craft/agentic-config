@@ -1,0 +1,3 @@
+# Seed from agentic-config; copy to the repository root and tune it per repository.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

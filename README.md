@@ -16,7 +16,7 @@ Planned pieces, each arriving as its own pull request:
 
 Other repositories install the shared agent flow from `core/`, so every repository routes work the same way.
 
-`core/FLOW.md` routes the work. `core/roles/` holds one harness-neutral role per file. `core/languages/` holds one pack per language.
+`core/FLOW.md` routes the work. `core/roles/` holds one harness-neutral role per file. `core/languages/` holds one pack per language. A repository turns packs on by name in `.agentic/agentic.toml`, for example `languages = ["python", "rust"]`; FLOW **Configuration layers** says how the layers combine.
 
 A repository adds its own facts in `.agentic/`. Tracked files there hold the profile, the coding style, and `roles/<role>.md` additions. Files named `*.local.md` stay on one machine.
 
