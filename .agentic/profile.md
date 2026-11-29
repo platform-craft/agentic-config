@@ -1,25 +1,25 @@
 # agentic-watchdog profile
 
-This repository is both the upstream for `core/` and its first consumer. A change under `core/` changes every repository that installs it; treat it as agent-tooling config (Gate 8).
+This repository is both the upstream for `core/` and its first consumer. A change under `core/` changes every repository that installs it. Treat it as agent-tooling config (Gate 8).
 
 ## Contract
 
 - Standard-library Python only, Python 3.11 or later (`tomllib`). Adding any third-party package, or a manifest that declares one, is a stop: return to the user.
-- The engine is deterministic and never answers "always". A layer can add forbidden patterns; nothing removes one from `BASE_FORBIDDEN` in `agentic_watchdog/engine.py`.
+- The engine is deterministic and never answers "always". A layer can add forbidden patterns. Nothing removes one from `BASE_FORBIDDEN` in `agentic_watchdog/engine.py`.
 - Every adapter fails closed: an error becomes a stop or an ask, never an approval.
-- Canonical examples: `agentic_watchdog/engine.py` for pure decision logic, `agentic_watchdog/adapters/claude_hook.py` for an adapter, `tests/test_claude_hook.py` for tests.
+- Examples to follow: `agentic_watchdog/engine.py` for pure decision logic, `agentic_watchdog/adapters/claude_hook.py` for an adapter, `tests/test_claude_hook.py` for tests.
 
 ## Components
 
 | Path | Responsibility |
 |---|---|
-| `agentic_watchdog/engine.py`, `shell.py` | request in, verdict out; command tokenizing |
+| `agentic_watchdog/engine.py`, `shell.py` | request in, verdict out, and command tokenizing |
 | `agentic_watchdog/policy.py` | layered policy and user grants |
 | `agentic_watchdog/adapters/` | one harness adapter per file |
 | `agentic_watchdog/liveness/` | liveness stops per source |
 | `watchdog.py` | OpenCode runner |
 | `core/` | shared flow, roles, and language packs |
-| `.agentic/`, `.claude/` | this repository's own layers and wrappers |
+| `.agentic/`, `.claude/` | this repository's own configuration and wrappers |
 
 ## Checks
 
@@ -27,9 +27,9 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 |---|---|---|
 | Tests | `python3 -m unittest` | every code change |
 | Compile | `python3 -m compileall -q agentic_watchdog watchdog.py` | every code change |
-| Format | none configured; keep the surrounding style | author only |
+| Format | none configured, so keep the surrounding style | author only |
 | Agent config references | `python3 scripts/check_references.py` | changes under `core/`, `.agentic/`, `.claude/`, or to `CLAUDE.md`, `AGENTS.md`, `README.md` |
-| Voice | `python3 scripts/check_voice.py` with the paths that CI lists | changes to any file in the FLOW Gate 9 scope |
+| Voice | `python3 scripts/check_voice.py` | changes to any file in the FLOW Gate 9 scope |
 | Harness files | `python3 scripts/compose_harness.py --check` | changes under `core/harness/`, to `scripts/compose_harness.py`, or to `[harness]` in `.agentic/agentic.toml` |
 
 The reference check reads backticked paths, FLOW section names, and wrapper roles. It does not check Markdown links or files under `docs/` yet.
@@ -44,18 +44,18 @@ None.
 - Frozen: `docs/adr/*` bodies once *Implemented*.
 - Decision-record archive: `docs/adr/archive/`. A condensed record's original moves here unchanged (FLOW **Frozen records**).
 - Deferred-work tracker: issues on the Gitea repository, filed under FLOW Gate 4, each with the condition that activates it.
-- Usage docs: `docs/usage.md`. Pull request template: none; use the Gate 7 sections.
-- `.claude/` is ignored by the machine-wide gitignore. The repository `.gitignore` re-includes `.claude/agents/` with `!` negations (FLOW **Configuration layers**). Stage wrappers with a plain `git add -- <path>`.
-- Worktrees: siblings of `main/` under the repository folder, one per branch.
+- Usage docs: `docs/usage.md`. Pull request template: none. Use the Gate 7 sections.
+- The machine-wide gitignore ignores `.claude/`. The repository `.gitignore` re-includes `.claude/agents/` with `!` negations (FLOW **Configuration levels**). Stage wrappers with a plain `git add -- <path>`.
+- Worktrees: siblings of `main/` under the repository folder, one per branch. One folder per branch keeps parallel work apart.
 - Push remote: `origin`, over SSH to the Gitea host. It is the only entry in `[publication] remotes`.
 - Host: Gitea, `platformcraft/agentic-config`. Each harness has its own API token:
   - Claude Code: the `GITEA_CLAUDE_ACCESS_TOKEN` variable.
   - OpenCode: the `GITEA_AI_ACCESS_TOKEN` variable.
   - Codex: set in the `gitea` MCP server entry of `~/.codex/config.toml`.
 - Host integration (FLOW **Publication** step 5): the `gitea` MCP server. Claude Code loads it from `.mcp.json`, which pins `gitea-mcp-server` 1.12.0 by image digest and passes `GITEA_CLAUDE_ACCESS_TOKEN` as `GITEA_ACCESS_TOKEN`. Codex uses its own `gitea` entry. Fallback: `tea` from `nix shell nixpkgs#tea`.
-- A digest change in `.mcp.json` is agentic config: it gets a Gate 8 review naming the new image version.
+- A digest change in `.mcp.json` is agentic config. It gets a Gate 8 review naming the new image version. A new image can change what the server does.
 
 ## Recurring review findings
 
-- Agent attribution follows `[publication] attribution` in `.agentic/agentic.toml`; this repository allows it. Report a trailer only when it breaks that setting.
-- Tests written against an older engine return shape break when stacked branches meet; merge `main` and re-run before marking ready.
+- Agent attribution follows `[publication] attribution` in `.agentic/agentic.toml`. This repository allows it. Report a trailer only when it breaks that setting.
+- Tests written against an older engine return shape break when stacked branches meet. Merge `main` and re-run before marking ready.
