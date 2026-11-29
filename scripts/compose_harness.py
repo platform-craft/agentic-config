@@ -4,7 +4,8 @@ Usage: python3 <agentic-config>/scripts/compose_harness.py [--root <repo>] [--ch
 
 The consumer's tracked .agentic/agentic.toml holds the [harness] table; the composer reads no local overlay.
 Exit 0: files written or already in sync, or no [harness] table. Exit 1: --check found drift; nothing written.
-Exit 2: an error; every error is printed and nothing is written.
+Exit 2: an error; every error is printed. A composing error writes nothing. A failed write can leave some outputs
+replaced; the error lists them, and a rerun reconciles.
 
 Order of one OpenCode role map. OpenCode uses the last matching rule, so the order is the contract:
 
@@ -62,14 +63,18 @@ import argparse
 import contextlib
 import json
 import math
+import os
 import re
 import sys
+import tempfile
 import tomllib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+UMASK = os.umask(0)  # read once; os.umask can only be read by setting it
+os.umask(UMASK)
 TEMPLATES = Path(__file__).resolve().parents[1] / "core" / "harness"
 LANGUAGES = TEMPLATES.parent / "languages"
 LANGUAGE = re.compile(r"[a-z][a-z0-9-]*")
@@ -609,21 +614,63 @@ def drifted(root: Path, outputs: list[Output]) -> list[Output]:
 
 
 def write_all(root: Path, outputs: list[Output]) -> None:
-    """Write every output to a sibling temp file, then replace them all; an OSError is a ComposeError."""
-    temps: list[tuple[Path, Path]] = []
+    """Write every output to a unique temp file beside it, then replace them one by one.
+
+    Each temp file takes the mode of the output it replaces, or the umask default for a new file. An output
+    folder with a symlink in its path, or that resolves outside the repository, is refused before anything
+    is written. An OSError is a ComposeError naming the path that failed and the outputs already replaced.
+    The replaces are not atomic as a set, so a failure after the first leaves a partial update; a rerun
+    reconciles it. Unreplaced temp files are always removed.
+    """
+    real_root = root.resolve()
+    for o in outputs:
+        folder = (root / o.path).parent
+        escape = ComposeError([f"{o.path}: output folder resolves outside the repository; refusing to write"])
+        walk = real_root
+        for part in Path(o.path).parent.parts:
+            walk = walk / part
+            if walk.is_symlink() or (walk.exists() and walk.resolve() != walk):
+                raise escape
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            inside = folder.resolve() == real_root / Path(o.path).parent
+        except OSError as e:
+            raise ComposeError([f"{o.path}: cannot write: {e}"]) from e
+        if not inside:
+            raise escape
+    pending: list[tuple[Path, Path, str]] = []
+    replaced: list[str] = []
+    current = outputs[0].path if outputs else ""
     try:
         for o in outputs:
+            current = o.path
             path = root / o.path
-            temps.append((path.with_name(f".{path.name}.compose-tmp"), path))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            temps[-1][0].write_text(o.text, encoding="utf-8")
-        for temp, path in temps:
+            try:
+                mode = path.stat().st_mode & 0o777
+            except FileNotFoundError:
+                mode = 0o666 & ~UMASK
+            fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".compose-tmp")
+            pending.append((Path(name), path, o.path))
+            try:
+                os.fchmod(fd, mode)
+                f = os.fdopen(fd, "w", encoding="utf-8")
+            except BaseException:
+                os.close(fd)
+                raise
+            with f:
+                f.write(o.text)
+        while pending:
+            temp, path, current = pending[0]
             temp.replace(path)
-    except OSError as e:
-        for temp, _ in temps:
+            replaced.append(current)
+            pending.pop(0)
+    except (OSError, ValueError) as e:
+        done = ", ".join(replaced) if replaced else "none"
+        raise ComposeError([f"{current}: cannot write: {e}; outputs already replaced: {done}; rerun to reconcile"]) from e
+    finally:
+        for temp, _, _ in pending:
             with contextlib.suppress(OSError):
                 temp.unlink(missing_ok=True)
-        raise ComposeError([f"{o.path}: cannot write: {e}"]) from e
 
 
 def main(argv: list[str] | None = None) -> int:

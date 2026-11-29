@@ -5,6 +5,7 @@ import json
 import re
 import tempfile
 import unittest
+import unittest.mock
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -610,6 +611,69 @@ class TierTest(ComposeCase):
                 (self.root / OUTPUTS[1]).unlink()
                 self.assertEqual(self.run_main("--check", harness=harness), 1)
                 self.assertEqual(warning in self.err, warned)
+
+
+class WriteFailureTest(ComposeCase):
+    def test_second_replace_failure_is_reported_and_cleaned(self):
+        outputs = [compose_harness.Output(n, "x\n") for n in OUTPUTS]
+        real = Path.replace
+        def flaky(self_, target):
+            if str(target).endswith(OUTPUTS[1]):
+                raise PermissionError("denied")
+            return real(self_, target)
+        with unittest.mock.patch.object(Path, "replace", flaky):
+            with self.assertRaises(compose_harness.ComposeError) as ctx:
+                compose_harness.write_all(self.root, outputs)
+        message = ctx.exception.args[0][0]
+        self.assertTrue(message.startswith(OUTPUTS[1]), message)
+        self.assertIn(f"already replaced: {OUTPUTS[0]}", message)
+        self.assertNotIn(OUTPUTS[2], message.split("already replaced:")[1])
+        self.assertTrue((self.root / OUTPUTS[0]).exists())
+        leftovers = [p for p in self.root.rglob("*") if p.name.endswith(".compose-tmp")]
+        self.assertEqual(leftovers, [])
+
+    def test_modes(self):
+        existing = self.root / OUTPUTS[0]
+        existing.parent.mkdir(parents=True)
+        existing.write_text("old\n")
+        existing.chmod(0o644)
+        compose_harness.write_all(self.root, [compose_harness.Output(n, "x\n") for n in OUTPUTS])
+        self.assertEqual((self.root / OUTPUTS[0]).stat().st_mode & 0o777, 0o644)
+        self.assertEqual((self.root / OUTPUTS[1]).stat().st_mode & 0o777, 0o666 & ~compose_harness.UMASK)
+
+    def test_mkstemp_failure_names_output_and_leaves_no_temp(self):
+        outputs = [compose_harness.Output(n, "x\n") for n in OUTPUTS]
+        real, calls = tempfile.mkstemp, []
+        def flaky(*a, **k):
+            calls.append(1)
+            if len(calls) == 2:
+                raise OSError("no space")
+            return real(*a, **k)
+        with unittest.mock.patch.object(tempfile, "mkstemp", flaky):
+            with self.assertRaises(compose_harness.ComposeError) as ctx:
+                compose_harness.write_all(self.root, outputs)
+        self.assertTrue(ctx.exception.args[0][0].startswith(OUTPUTS[1]), ctx.exception.args)
+        self.assertEqual([p for p in self.root.rglob("*") if p.name.endswith(".compose-tmp")], [])
+        self.assertFalse((self.root / OUTPUTS[0]).exists())
+
+    def test_symlinked_folder_is_refused(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (self.root / ".claude").symlink_to(outside.name)
+        with self.assertRaises(compose_harness.ComposeError) as ctx:
+            compose_harness.write_all(self.root, [compose_harness.Output(n, "x\n") for n in OUTPUTS])
+        self.assertIn("resolves outside the repository", ctx.exception.args[0][0])
+        self.assertEqual(list(Path(outside.name).iterdir()), [])
+        self.assertFalse((self.root / OUTPUTS[1]).exists())
+
+    def test_symlinked_codex_folder_is_refused_before_mkdir(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (self.root / ".codex").symlink_to(outside.name)
+        with self.assertRaises(compose_harness.ComposeError) as ctx:
+            compose_harness.write_all(self.root, [compose_harness.Output(OUTPUTS[2], "x\n")])
+        self.assertIn("resolves outside the repository", ctx.exception.args[0][0])
+        self.assertEqual(list(Path(outside.name).iterdir()), [])
 
 
 if __name__ == "__main__":

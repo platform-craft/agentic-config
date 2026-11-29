@@ -207,6 +207,11 @@ $ python3 <agentic-config>/scripts/compose_harness.py
 compose_harness: 3 files, 3 written
 ```
 
+The composer writes each file to a temporary file in the same folder, then replaces the outputs one
+by one. If a replace fails, the error names the path that failed and lists the outputs already
+replaced, and the composer removes its temporary files. The set is not atomic, so a failure can leave
+a partial update. Fix the cause and rerun the composer. A rerun reconciles the files.
+
 For the example above, `.claude/settings.json` gets these allows:
 
 ```json
