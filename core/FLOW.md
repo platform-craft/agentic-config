@@ -29,7 +29,7 @@ Role bodies are harness-neutral and live only in `core/roles/`. Harness files ar
 | OpenCode | `principal` (`mode: primary`) | `opencode.jsonc` agents as `mode: subagent` |
 | Codex | the main session, per `.codex/config.toml` developer instructions | `.codex/agents/<role>.toml` |
 
-Read-only roles write only their own files in the iteration directory they were handed. They never write to a scratch, temp, or shared directory. They never run `git push`, `git commit`, or host API calls. A read-only role then cannot change anything except its own report. Credentials come from the environment, never committed config. A committed credential leaks.
+Read-only roles write only their own files in the iteration directory they were handed. They never write to a scratch, temp, or shared directory. They never run `git push`, `git commit`, or host API calls. A read-only role then changes nothing outside its own files there. Credentials come from the environment, never committed config. A committed credential leaks.
 
 The user's words for a stage map to roles as follows. A fixed map gives each phrase one meaning.
 
@@ -98,7 +98,7 @@ feature        architect → architect-reviewer                      design gate
                publish                                             pull request description (Gate 7)
 ```
 
-A confirmed defect at any review stage returns to `implementer`. Then the delta gets a new review (`reviewer-light` for a contained delta). The stage that found the defect re-checks it.
+A confirmed defect at any review stage returns to `implementer`. Then the delta gets a new review (`reviewer-light` for a contained delta). The stage that found the defect re-checks the delta.
 
 `review-defender` runs only on a set of findings. When a review stage reports no findings, skip its `review-defender` run, because it has nothing to filter. Every later stage still runs.
 
@@ -140,7 +140,7 @@ The peer gets the same inputs a subagent would. Its report records its identity 
 
 **Launch commands**: `[director] launch` in `.agentic/agentic.toml` maps a Herdr agent kind to the arguments that start it, as tokens. For example, `codex = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]`. The listed arguments replace `<harness flags>` in step 1. They must still set the approval mode step 1 requires. The director starts a principal, and the principal starts a peer, of a listed kind only with its listed arguments, through Herdr.
 
-`[review] cross_harness` names an agent kind. Its entry here, if any, starts the peer. With no entry for a kind, step 1 applies unchanged. Only the tracked file sets the table. A local file can remove an entry, never add or change one. A local file then cannot widen what an agent starts.
+`[review] cross_harness` names an agent kind. Its `[director] launch` entry, if any, starts the peer. With no entry for a kind, step 1 applies unchanged. Only the tracked file sets `[director] launch`. A local file can remove an entry, never add or change one. A local file then cannot widen what an agent starts.
 
 ## Brief and growth limit
 
@@ -155,7 +155,7 @@ Before **every** dispatch, write a compact brief. It is the baseline for design,
 
 Enumerate the deliverables as a numbered list inside the dispatch. Check completion against that list, not the agent's summary. A summary can hide a missing deliverable. A deliverable you consciously drop moves to the exclusions. A decision brief is user-approved before drafting and fits in twenty lines. A brief that needs more holds two decisions, so split it.
 
-The principal **freezes the brief after the architecture gate**. A changed deliverable, an added dependency, or a file outside the named area is a scope expansion. A projected diff above roughly **2×** its estimate is also a scope expansion. Then the implementer stops and reports the brief, the current and projected delta, and the smallest options (shrink, split, re-scope).
+The principal **freezes the brief after the architecture gate**. A changed deliverable, an added dependency, or a file outside the named area is a scope expansion. A projected diff above roughly **2×** its estimate is also a scope expansion. On any scope expansion, the implementer stops and reports the brief, the current and projected delta, and the smallest options (shrink, split, re-scope).
 
 Raise a nearby defect. Never fix it automatically. Only the principal changes the brief. Material re-scopes return through `architect-reviewer`, and a change of user intent returns to the user.
 
@@ -208,7 +208,7 @@ The rule against growth. Drafting loops add a capability per turn unless somethi
 
 - **Budget**: one decision, at most one diagram, the line budget in the brief. An idea that does not fit gets one backlog line. The principal routes that line under Gate 4. The draft does not argue it.
 - **Items to remove** are `architect-reviewer`'s primary output. The list names each capability, abstraction, or mechanic in a draft or plan that lacks a citation. A citation is the user's verbatim words, or a record the user accepted, by its path. The verdict is **BLOCK** while the list is non-empty, however good the extra material is. This holds for decisions and features, but contained fixes and trivial features (**Principal method** step 3) are exempt. Well-reasoned additions are the failure this gate exists to catch.
-- **Citation table**: the principal's scope gate. It has one row per capability, with the brief line it satisfies or the backlog entry it moved to. The principal adds no row that has neither. Disagreements between the architect and the reviewer go to the user as named questions.
+- **Citation table**: the principal's scope gate. It has one row per capability, with the brief line it satisfies or the backlog entry it moved to. The principal adds no row that has neither a brief line nor a backlog entry. Disagreements between `architect` and `architect-reviewer` go to the user as named questions.
 - **One bounded revision**: allow one. Then return to the user with the decision, the required and optional split, and the remaining blockers. This stops a drafting loop.
 - **Where work goes**: deferred work goes to the deferred-work tracker the profile names, with activation criteria. Delivery dependencies and blockers go there too, as items the user tracks.
 - Issues are filed only under Gate 4. Issues on the repository host are the recommended default. A backlog file is the fallback.
