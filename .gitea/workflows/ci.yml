@@ -17,7 +17,7 @@ jobs:
   check:
     runs-on: docker
     container:
-      image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db # multi-arch index; git 2.45 or later (watchdog.py MIN_GIT)
+      image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db # multi-arch index; git 2.45 or later (MIN_GIT in agentic_director/adapters/opencode.py)
     steps:
       - name: Install prerequisites
         run: |
@@ -39,7 +39,7 @@ jobs:
         run: python3 -m unittest
 
       - name: Compile
-        run: python3 -m compileall -q agentic_watchdog watchdog.py
+        run: python3 -m compileall -q agentic_director
 
       - name: Reference check
         run: python3 scripts/check_references.py

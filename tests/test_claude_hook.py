@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agentic_watchdog.adapters.claude_hook import handle, output
-from agentic_watchdog.policy import load_policy
+from agentic_director.adapters.claude_hook import handle, output
+from agentic_director.policy import load_policy
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = """
@@ -95,24 +95,24 @@ class HookTest(unittest.TestCase):
 
     def test_main_prints_decision_and_logs(self):
         log = self.dir / "log.jsonl"
-        env = {**os.environ, "PYTHONPATH": str(ROOT), "AGENTIC_WATCHDOG_CONFIG": str(self.dir / "p.toml"),
-               "AGENTIC_WATCHDOG_LOG": str(log)}
+        env = {**os.environ, "PYTHONPATH": str(ROOT), "AGENTIC_DIRECTOR_CONFIG": str(self.dir / "p.toml"),
+               "AGENTIC_DIRECTOR_LOG": str(log)}
         for command, decision in (("git status", "allow"), ("git push -f", "ask")):
             event = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": "/w/a"})
-            out = subprocess.run([sys.executable, "-m", "agentic_watchdog.adapters.claude_hook"], input=event,
+            out = subprocess.run([sys.executable, "-P", "-s", "-m", "agentic_director", "claude-hook"], input=event,
                                  capture_output=True, text=True, env=env, cwd=ROOT, check=True).stdout
             self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], decision)
         self.assertEqual(len(log.read_text().splitlines()), 2)
-        env["AGENTIC_WATCHDOG_CONFIG"] = str(self.dir / "missing.toml")
-        out = subprocess.run([sys.executable, "-m", "agentic_watchdog.adapters.claude_hook"], input="{}",
+        env["AGENTIC_DIRECTOR_CONFIG"] = str(self.dir / "missing.toml")
+        out = subprocess.run([sys.executable, "-P", "-s", "-m", "agentic_director", "claude-hook"], input="{}",
                              capture_output=True, text=True, env=env, cwd=ROOT, check=True).stdout
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "ask")
 
     def run_hook(self, command, log, tool="Bash", tool_input=None):
-        env = {**os.environ, "PYTHONPATH": str(ROOT), "AGENTIC_WATCHDOG_CONFIG": str(self.dir / "p.toml"),
-               "AGENTIC_WATCHDOG_LOG": str(log)}
+        env = {**os.environ, "PYTHONPATH": str(ROOT), "AGENTIC_DIRECTOR_CONFIG": str(self.dir / "p.toml"),
+               "AGENTIC_DIRECTOR_LOG": str(log)}
         event = json.dumps({"tool_name": tool, "tool_input": tool_input or {"command": command}, "cwd": "/w/a"})
-        subprocess.run([sys.executable, "-m", "agentic_watchdog.adapters.claude_hook"], input=event,
+        subprocess.run([sys.executable, "-P", "-s", "-m", "agentic_director", "claude-hook"], input=event,
                        capture_output=True, text=True, env=env, cwd=ROOT, check=True)
 
     def test_log_holds_no_command_text(self):
@@ -134,10 +134,10 @@ class HookTest(unittest.TestCase):
         self.assertEqual(log.parent.stat().st_mode & 0o777, 0o700)
 
     def decision(self, command, log):
-        env = {**os.environ, "PYTHONPATH": str(ROOT), "AGENTIC_WATCHDOG_CONFIG": str(self.dir / "p.toml"),
-               "AGENTIC_WATCHDOG_LOG": str(log)}
+        env = {**os.environ, "PYTHONPATH": str(ROOT), "AGENTIC_DIRECTOR_CONFIG": str(self.dir / "p.toml"),
+               "AGENTIC_DIRECTOR_LOG": str(log)}
         event = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": "/w/a"})
-        out = subprocess.run([sys.executable, "-m", "agentic_watchdog.adapters.claude_hook"], input=event,
+        out = subprocess.run([sys.executable, "-P", "-s", "-m", "agentic_director", "claude-hook"], input=event,
                              capture_output=True, text=True, env=env, cwd=ROOT, check=True).stdout
         return json.loads(out)["hookSpecificOutput"]["permissionDecision"]
 

@@ -5,8 +5,8 @@ Reads the hook event JSON on stdin and prints a PreToolUse decision:
   deny and reject -> "deny" (the reason reaches the model, which rewrites the command). It never widens a permission rule and never answers "always".
 Any internal error is an "ask", so a broken watchdog hands the call back to the human.
 
-Environment: AGENTIC_WATCHDOG_CONFIG (project TOML, required), AGENTIC_WATCHDOG_GRANTS (optional),
-AGENTIC_WATCHDOG_LOG (JSONL, default ~/.local/state/agent-watchdog/claude-hook.jsonl).
+Environment: AGENTIC_DIRECTOR_CONFIG (project TOML, required), AGENTIC_DIRECTOR_GRANTS (optional),
+AGENTIC_DIRECTOR_LOG (JSONL, default ~/.local/state/agent-watchdog/claude-hook.jsonl).
 """
 
 import json
@@ -16,8 +16,8 @@ import sys
 import time
 from pathlib import Path
 
-from agentic_watchdog.engine import STOP, decide
-from agentic_watchdog.policy import load_policy
+from agentic_director.engine import STOP, decide
+from agentic_director.policy import load_policy
 
 VERDICT = {"once": "allow", "stop": "ask", "deny": "deny", "reject": "deny"}
 # Claude tool name -> the engine's tool kind; the engine stops edits and writes outside the root.
@@ -56,7 +56,7 @@ def handle(event: dict, policy) -> dict:
 def output(verdict: str, reason: str) -> dict:
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                    "permissionDecision": VERDICT[verdict],
-                                   "permissionDecisionReason": f"agentic-watchdog: {reason}"}}
+                                   "permissionDecisionReason": f"agentic-director: {reason}"}}
 
 
 def log_entry(result: dict) -> dict:
@@ -89,19 +89,19 @@ def append_log(log: Path, entry: dict) -> None:
         f.write(json.dumps(entry) + "\n")
 
 
-def main() -> None:
-    log = Path(os.environ.get("AGENTIC_WATCHDOG_LOG",
+def main(argv: list[str] | None = None) -> None:  # argv is ignored: the hook reads stdin and the environment
+    log = Path(os.environ.get("AGENTIC_DIRECTOR_LOG",
                               "~/.local/state/agent-watchdog/claude-hook.jsonl")).expanduser()
     try:
         event = json.load(sys.stdin)
-        policy = load_policy(os.environ["AGENTIC_WATCHDOG_CONFIG"], os.environ.get("AGENTIC_WATCHDOG_GRANTS"))
+        policy = load_policy(os.environ["AGENTIC_DIRECTOR_CONFIG"], os.environ.get("AGENTIC_DIRECTOR_GRANTS"))
         result = handle(event, policy)
     except Exception as e:  # noqa: BLE001 - fail closed to the human prompt
         result = {"request": None, "verdict": "stop", "kind": "watchdog-error", "detail": repr(e)}
     try:
         append_log(log, log_entry(result))
     except Exception as e:  # noqa: BLE001 - a log failure never changes the decision
-        print(f"agentic-watchdog: log not written ({type(e).__name__})", file=sys.stderr)
+        print(f"agentic-director: log not written ({type(e).__name__})", file=sys.stderr)
     print(json.dumps(output(result["verdict"], f"{result['kind'] or 'approved'} {result['detail']}")))
 
 

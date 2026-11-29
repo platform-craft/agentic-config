@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Agent watchdog (OpenCode adapter): approve routine permission prompts once, stop on anything else.
 
-Usage: watchdog.py CONFIG.toml [--slice SECONDS]
+Usage: agentic-director watch CONFIG.toml [--slice SECONDS]
 
 Polls an OpenCode server for each OpenCode target directory (`harness` missing or "opencode").
-Claude Code and Codex targets are watched by agentic_watchdog/liveness/herdr.py; disk and unpublished
+Claude Code and Codex targets are watched by the `herdr` command; disk and unpublished
 checks cover every target. A permission prompt is answered `once` unless the layered policy stops
 or denies it; it is never answered `always`. The process exits with a single `STOP <kind> ...` line when a human or the director must act:
 
@@ -51,10 +51,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agentic_watchdog.engine import ONCE, REJECT, decide  # noqa: E402
-from agentic_watchdog.liveness import harness_of, non_negative, require_idle_within_slice  # noqa: E402
-from agentic_watchdog.policy import load_policy  # noqa: E402
+from agentic_director.engine import ONCE, REJECT, decide
+from agentic_director.liveness import harness_of, non_negative, require_idle_within_slice
+from agentic_director.policy import load_policy
 
 STOP_EXIT = 10
 MAX_FILE_BYTES = 64 << 20  # an untracked file larger than this counts as over the line limit
@@ -241,16 +240,17 @@ def require_git() -> None:
         raise ValueError(f"git {MIN_GIT[0]}.{MIN_GIT[1]} or later is required")
 
 
-def main() -> None:
-    if len(sys.argv) < 2:
+def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv:
         sys.exit(__doc__)
     try:
-        cfg = tomllib.loads(Path(sys.argv[1]).read_text())
-        policy = load_policy(sys.argv[1])
+        cfg = tomllib.loads(Path(argv[0]).read_text())
+        policy = load_policy(argv[0])
         targets = cfg["target"]
         # Claude Code and Codex targets are watched by liveness/herdr.py; polling them here reports a false idle.
         polled = [t for t in targets if harness_of(t) == "opencode"]
-        slice_s = int(sys.argv[sys.argv.index("--slice") + 1]) if "--slice" in sys.argv else 480
+        slice_s = int(argv[argv.index("--slice") + 1]) if "--slice" in argv else 480
         server = _name(cfg, "server", "http://localhost:4096").rstrip("/")
         poll = non_negative(cfg, "poll_seconds", 15, float)
         idle_stop = non_negative(cfg, "idle_stop_seconds", 180, float)

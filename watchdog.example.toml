@@ -1,5 +1,5 @@
 # Watchdog configuration for one workspace. Copy it outside the repository (the per-machine paths
-# below must not be committed) and pass it as: python3 <agentic-watchdog>/watchdog.py <file> --slice 480
+# below must not be committed) and pass it as: PYTHONPATH=<agentic-config> python3 -P -s -m agentic_director watch <file> --slice 480
 
 server = "http://localhost:4096"
 poll_seconds = 15
@@ -15,7 +15,7 @@ unpublished_exclude = ["*/reachability-metadata.json", "*.lock"]
 default_branch = "main"
 log = "~/.local/state/agent-watchdog/interpraxis.log"
 
-# Added to the built-in forbidden list (agentic_watchdog/engine.py BASE_FORBIDDEN); never removes from it.
+# Added to the built-in forbidden list (agentic_director/engine.py BASE_FORBIDDEN); never removes from it.
 extra_forbidden = []
 # Directories outside a target's worktree that a command may cd into or write under.
 allowed_dirs = []

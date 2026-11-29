@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from agentic_watchdog.liveness.herdr import Target, check, herdr_agents, main, targets_from
+from agentic_director.liveness.herdr import Target, check, herdr_agents, main, targets_from
 
 REVIEW = Target("A-review", "w2Z:p2", "codex")
 LEAD = Target("B-lead", "lead", "claude")

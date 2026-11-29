@@ -4,20 +4,21 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 
 ## Contract
 
-- Standard-library Python only, Python 3.11 or later (`tomllib`). Adding any third-party package, or a manifest that declares one, is a stop: return to the user.
-- The engine is deterministic and never answers "always". A layer can add forbidden patterns. Nothing removes one from `BASE_FORBIDDEN` in `agentic_watchdog/engine.py`.
+- Standard-library Python only, Python 3.11 or later (`tomllib`). Adding any third-party package, or a manifest that declares one, is a stop: return to the user. The one exception is `uv_build`, the build backend in `pyproject.toml` `[build-system]`. It is a build-time dependency and never a runtime one.
+- The engine is deterministic and never answers "always". A layer can add forbidden patterns. Nothing removes one from `BASE_FORBIDDEN` in `agentic_director/engine.py`.
 - Every adapter fails closed: an error becomes a stop or an ask, never an approval.
-- Examples to follow: `agentic_watchdog/engine.py` for pure decision logic, `agentic_watchdog/adapters/claude_hook.py` for an adapter, `tests/test_claude_hook.py` for tests.
+- Examples to follow: `agentic_director/engine.py` for pure decision logic, `agentic_director/adapters/claude_hook.py` for an adapter, `tests/test_claude_hook.py` for tests.
 
 ## Components
 
 | Path | Responsibility |
 |---|---|
-| `agentic_watchdog/engine.py`, `shell.py` | request in, verdict out, and command tokenizing |
-| `agentic_watchdog/policy.py` | layered policy and user grants |
-| `agentic_watchdog/adapters/` | one harness adapter per file |
-| `agentic_watchdog/liveness/` | liveness stops per source |
-| `watchdog.py` | OpenCode runner |
+| `agentic_director/engine.py`, `shell.py` | request in, verdict out, and command tokenizing |
+| `agentic_director/policy.py` | layered policy and user grants |
+| `agentic_director/adapters/` | one harness adapter per file |
+| `agentic_director/liveness/` | liveness stops per source |
+| `agentic_director/cli.py`, `__main__.py` | the `agentic-director` command: `watch`, `herdr`, `claude-hook` |
+| `pyproject.toml` | package metadata and the build backend pin |
 | `core/` | shared flow, roles, and language packs |
 | `.agentic/`, `.claude/` | this repository's own configuration and wrappers |
 
@@ -26,7 +27,7 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 | Purpose | Command | When |
 |---|---|---|
 | Tests | `python3 -m unittest` | every code change |
-| Compile | `python3 -m compileall -q agentic_watchdog watchdog.py` | every code change |
+| Compile | `python3 -m compileall -q agentic_director` | every code change |
 | Format | none configured, so keep the surrounding style | author only |
 | Agent config references | `python3 scripts/check_references.py` | changes under `core/`, `.agentic/`, `.claude/`, or to `CLAUDE.md`, `AGENTS.md`, `README.md` |
 | Voice | `python3 scripts/check_voice.py` | changes to any file in the FLOW Gate 9 scope |
