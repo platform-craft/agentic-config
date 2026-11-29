@@ -56,7 +56,12 @@ can only add restrictions or record permission the user gave. Nothing removes a 
    - `allowed_dirs`: absolute directories outside the worktree that a cwd or `cd` may enter.
    - `max_unpublished_lines` (0 disables), `unpublished_check_seconds` and
      `unpublished_exclude` (fnmatch globs).
-   - `[[target]]`: `label`, `directory`, and an optional `worktree` root (default `directory`).
+   - `[[target]]`: `label`, `directory`, an optional `worktree` root (default `directory`), and an
+     optional `harness`: `opencode` (the default), `claude`, or `codex`. `watchdog.py` polls only
+     OpenCode targets, and runs the disk and unpublished checks for all of them. Any other value
+     is a `STOP policy`, in `watchdog.py` and in `herdr.py`. Both runners also refuse an
+     `idle_stop_seconds` that is not below the slice length, because each keeps its idle clock in
+     one process. `idle_stop_seconds = 0` disables idle stops in both.
      The engine's raw-text check stops a cwd or workdir outside this root.
 3. **Grants** (a separate file, see `grants.example.toml`): standing permission the user gave in
    words. The loader refuses a grant that lacks any of these: `approved_by = "user"`, a non-empty
@@ -358,8 +363,13 @@ every `poll_seconds` and exits 10 with one line on the first stop:
   keys into the pane.
 - `STOP idle`: the pane was `idle` or `done` for `idle_stop_seconds`. Its turn ended.
 - `STOP gone`: the pane is no longer listed.
-- `STOP herdr-unreachable`: `herdr agent list` failed.
+- `STOP herdr-unreachable`: `herdr agent list` failed, or its output had the wrong shape or an
+  unknown `agent_status`.
+- `STOP policy`: the configuration is invalid.
 
-A target with `harness = "opencode"` is refused. After an OpenCode server restart, the TUI keeps its
+`herdr.py` skips a target with `harness = "opencode"`. After an OpenCode server restart, the TUI keeps its
 old screen and Herdr keeps reporting the pane. OpenCode liveness therefore comes from the server's
 `GET /session/status`, which the OpenCode adapter reads.
+
+When the director runs both monitors, each slice is 240 seconds. An idle stop can come up to about
+one slice plus `idle_stop_seconds` late, and an OpenCode prompt can wait up to one Herdr slice.

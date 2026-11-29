@@ -3,9 +3,10 @@
 
 Usage: watchdog.py CONFIG.toml [--slice SECONDS]
 
-Polls an OpenCode server for each configured target directory. A permission prompt is answered
-`once` unless the layered policy stops or denies it; it is never answered `always`. The process exits
-with a single `STOP <kind> ...` line when a human or the director must act:
+Polls an OpenCode server for each OpenCode target directory (`harness` missing or "opencode").
+Claude Code and Codex targets are watched by agentic_watchdog/liveness/herdr.py; disk and unpublished
+checks cover every target. A permission prompt is answered `once` unless the layered policy stops
+or denies it; it is never answered `always`. The process exits with a single `STOP <kind> ...` line when a human or the director must act:
 
   STOP forbidden            a permission prompt matched a forbidden pattern (left pending)
   STOP denied               a prompt matched a `deny` pattern (left pending)
@@ -28,7 +29,6 @@ Standard library only (Python 3.11+ for tomllib). See docs/usage.md.
 
 import fnmatch
 import json
-import math
 import re
 import shutil
 import subprocess
@@ -41,6 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agentic_watchdog.engine import ONCE, decide  # noqa: E402
+from agentic_watchdog.liveness import harness_of, non_negative, require_idle_within_slice  # noqa: E402
 from agentic_watchdog.policy import load_policy  # noqa: E402
 
 STOP_EXIT = 10
@@ -121,14 +122,6 @@ def unpublished_lines(directory: str, exclude: list[str]) -> int:
     return total
 
 
-def _non_negative(cfg: dict, key: str, default, kind):
-    """A setting that must be a finite number of at least zero; a bool or a string is refused."""
-    value = cfg.get(key, default)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-        raise ValueError(f"{key}: expected a finite number of at least 0")
-    return kind(value)
-
-
 def main() -> None:
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -136,19 +129,22 @@ def main() -> None:
         cfg = tomllib.loads(Path(sys.argv[1]).read_text())
         policy = load_policy(sys.argv[1])
         targets = cfg["target"]
+        # Claude Code and Codex targets are watched by liveness/herdr.py; polling them here reports a false idle.
+        polled = [t for t in targets if harness_of(t) == "opencode"]
         slice_s = int(sys.argv[sys.argv.index("--slice") + 1]) if "--slice" in sys.argv else 480
         server = cfg.get("server", "http://localhost:4096").rstrip("/")
-        poll = _non_negative(cfg, "poll_seconds", 15, float)
-        idle_stop = _non_negative(cfg, "idle_stop_seconds", 180, float)
-        min_free = _non_negative(cfg, "min_free_gb", 5, float)
+        poll = non_negative(cfg, "poll_seconds", 15, float)
+        idle_stop = non_negative(cfg, "idle_stop_seconds", 180, float)
+        min_free = non_negative(cfg, "min_free_gb", 5, float)
         disk_paths = cfg.get("disk_paths", [str(Path.home())])
-        max_unpublished = _non_negative(cfg, "max_unpublished_lines", 700, int)
-        unpublished_every = _non_negative(cfg, "unpublished_check_seconds", 300, float)
+        require_idle_within_slice(idle_stop, slice_s)
+        max_unpublished = non_negative(cfg, "max_unpublished_lines", 700, int)
+        unpublished_every = non_negative(cfg, "unpublished_check_seconds", 300, float)
         unpublished_exclude = cfg.get("unpublished_exclude", [])
         for name, value in (("disk_paths", disk_paths), ("unpublished_exclude", unpublished_exclude)):
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ValueError(f"{name}: expected a list of strings")
-        approvals = {t["label"]: 0 for t in targets}
+        approvals = {t["label"]: 0 for t in polled}
         log = Path(cfg.get("log", Path.home() / ".local/state/agent-watchdog/approvals.log")).expanduser()
         log.parent.mkdir(parents=True, exist_ok=True)
     except Exception as e:  # noqa: BLE001 - process boundary: a bad policy or setting is a stop
@@ -175,7 +171,7 @@ def main() -> None:
                 if lines > max_unpublished:
                     stop("unpublished", f"label={t['label']} lines={lines} max={max_unpublished}")
 
-        for t in targets:
+        for t in polled:
             label, directory = t["label"], t["directory"]
             try:
                 questions = get(server, "/question", directory)
@@ -218,7 +214,7 @@ def main() -> None:
             # Only the server's status is evidence; a TUI spinner can outlive a dead session.
             if status == {}:
                 since = idle_since.setdefault(label, time.time())
-                if time.time() - since >= idle_stop:
+                if idle_stop and time.time() - since >= idle_stop:
                     stop("idle", f"label={label} idle_for={int(time.time() - since)}s")
             else:
                 idle_since.pop(label, None)

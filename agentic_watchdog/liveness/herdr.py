@@ -8,9 +8,11 @@ Each `[[target]]` with `harness = "claude"` or `"codex"` and a `pane` (a Herdr p
   STOP blocked   the pane waits on a prompt; the director answers it, never with keys into Codex
   STOP idle      idle or done for idle_stop_seconds: the turn ended and waits for instruction
   STOP gone      the pane is no longer listed
+  STOP herdr-unreachable  `herdr agent list` failed or printed output of the wrong shape
+  STOP policy    the configuration is invalid, for example an unknown `harness`
 
-OpenCode targets are refused: after a server restart the TUI keeps its old screen and Herdr keeps
-reporting it, so OpenCode liveness comes from the server's GET /session/status instead.
+OpenCode targets are skipped: after a server restart the TUI keeps its old screen and Herdr keeps
+reporting it, so OpenCode liveness comes from the server's GET /session/status (watchdog.py).
 STOP exits 10, a quiet slice prints SLICE END and exits 0, as the core watchdog does.
 """
 
@@ -22,8 +24,10 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-HARNESSES = ("claude", "codex")
+from agentic_watchdog.liveness import harness_of, non_negative, require_idle_within_slice
+
 WAITING = ("idle", "done")
+STATUSES = ("working", "blocked") + WAITING
 STOP_EXIT = 10
 
 
@@ -37,14 +41,11 @@ class Target:
 def targets_from(cfg: dict) -> list[Target]:
     out = []
     for t in cfg.get("target", []):
-        harness = t.get("harness")
+        harness = harness_of(t)
         if harness == "opencode":
-            raise ValueError(f"target {t.get('label')}: OpenCode liveness comes from the server's "
-                             "GET /session/status, not Herdr; use the OpenCode adapter")
-        if harness is None:
-            continue  # not a Herdr-watched target
-        if harness not in HARNESSES or not t.get("pane") or not t.get("label"):
-            raise ValueError(f"target {t.get('label')}: needs label, pane, and harness in {HARNESSES}")
+            continue  # watchdog.py polls the OpenCode server for it
+        if not t.get("pane") or not t.get("label"):
+            raise ValueError(f"target {t.get('label')}: a {harness} target needs label and pane")
         out.append(Target(t["label"], t["pane"], harness))
     return out
 
@@ -52,7 +53,15 @@ def targets_from(cfg: dict) -> list[Target]:
 def herdr_agents(runner=None) -> list[dict]:
     run = runner or (lambda: subprocess.run(["herdr", "agent", "list"], capture_output=True,
                                             text=True, check=True, timeout=30).stdout)
-    return json.loads(run())["result"]["agents"]
+    agents = json.loads(run())["result"]["agents"]
+    if not isinstance(agents, list) or not all(isinstance(a, dict) for a in agents):
+        raise ValueError("herdr agent list: expected a list of objects")
+    for a in agents:
+        if not isinstance(a.get("pane_id"), str) or not a["pane_id"]:
+            raise ValueError("herdr agent list: pane_id must be a non-empty string")
+        if not isinstance(a.get("name"), (str, type(None))):  # Herdr omits `name` for unnamed agents
+            raise ValueError("herdr agent list: name must be a string or null")
+    return agents
 
 
 def check(targets: list[Target], agents: list[dict], state: dict, now: float,
@@ -63,11 +72,13 @@ def check(targets: list[Target], agents: list[dict], state: dict, now: float,
         if pane is None:
             return "gone", f"label={t.label} pane={t.pane}"
         status = pane.get("agent_status")
+        if status not in STATUSES:  # only a matched pane: a new status elsewhere is not our stop
+            return "herdr-unreachable", f"label={t.label} error=unknown agent_status {status!r}"
         if status == "blocked":
             return "blocked", f"label={t.label} pane={pane['pane_id']} harness={t.harness}"
         if status in WAITING:
             since = state.setdefault(t.label, now)
-            if now - since >= idle_stop_seconds:
+            if idle_stop_seconds and now - since >= idle_stop_seconds:
                 return "idle", f"label={t.label} pane={pane['pane_id']} status={status} idle_for={int(now - since)}s"
         else:
             state.pop(t.label, None)
@@ -78,15 +89,21 @@ def main(argv: list[str] | None = None, runner=None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
     if not argv:
         sys.exit(__doc__)
-    cfg = tomllib.loads(Path(argv[0]).read_text())
-    slice_s = int(argv[argv.index("--slice") + 1]) if "--slice" in argv else 480
-    targets, poll = targets_from(cfg), cfg.get("poll_seconds", 15)
-    idle_stop, state = cfg.get("idle_stop_seconds", 180), {}
+    try:
+        cfg = tomllib.loads(Path(argv[0]).read_text())
+        slice_s = int(argv[argv.index("--slice") + 1]) if "--slice" in argv else 480
+        targets, poll = targets_from(cfg), non_negative(cfg, "poll_seconds", 15, float)
+        idle_stop = non_negative(cfg, "idle_stop_seconds", 180, float)
+        require_idle_within_slice(idle_stop, slice_s)
+    except Exception as e:  # noqa: BLE001 - process boundary: a bad configuration is a stop
+        print(f"STOP policy error={e!r}", flush=True)
+        return STOP_EXIT
+    state = {}
     deadline = time.time() + slice_s
     while time.time() < deadline:
         try:
             agents = herdr_agents(runner)
-        except (subprocess.SubprocessError, OSError, ValueError, KeyError) as e:
+        except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as e:
             print(f"STOP herdr-unreachable error={e}", flush=True)
             return STOP_EXIT
         if found := check(targets, agents, state, time.time(), idle_stop):

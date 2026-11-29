@@ -19,13 +19,15 @@ def prompt(pid: str, command: str) -> dict:
 
 
 class WatchdogRun(unittest.TestCase):
+    status: dict = {"s": 1}  # the stub server's /session/status answer; {} means idle
+
     def run_watchdog(self, toml: str, prompts: list, reply, slice_s: int = 5, grants: str | None = None,
                      raw: bool = False, second_target: bool = False):
         """Run one slice against a stub server; return (exit code, stdout)."""
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
         cfg = tmp / "w.toml"
-        cfg.write_text(toml if raw else f'poll_seconds = 1\nidle_stop_seconds = 9999\nmin_free_gb = 0\n'
+        cfg.write_text(toml if raw else f'poll_seconds = 1\nidle_stop_seconds = 1\nmin_free_gb = 0\n'
                        f'disk_paths = ["{tmp}"]\nmax_unpublished_lines = 0\nlog = "{tmp}/log"\n'
                        f'{toml}\n[[target]]\nlabel = "A"\ndirectory = "{tmp}"\n'
                        + (f'[[target]]\nlabel = "B"\ndirectory = "{tmp}/b"\n' if second_target else ""))
@@ -40,7 +42,7 @@ class WatchdogRun(unittest.TestCase):
         def fake_get(server, path, directory, attempts=3):
             if path == "/permission" and directory != str(tmp):
                 return []  # only the first target has prompts
-            return {"/question": [], "/permission": prompts, "/session/status": {"s": 1}}[path]
+            return {"/question": [], "/permission": prompts, "/session/status": self.status}[path]
 
         out = io.StringIO()
         code = 0
@@ -101,6 +103,44 @@ class WatchdogRun(unittest.TestCase):
         self.assertEqual(code, watchdog.STOP_EXIT)
         self.assertIn("STOP reply-failed", out)
         self.assertNotIn("SLICE END", out)
+
+    def test_non_opencode_targets_are_not_polled(self):
+        reply = mock.Mock()
+        toml = ('[[target]]\nlabel = "C"\ndirectory = "/tmp/c"\nharness = "claude"\npane = "p"\n')
+        code, out = self.run_watchdog(toml, [], reply)
+        self.assertNotIn("label=C", out)
+        self.assertIn("approvals={'A': 0}", out)
+
+    def test_bad_harness_is_a_policy_stop(self):
+        for bad in ('"Claude"', '"opencode "', '""', "1"):
+            with self.subTest(bad=bad):
+                code, out = self.run_watchdog(f'[[target]]\nlabel = "C"\ndirectory = "/tmp"\nharness = {bad}\n',
+                                              [], mock.Mock())
+                self.assertEqual(code, watchdog.STOP_EXIT)
+                self.assertIn("STOP policy", out)
+
+    def test_unpublished_check_covers_a_claude_target(self):
+        toml = ('poll_seconds = 1\nidle_stop_seconds = 1\nmin_free_gb = 0\nmax_unpublished_lines = 5\ndisk_paths = ["/tmp"]\n'
+                '[[target]]\nlabel = "C"\ndirectory = "/tmp/c"\nharness = "claude"\npane = "p"\n')
+        with mock.patch.object(watchdog, "unpublished_lines", return_value=999):
+            code, out = self.run_watchdog(toml, [], mock.Mock(), raw=True)
+        self.assertEqual(code, watchdog.STOP_EXIT)
+        self.assertIn("STOP unpublished label=C", out)
+
+    def test_zero_idle_stop_disables_idle_stops(self):
+        self.status = {}
+        for idle, expected in (("0", "SLICE END"), ("1", "STOP idle")):
+            with self.subTest(idle=idle):
+                toml = (f'poll_seconds = 1\nidle_stop_seconds = {idle}\nmin_free_gb = 0\n'
+                        'max_unpublished_lines = 0\ndisk_paths = ["/tmp"]\n'
+                        '[[target]]\nlabel = "A"\ndirectory = "/tmp"\n')
+                code, out = self.run_watchdog(toml, [], mock.Mock(), raw=True)
+                self.assertIn(expected, out)
+
+    def test_idle_stop_must_be_below_the_slice(self):
+        code, out = self.run_watchdog("", [], mock.Mock(), slice_s=1)
+        self.assertEqual(code, watchdog.STOP_EXIT)
+        self.assertIn("STOP policy", out)
 
     def test_bad_runtime_setting_is_a_policy_stop(self):
         code, out = self.run_watchdog('poll_seconds = "x"\n[[target]]\nlabel = "A"\ndirectory = "/tmp"\n',
