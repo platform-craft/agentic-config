@@ -47,6 +47,8 @@ The reference check reads backticked paths, FLOW section names, and wrapper role
   - Claude Code: the `GITEA_CLAUDE_ACCESS_TOKEN` variable.
   - OpenCode: the `GITEA_AI_ACCESS_TOKEN` variable.
   - Codex: set in the `gitea` MCP server entry of `~/.codex/config.toml`.
+- Host integration (FLOW **Publication** step 5): the `gitea` MCP server. Claude Code loads it from `.mcp.json`, which pins `gitea-mcp-server` 1.12.0 by image digest and passes `GITEA_CLAUDE_ACCESS_TOKEN` as `GITEA_ACCESS_TOKEN`. Codex uses its own `gitea` entry. Fallback: `tea` from `nix shell nixpkgs#tea`.
+- A digest change in `.mcp.json` is agentic config: it gets a Gate 8 review naming the new image version.
 
 ## Recurring review findings
 

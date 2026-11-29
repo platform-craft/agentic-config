@@ -13,6 +13,8 @@ ask = [
   "Edit(.agentic/agentic.toml)",
   "Edit(core/harness/**)",
   "Edit(.claude/settings.json)",
+  # A project MCP server command runs at the next session start.
+  "Edit(.mcp.json)",
 ]
 deny = [
   # Hooks, signing, history. Git accepts unique abbreviations of long options, so denies match short prefixes.

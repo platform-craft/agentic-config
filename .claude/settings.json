@@ -13,7 +13,8 @@
       "Bash(git commit *--amend*)",
       "Edit(.agentic/agentic.toml)",
       "Edit(core/harness/**)",
-      "Edit(.claude/settings.json)"
+      "Edit(.claude/settings.json)",
+      "Edit(.mcp.json)"
     ],
     "deny": [
       "Bash(git *--no-ver*)",
