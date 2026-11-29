@@ -22,6 +22,7 @@ class CheckVoiceTest(unittest.TestCase):
         (self.root / "scripts").mkdir()
         self.script = self.root / "scripts" / "check_voice.py"
         shutil.copy(SCRIPT, self.script)
+        (self.root / ".agentic").mkdir()
         self.write("core/FLOW.md", "# Agent flow\n\nThe principal reads the brief.\n")
 
     def write(self, name, text):
@@ -35,6 +36,7 @@ class CheckVoiceTest(unittest.TestCase):
             capture_output=True,
             text=True,
             timeout=30,
+            cwd=self.root,
         )
 
     def assert_clean(self, *paths):
@@ -179,6 +181,40 @@ class CheckVoiceTest(unittest.TestCase):
     def test_root_outside_the_repository_is_an_input_error(self):
         self.assert_input_error("ERROR --root", "core/FLOW.md", root=self.root.parent)
 
+    def test_root_defaults_to_the_current_folder(self):
+        self.write("docs/x.md", "One; two.\n")
+        r = subprocess.run([sys.executable, str(self.script)], capture_output=True, text=True, timeout=30, cwd=self.root)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("docs/x.md:1: V4", r.stdout)
+
+    def test_root_outside_the_current_folder_is_an_input_error(self):
+        sibling = tempfile.TemporaryDirectory()
+        self.addCleanup(sibling.cleanup)
+        self.assert_input_error("ERROR --root", root=Path(sibling.name))
+
+    def test_full_scope_without_agentic_folder_is_an_input_error(self):
+        (self.root / ".agentic").rmdir()
+        self.assert_input_error("no .agentic folder")
+
+    def test_upstream_symlink_holding_this_repository_is_an_input_error(self):
+        (self.root / ".agentic/upstream").symlink_to("..")
+        self.assert_input_error("ERROR .agentic/upstream: points at")
+        (self.root / ".agentic/upstream").unlink()
+        (self.root / ".agentic/upstream").symlink_to(".")
+        self.assert_input_error("ERROR .agentic/upstream: points at")
+
+    def test_upstream_symlink_inside_this_repository_is_an_input_error(self):
+        (self.root / ".agentic/roles").mkdir()
+        (self.root / ".agentic/upstream").symlink_to("roles")
+        self.assert_input_error("inside this repository")
+
+    def test_upstream_symlink_to_another_folder_is_skipped(self):
+        shared = tempfile.TemporaryDirectory()
+        self.addCleanup(shared.cleanup)
+        (Path(shared.name) / "x.md").write_text("One; two.\n", encoding="utf-8")
+        (self.root / ".agentic/upstream").symlink_to(shared.name)
+        self.assert_clean()
+
     def test_file_over_the_size_cap_is_an_input_error(self):
         self.write("docs/big.md", "Short.\n" * (1024 * 1024 // 7 + 1))
         self.assert_input_error("ERROR docs/big.md: larger than", "docs/big.md")
@@ -206,6 +242,7 @@ class CheckVoiceTest(unittest.TestCase):
     def test_full_scope_skips_frozen_and_local_files(self):
         self.write("docs/adr/x.md", "One; two.\n")
         self.write(".agentic/x.local.md", "One; two.\n")
+        self.write(".agentic/upstream/core/x.md", "One; two.\n")
         self.write(".claude/agents/README.md", "One; two.\n")
         self.write("agent-artifacts/README.md", "One; two.\n")
         self.assert_clean()

@@ -15,7 +15,6 @@ MAX_WORDS = 25
 MAX_SENTENCES = 6
 GLOSSARY = ".agentic/glossary.md"
 MAX_BYTES = 1024 * 1024
-REPOSITORY = Path(__file__).resolve().parent.parent
 
 Rule = Literal["V1", "V2", "V3", "V4", "V5", "V6"]
 
@@ -272,7 +271,15 @@ def relative(root: Path, path: str) -> str:
 def full_scope(root: Path) -> list[str]:
     """Every file in the Gate 9 scope, relative to root."""
     found = {p for p in root.glob("core/**/*.md")}
-    found |= {p for p in root.glob(".agentic/**/*.md") if not p.name.endswith(".local.md")}
+    shared = (root / ".agentic/upstream").resolve()
+    if (root / ".agentic").resolve().is_relative_to(shared):
+        raise InputError(f"ERROR .agentic/upstream: points at {shared}, which holds this repository's .agentic")
+    if (root / ".agentic/upstream").is_symlink() and shared.is_relative_to(root):
+        raise InputError(f"ERROR .agentic/upstream: points at {shared}, inside this repository")
+    found |= {
+        p for p in root.glob(".agentic/**/*.md")
+        if not p.name.endswith(".local.md") and not p.resolve().is_relative_to(shared)
+    }
     found |= {p for p in root.glob("docs/**/*.md") if p.relative_to(root).parts[:2] != ("docs", "adr")}
     for readme in root.rglob("README.md"):
         parts = readme.relative_to(root).parts[:-1]
@@ -285,17 +292,21 @@ def full_scope(root: Path) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     """Run the check on the named paths, or on the full scope with none."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=REPOSITORY)
+    parser.add_argument("--root", type=Path, default=None, help="folder to check; default and limit: the current folder")
     parser.add_argument("paths", nargs="*", help="files relative to --root; default: the full scope")
     args = parser.parse_args(argv)
-    root: Path = args.root.resolve()
-    if not root.is_relative_to(REPOSITORY) or not root.is_dir():
-        print(f"ERROR --root {args.root}: not a folder inside the repository {REPOSITORY}", file=sys.stderr)
+    cwd = Path.cwd().resolve()
+    root: Path = (args.root or cwd).resolve()
+    if not root.is_relative_to(cwd) or not root.is_dir():
+        print(f"ERROR --root {args.root}: not a folder inside the current folder {cwd}", file=sys.stderr)
         return 2
-    paths = sorted({relative(root, p) for p in args.paths}) or full_scope(root)
+    if not args.paths and not (root / ".agentic").is_dir():
+        print(f"ERROR --root {root}: no .agentic folder", file=sys.stderr)
+        return 2
     errors: list[str] = []
     problems: list[Problem] = []
     try:
+        paths = sorted({relative(root, p) for p in args.paths}) or full_scope(root)
         glossary = load_glossary(root)
     except InputError as error:
         print(error, file=sys.stderr)
