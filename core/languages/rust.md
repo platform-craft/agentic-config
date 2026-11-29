@@ -4,7 +4,7 @@ Applies when `.agentic/agentic.toml` lists `rust`. Rules hold for a single crate
 
 ## Idioms (first-draft expectations)
 
-- `Result`, `?`, and `match` are the native composition. A function returns at the first `?`; the caller matches the error enum exhaustively.
+- `Result`, `?`, and `match` are the native composition. A function returns at the first `?`. The caller matches the error enum exhaustively.
 - Do not port another language's error pattern. Write no wrapper around `?` or `and_then`, and no trait that imitates `Result`.
 - An exported error is an enum with one variant per failure mode and structured fields. A `From` impl or `map_err` lifts a dependency error where it enters.
 - `unwrap` and `expect` belong in tests, or behind an invariant the code proves.
@@ -25,7 +25,7 @@ Applies when `.agentic/agentic.toml` lists `rust`. Rules hold for a single crate
 
 ## Checks
 
-The profile's check recipe runs these in order. Clippy and tests use `--locked`, so a stale lockfile fails instead of being rewritten. `cargo audit` is the third-party `cargo-audit` tool; the profile or the dev shell supplies it.
+The profile's check recipe runs these in order. Clippy and tests use `--locked`, so a stale lockfile fails instead of being rewritten. `cargo audit` is the third-party `cargo-audit` tool. The profile or the dev shell supplies it.
 
 1. The toolchain comparison above, when the profile names a script for it.
 2. `cargo fmt --all --check`

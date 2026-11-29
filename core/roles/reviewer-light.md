@@ -8,7 +8,7 @@ Require the request, the frozen brief, the final diff, the proposed commit messa
 2. **Root cause** — the change fixes the cause the brief names, not a symptom.
 3. **Tests** — a test covers the fix, or the brief records why none can.
 4. **Dead or debug artifacts** — unused code or imports, prints, commented-out blocks, conflict markers.
-5. **Merge hygiene** — intended files only, no formatting churn, no frozen record edited; Gates 5, 6, and 12, and Gate 9 on any touched `docs/` page.
+5. **Merge hygiene** — intended files only, no formatting churn, no frozen record edited. It also checks Gates 5, 6, and 12, and Gate 9 on any touched file in its scope.
 6. **Call flow** — a new private helper with one caller and no stated boundary reason is a defect even at this size.
 
 Check each entry of the profile's **Extra gates** like a numbered gate (FLOW **Gates**).

@@ -17,7 +17,7 @@ Applies when `.agentic/agentic.toml` lists `kotlin`. The profile names the Kotli
 - A catch of `Exception` or `Throwable` rethrows `CancellationException` before any other handling. `runCatching` around a suspend call counts as such a catch.
 - `runBlocking` appears only at an entry point. Coroutines call `delay`, never `Thread.sleep`.
 - A function that returns `Flow` returns a cold flow. Hot fan-out uses `SharedFlow` with explicit replay and overflow, or `StateFlow` for state.
-- In a multiplatform module, `commonMain` imports no `java.*` type and no JVM-only library, and uses `kotlin.time`, not `java.time`. The plan names the source set of each new file; the implementer stops when it does not.
+- In a multiplatform module, `commonMain` imports no `java.*` type and no JVM-only library, and uses `kotlin.time`, not `java.time`. The plan names the source set of each new file. The implementer stops when it does not.
 - With kotlinx.serialization, wire types are `@Serializable data class` or closed sealed hierarchies with `@SerialName` discriminators.
 - A file over about 150 lines that mixes concerns splits.
 - The version catalog, Gradle plugins, `buildSrc/`, and convention plugins change only when the plan names the change.
@@ -38,9 +38,9 @@ Applies when `.agentic/agentic.toml` lists `kotlin`. The profile names the Kotli
 ## Review items
 
 - A `class` where `data class` would do.
-- With Arrow, `runCatching` or a `Throwable` catch around `bind()` or `raise`; it swallows the raised error.
-- `runBlocking` on an event-loop thread; it blocks the loop.
-- A log message interpolated outside the logger's lazy lambda or placeholders; the message then builds before the level check.
+- With Arrow, `runCatching` or a `Throwable` catch around `bind()` or `raise`. It swallows the raised error.
+- `runBlocking` on an event-loop thread. It blocks the loop.
+- A log message interpolated outside the logger's lazy lambda or placeholders. The message then builds before the level check.
 - A race claimed from a suspension point alone. A suspension without concurrent access is not a race.
 
 ## Security items
@@ -55,4 +55,4 @@ Applies when `.agentic/agentic.toml` lists `kotlin`. The profile names the Kotli
 - Regenerating `verification-metadata.xml` or `gradle.lockfile` (`--write-verification-metadata`, `--write-locks`) unless the plan names it.
 - A wrapper `distributionUrl` off `services.gradle.org`, or without a matching `distributionSha256Sum`. A `gradle-wrapper.jar`, `gradlew`, or `gradlew.bat` that differs from the official wrapper for that version. A toolchain version or resolver change, reviewed as a download.
 - With kotlinx.serialization: open polymorphism or `Any` in a wire type. A polymorphic default deserializer counts as open polymorphism. Untrusted input decoded without a size and depth bound. `ignoreUnknownKeys` or `isLenient` without a stated reason.
-- Kotlin source built from outside data with string templates or `String.format`. A KotlinPoet emitter uses `%N` for names, `%S` for strings; `%L` only for trusted code or literals. `%P` takes only trusted template parts.
+- Kotlin source built from outside data with string templates or `String.format`. A KotlinPoet emitter uses `%N` for names and `%S` for strings. It uses `%L` only for trusted code or literals. `%P` takes only trusted template parts.

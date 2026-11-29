@@ -33,6 +33,7 @@ check = [
   ["python3", "-m", "compileall"],
   ["python3", "scripts/check_references.py"],
   ["python3", "scripts/compose_harness.py", "--check"],
+  ["python3", "scripts/check_voice.py"],
 ]
 # Paths the architect may edit for decision records.
 decision_records = ["docs/adr/*"]

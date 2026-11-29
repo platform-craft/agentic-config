@@ -29,6 +29,7 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 | Compile | `python3 -m compileall -q agentic_watchdog watchdog.py` | every code change |
 | Format | none configured; keep the surrounding style | author only |
 | Agent config references | `python3 scripts/check_references.py` | changes under `core/`, `.agentic/`, `.claude/`, or to `CLAUDE.md`, `AGENTS.md`, `README.md` |
+| Voice | `python3 scripts/check_voice.py` with the paths that CI lists | changes to any file in the FLOW Gate 9 scope |
 | Harness files | `python3 scripts/compose_harness.py --check` | changes under `core/harness/`, to `scripts/compose_harness.py`, or to `[harness]` in `.agentic/agentic.toml` |
 
 The reference check reads backticked paths, FLOW section names, and wrapper roles. It does not check Markdown links or files under `docs/` yet.
