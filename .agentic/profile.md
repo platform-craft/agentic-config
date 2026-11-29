@@ -54,6 +54,7 @@ None.
   - Codex: set in the `gitea` MCP server entry of `~/.codex/config.toml`.
 - Host integration (FLOW **Publication** step 5): the `gitea` MCP server. Claude Code loads it from `.mcp.json`, which pins `gitea-mcp-server` 1.12.0 by image digest and passes `GITEA_CLAUDE_ACCESS_TOKEN` as `GITEA_ACCESS_TOKEN`. Codex uses its own `gitea` entry. Fallback: `tea` from `nix shell nixpkgs#tea`.
 - A digest change in `.mcp.json` is agentic config. It gets a Gate 8 review naming the new image version. A new image can change what the server does.
+- `scripts/link_upstream.sh` runs in every consumer dev shell on entry. A change to it is agentic config. It gets a Gate 8 review naming each command it runs and each path it writes.
 
 ## Recurring review findings
 
