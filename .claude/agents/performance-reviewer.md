@@ -1,6 +1,6 @@
 ---
 name: performance-reviewer
-description: Opt-in read-only performance review of the settled snapshot: allocation, repeated work, concurrency, blocking, lifetime.
+description: Opt-in read-only performance review of the diff after adversarial review ends: allocation, repeated work, concurrency, blocking, lifetime.
 model: opus
 tools: [Read, Write, Bash, Grep, Glob]
 ---
