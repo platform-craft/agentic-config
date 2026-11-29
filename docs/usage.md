@@ -3,15 +3,45 @@
 This page describes the tools that agentic-config ships. The director runs the watchdog and hooks.
 Each repository runs the harness composer.
 
-## `watchdog.py`
+## The `agentic-director` command
+
+One command runs every tool on this page. `agentic-director watch` is the OpenCode runner.
+`agentic-director herdr` watches Claude Code and Codex. `agentic-director claude-hook` is the Claude
+Code hook.
+
+Each command takes its own arguments. Exit code 10 is a stop. Exit code 0 is a quiet slice.
+
+The package uses the standard library only. `pip`, `uvx` and `uv build` fetch `uv_build` from PyPI at
+build time. The Nix package does not.
+
+- Installed: `pip install <agentic-config>` gives an `agentic-director` command. For an ad-hoc run,
+  `uvx --from <agentic-config> agentic-director watch <config> --slice 480` works. Never put `uvx` in a hook
+  line: it resolves the tool on every call, and the hook has a 10-second timeout.
+- No install: `PYTHONPATH=<agentic-config> python3 -P -s -m agentic_director watch <config> --slice 480`.
+  `-P` stops Python from putting the current directory on `sys.path`. An agent that writes an
+  `agentic_director/` folder into its worktree then cannot take the place of this package.
+  `-s` skips the user site folder.
+- `<agentic-config>` is an absolute path outside every target's `worktree` and `allowed_dirs`. Never use
+  `.agentic/upstream` itself or a relative path. The agent can repoint that link inside its own
+  worktree and so run its own code.
+- The hook does not stop shell redirects, `tee` or `cp` outside the worktree. Only a path that the
+  user's account cannot write fully meets the rule. Prefer these, in order. First, a Nix store path with
+  its own GC root, for example `nix build --out-link <path outside every worktree>`. Second, a
+  root-owned install. Third, a checkout no target writes to.
+- A path taken with `readlink -f .agentic/upstream` has no GC root. It disappears after a lock bump
+  and garbage collection, and the hook then fails at import.
+- The installed command follows the same rule: install it into an environment that no target can
+  write to.
+
+## `agentic-director watch`
 
 Keeps OpenCode principals moving without a human at every permission prompt, and says plainly
 when one has stopped.
 
 - It answers a permission prompt `once` when the prompt matches no forbidden pattern. It never
   answers `always`. Widening an allow list is a committed configuration change the user makes.
-- Decisions come from `agentic_watchdog/engine.py`. It splits each shell command into simple
-  commands (`agentic_watchdog/shell.py`) and matches their argv. Quoted arguments and here-document
+- Decisions come from `agentic_director/engine.py`. It splits each shell command into simple
+  commands (`agentic_director/shell.py`) and matches their argv. Quoted arguments and here-document
   text are not read as commands, with one backstop: a here-document body line that reads as a
   forbidden command still stops.
 - Some commands the scanner cannot read safely. Examples are unbalanced quotes, `case` inside
@@ -76,7 +106,7 @@ the STOP line and reports, or a user service. Exit code 10 is a stop. Exit code 
 ended quietly. Configuration: `watchdog.example.toml`. Keep real configurations out of the
 repository, since they hold machine paths.
 
-## Layered policy (`agentic_watchdog/policy.py`)
+## Layered policy (`agentic_director/policy.py`)
 
 `load_policy(project_toml, grants_toml=None)` builds one policy from three layers. Each layer
 can only add restrictions or record permission the user gave. Nothing removes a built-in pattern.
@@ -95,9 +125,9 @@ can only add restrictions or record permission the user gave. Nothing removes a 
      `unpublished_exclude` (fnmatch globs), and `default_branch` (default `main`).
    - `[[target]]`: `label`, `directory`, an optional `worktree` root (default `directory`), an
      optional OpenCode `session` ID, and an optional `harness`: `opencode` (the default),
-     `claude`, or `codex`. `watchdog.py` polls only OpenCode targets, and runs the disk and
-     unpublished checks for all of them. Any other value is a `STOP policy`, in `watchdog.py` and
-     in `herdr.py`. Both runners also refuse an `idle_stop_seconds` that is not below the slice
+     `claude`, or `codex`. `watch` polls only OpenCode targets, and runs the disk and
+     unpublished checks for all of them. Any other value is a `STOP policy`, in `watch` and
+     in `herdr`. Both runners also refuse an `idle_stop_seconds` that is not below the slice
      length, because each keeps its idle clock in one process. `idle_stop_seconds = 0` disables
      idle stops in both.
      The engine's raw-text check stops a cwd or workdir outside this root.
@@ -322,7 +352,7 @@ publish deny. Branch protection on the host and the watchdog are the real limits
 Answer OpenCode prompts with "once". An "always" reply overrides a deny for the rest of the
 session.
 
-## Claude Code hook (`agentic_watchdog/adapters/claude_hook.py`)
+## Claude Code hook (`agentic_director/adapters/claude_hook.py`)
 
 A synchronous PreToolUse hook for Claude Code principals. For each tool call it builds a request
 and asks the engine. The request holds a `Bash` command, a file path, or the arguments of an
@@ -349,7 +379,7 @@ allowlist mode, list an MCP tool by its full name in lower case, for example
 `allow = [["mcp__gitea__get_pull_request"]]`. The hook lowercases tool names.
 
 It never edits permission rules and never answers "always". An error in the hook is an `ask`. Every
-decision is appended to a JSONL log (`AGENTIC_WATCHDOG_LOG`). The target is the `[[target]]` whose
+decision is appended to a JSONL log (`AGENTIC_DIRECTOR_LOG`). The target is the `[[target]]` whose
 `worktree` contains the call's cwd. A cwd under no target is a stop.
 
 A log line holds the time, tool, target label, file path (file tools only), verdict, stop kind, and
@@ -369,7 +399,7 @@ Add it to the principal's settings (not the repository's shared settings unless 
       "matcher": "Bash|Read|Edit|Write|NotebookEdit|mcp__.*",
       "hooks": [{
         "type": "command",
-        "command": "AGENTIC_WATCHDOG_CONFIG=$HOME/.config/agent-watchdog/project.toml AGENTIC_WATCHDOG_GRANTS=$HOME/.config/agent-watchdog/grants.toml PYTHONPATH=/path/to/agentic-watchdog python3 -m agentic_watchdog.adapters.claude_hook",
+        "command": "AGENTIC_DIRECTOR_CONFIG=$HOME/.config/agent-watchdog/project.toml AGENTIC_DIRECTOR_GRANTS=$HOME/.config/agent-watchdog/grants.toml PYTHONPATH=<agentic-config> <python3> -P -s -m agentic_director claude-hook || { echo 'agentic-director: hook did not start' >&2; exit 2; }",
         "timeout": 10
       }]
     }]
@@ -377,10 +407,19 @@ Add it to the principal's settings (not the repository's shared settings unless 
 }
 ```
 
+The hook reads three variables. `AGENTIC_DIRECTOR_CONFIG` is the project file and is required.
+`AGENTIC_DIRECTOR_GRANTS` is the optional grants file. `AGENTIC_DIRECTOR_LOG` is the log path, and it
+defaults to `~/.local/state/agent-watchdog/claude-hook.jsonl`.
+
+`<python3>` is the absolute path of an interpreter the agent cannot write, such as `/usr/bin/python3`. Do not
+use a `PATH` lookup. The `||` clause makes a hook that cannot start exit 2, which blocks the call and
+shows the message. Without it, a hook that fails at import is a non-blocking error. Claude Code then
+applies its own permission mode, and bypass mode lets every call through.
+
 The hook passes the target's worktree as the request `root`. It maps `Edit`, `MultiEdit` and
 `NotebookEdit` to `edit`, and `Write` to `write`, so the engine stops a write outside the worktree.
 
-## Herdr liveness (`agentic_watchdog/liveness/herdr.py`)
+## Herdr liveness (`agentic_director/liveness/herdr.py`)
 
 For Claude Code and Codex principals and peers, liveness comes from Herdr's pane status. Add
 `harness` (`claude` or `codex`) and `pane` (a pane id such as `w2Z:p2`, or the agent name) to a
@@ -394,7 +433,7 @@ harness = "codex"
 pane = "a-codex"
 ```
 
-Run `python3 -m agentic_watchdog.liveness.herdr <config> --slice 480`. It polls `herdr agent list`
+Run `agentic-director herdr <config> --slice 480`. It polls `herdr agent list`
 every `poll_seconds` and exits 10 with one line on the first stop:
 
 - `STOP blocked`: the pane waits on a prompt. For Codex the director reports it and never sends

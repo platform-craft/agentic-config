@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agentic_watchdog.policy import PolicyError, load_policy
-from agentic_watchdog.engine import ONCE, STOP, decide
+from agentic_director.policy import PolicyError, load_policy
+from agentic_director.engine import ONCE, STOP, decide
 
 TODAY = dt.date(2026, 11, 27)
 GRANT = """

@@ -5,8 +5,8 @@ import tempfile
 import time
 import unittest
 
-from agentic_watchdog.engine import DENY, MAX_TOOL_ARGS, ONCE, REJECT, STOP, decide
-from agentic_watchdog.shell import segments
+from agentic_director.engine import DENY, MAX_TOOL_ARGS, ONCE, REJECT, STOP, decide
+from agentic_director.shell import segments
 
 ROOT = "/home/u/dev/proj/impl_x"
 

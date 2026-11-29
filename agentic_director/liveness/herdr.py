@@ -1,6 +1,6 @@
 """Liveness for Claude Code and Codex principals, from Herdr's pane status.
 
-Usage: python3 -m agentic_watchdog.liveness.herdr CONFIG.toml [--slice SECONDS]
+Usage: agentic-director herdr CONFIG.toml [--slice SECONDS]
 
 Each `[[target]]` with `harness = "claude"` or `"codex"` and a `pane` (a Herdr pane id such as
 `w2Z:p2`, or an agent name) is checked with `herdr agent list`:
@@ -12,7 +12,7 @@ Each `[[target]]` with `harness = "claude"` or `"codex"` and a `pane` (a Herdr p
   STOP policy    the configuration is invalid, for example an unknown `harness`
 
 OpenCode targets are skipped: after a server restart the TUI keeps its old screen and Herdr keeps
-reporting it, so OpenCode liveness comes from the server's GET /session/status (watchdog.py).
+reporting it, so OpenCode liveness comes from the server's GET /session/status (the `watch` command).
 STOP exits 10, a quiet slice prints SLICE END and exits 0, as the core watchdog does.
 """
 
@@ -24,7 +24,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from agentic_watchdog.liveness import harness_of, non_negative, require_idle_within_slice
+from agentic_director.liveness import harness_of, non_negative, require_idle_within_slice
 
 WAITING = ("idle", "done")
 STATUSES = ("working", "blocked") + WAITING
@@ -43,7 +43,7 @@ def targets_from(cfg: dict) -> list[Target]:
     for t in cfg.get("target", []):
         harness = harness_of(t)
         if harness == "opencode":
-            continue  # watchdog.py polls the OpenCode server for it
+            continue  # the `watch` command polls the OpenCode server for it
         if not t.get("pane") or not t.get("label"):
             raise ValueError(f"target {t.get('label')}: a {harness} target needs label and pane")
         out.append(Target(t["label"], t["pane"], harness))

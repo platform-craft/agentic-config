@@ -1,0 +1,21 @@
+[project]
+name = "agentic-director"
+version = "0.1.0"
+description = "Director tools for agent principals: a deterministic permission engine, harness adapters, and liveness stops."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+agentic-director = "agentic_director.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "agentic_director"
+module-root = ""
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "agentic_director/**/*.py" }]

@@ -2,7 +2,6 @@ import contextlib
 import io
 import os
 import subprocess
-import sys
 import time
 from types import SimpleNamespace
 import tempfile
@@ -10,9 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-import watchdog  # noqa: E402
+from agentic_director.adapters import opencode as watchdog
 
 
 def prompt(pid: str, command: str) -> dict:
@@ -32,10 +29,10 @@ class WatchdogRun(unittest.TestCase):
                        f'disk_paths = ["{tmp}"]\nmax_unpublished_lines = 0\nlog = "{tmp}/log"\n'
                        f'{toml}\n[[target]]\nlabel = "A"\ndirectory = "{tmp}"\n{target_extra}'
                        + (f'[[target]]\nlabel = "B"\ndirectory = "{tmp}/b"\n' if second_target else ""))
-        env = {k: v for k, v in os.environ.items() if k != "AGENTIC_WATCHDOG_GRANTS"}
+        env = {k: v for k, v in os.environ.items() if k != "AGENTIC_DIRECTOR_GRANTS"}
         if grants is not None:
             (tmp / "grants.toml").write_text(grants.replace("TMP", str(tmp)))
-            env["AGENTIC_WATCHDOG_GRANTS"] = str(tmp / "grants.toml")
+            env["AGENTIC_DIRECTOR_GRANTS"] = str(tmp / "grants.toml")
         clock = [1000.0]  # a fake clock: sleeping advances it, so a slice ends after a few polls
         fake_time = SimpleNamespace(time=lambda: clock[0], strftime=time.strftime,
                                     sleep=lambda s: clock.__setitem__(0, clock[0] + max(s, 1)))
@@ -54,10 +51,9 @@ class WatchdogRun(unittest.TestCase):
                 mock.patch.object(watchdog, "reply_once", reply), \
                 mock.patch.object(watchdog, "time", fake_time), \
                 mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.object(sys, "argv", ["watchdog.py", str(cfg), "--slice", str(slice_s)]), \
                 contextlib.redirect_stdout(out):
             try:
-                watchdog.main()
+                watchdog.main([str(cfg), "--slice", str(slice_s)])
             except SystemExit as e:
                 code = e.code
         return code, out.getvalue()
@@ -275,9 +271,8 @@ class WatchdogRun(unittest.TestCase):
     def test_no_base_is_an_unpublished_no_base_stop(self):
         repo = self.repo()
         with mock.patch.object(watchdog, "get", side_effect=AssertionError("no network")), \
-                mock.patch.object(sys, "argv", ["watchdog.py", self.write_cfg(repo)]), \
                 contextlib.redirect_stdout(io.StringIO()) as buf, self.assertRaises(SystemExit) as cm:
-            watchdog.main()
+            watchdog.main([self.write_cfg(repo)])
         self.assertEqual(cm.exception.code, watchdog.STOP_EXIT)
         self.assertIn("STOP unpublished-no-base label=A", buf.getvalue())
 
@@ -367,9 +362,8 @@ class WatchdogRun(unittest.TestCase):
 
         out = io.StringIO()
         with mock.patch.object(watchdog, "get", fake_get), mock.patch.object(watchdog, "time", fake_time), \
-                mock.patch.object(sys, "argv", ["watchdog.py", str(cfg), "--slice", "60"]), \
                 contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
-            watchdog.main()
+            watchdog.main([str(cfg), "--slice", "60"])
         # idle at poll 1, busy at poll 2 (reset), idle again from poll 3: stops at poll 5, not poll 3
         self.assertEqual(len(polls), 5)
         self.assertIn("STOP idle", out.getvalue())
@@ -473,9 +467,8 @@ class WatchdogRun(unittest.TestCase):
                        f'directory = "{tmp}"\n')
         out = io.StringIO()
         with mock.patch.object(watchdog, "get", lambda *a, **k: {} if a[1] == "/session/status" else []), \
-                mock.patch.object(sys, "argv", ["watchdog.py", str(cfg), "--slice", "60"]), \
                 contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as cm:
-            watchdog.main()
+            watchdog.main([str(cfg), "--slice", "60"])
         self.assertEqual(cm.exception.code, watchdog.STOP_EXIT)
         self.assertIn("STOP unpublished-check-failed label=A error=", out.getvalue())
 
@@ -504,9 +497,8 @@ class WatchdogRun(unittest.TestCase):
                        f'log = "{tmp}/log"\n[[target]]\nlabel = "A"\ndirectory = "{tmp}"\n')
         out = io.StringIO()
         with mock.patch.object(watchdog, "unpublished_lines", side_effect=UnicodeDecodeError("utf-8", b"", 0, 1, "x")), \
-                mock.patch.object(sys, "argv", ["watchdog.py", str(cfg), "--slice", "60"]), \
                 contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
-            watchdog.main()
+            watchdog.main([str(cfg), "--slice", "60"])
         self.assertIn("STOP unpublished-check-failed label=A", out.getvalue())
 
     def test_zero_idle_stop_disables_the_per_session_rule(self):
