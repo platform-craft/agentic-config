@@ -167,6 +167,11 @@ Record every change to the brief in the task's `principal-plan.md` **Amendments*
 - Each pull request holds at most 1,000 changed lines, even when the user names a task size.
 - A pull request may reach 1,100 lines when its own description says why splitting would cost more. A task of one pull request takes the same tolerance.
 - Splitting the same work into more pull requests never answers the task size cap.
+- Generated configuration lines count toward neither cap, under these rules:
+  - A line counts as generated only when the profile's Checks table lists a drift check for its generator, CI runs that check, and it passes. A generator added in the same pull request does not qualify. Only a check that regenerates the lines proves them.
+  - The pull request names the generator and command (Gate 7 marks).
+  - Hand-written and deleted lines still count. A line the generator keeps from the existing file is hand-written.
+  - Reviewers still read the diff of a generated permission or policy file. That diff is the effective grant.
 - No role asks the user to raise either cap. Past a cap, the implementer stops and reports options: shrink, split into separate tasks, or re-scope.
 - The caps apply to tasks briefed after a repository adopts this flow. A task in flight at adoption keeps its own size, and the user names it.
 
@@ -185,6 +190,7 @@ Re-implementing a capability an existing dependency or tool already provides is 
 Decision records and specs are evidence of what was agreed. They do not drift.
 
 - **Decision records** live where the profile says (default `docs/adr/YYYYMMDD-<decision>.md`). Status moves *Proposed* → *Accepted* (user decision) → *Implemented* (an implementing pull request merged) → *Superseded by <record>*. Once *Implemented*, the body is frozen. The only permitted edit is the status line. A changed decision is a new record that supersedes the old one.
+- **Proposed records** stay on their own branch with their open questions. They reach the default branch when the user accepts them. The change that merges a record sets its status to *Accepted*. The default branch then holds only decided records.
 - **Condensing**: with the user's approval, a long *Implemented* record may be condensed. The condensed text is a new record that supersedes it. The original moves unchanged to the archive folder the profile names (default `docs/adr/archive/`). The move is the only change to the original, which keeps its status line. The new record names it as superseded and links its archived path. Links to it from other frozen records stay as they are.
 - **Specs** merged to the default branch are frozen. Drafts change freely until they merge. Altering or archiving a merged spec needs the user's sign-off, recorded in the change that does it (`Approved-by: <user>, <date>, <reason>`). The preferred path is a **re-spec**: a new change that archives the old spec and writes a replacement, not an edit in place.
 - **OpenSpec**: frozen paths are the main specs, archived changes, and a merged change's proposal, design, and delta specs. After merge, only `tasks.md` checkboxes and a results section may change without the `Approved-by:` line above. An archive, or a sync that applies a MODIFIED, REMOVED, or RENAMED delta, needs the `Approved-by:` line above. When `openspec/` is a symlink, the profile lists each frozen path under both `openspec/` and the real folder. A check can then match either path.
@@ -212,7 +218,7 @@ The rule against growth. Drafting loops add a capability per turn unless somethi
 - **One bounded revision**: allow one. Then return to the user with the decision, the required and optional split, and the remaining blockers. This stops a drafting loop.
 - **Where work goes**: deferred work goes to the deferred-work tracker the profile names, with activation criteria. Delivery dependencies and blockers go there too, as items the user tracks.
 - Issues are filed only under Gate 4. Issues on the repository host are the recommended default. A backlog file is the fallback.
-- Open questions go to the owning record. A sentence with no destination is not a deliverable. It gets lost.
+- Open questions go to the owning record, on its branch until the user decides it. A sentence with no destination is not a deliverable. It gets lost.
 - **Authority**: reviewer `APPROVE` means the draft fits its brief. It does not accept the decision. It does not authorize implementation. Both stay with the user.
 
 ## Gates

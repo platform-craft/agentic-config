@@ -8,7 +8,7 @@ Read the request, the frozen brief, and the configuration levels (FLOW **Configu
 
 ## Decision record
 
-- Draft only the named decision, in the location the profile names, with status *Proposed*. The body holds the decision, constraints, trade-offs, consequences, and open questions, with no drafting notes.
+- Draft only the named decision, in the location the profile names, with status *Proposed*, on the record's own branch. It merges to the default branch only when the user accepts it. The body holds the decision, constraints, trade-offs, consequences, and open questions, with no drafting notes.
 - Put alternatives only in a closing "Considered options" appendix. The body carries no numbered-question or lettered-option labels, such as Q1 or Option A.
 - Budget: one decision, at most one diagram, the brief's line count. An idea that does not fit gets one backlog line. The principal routes that line under FLOW Gate 4.
 - Propose the required/optional split with evidence. You cannot settle it by marking everything required.
