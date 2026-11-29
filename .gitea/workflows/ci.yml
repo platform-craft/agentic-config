@@ -45,7 +45,7 @@ jobs:
         run: python3 scripts/check_references.py
 
       - name: Voice check
-        run: python3 scripts/check_voice.py AGENTS.md docs/usage.md .agentic/glossary.md core/languages/kotlin.md core/languages/python.md core/languages/rust.md
+        run: python3 scripts/check_voice.py AGENTS.md core/FLOW.md .agentic/profile.md README.md CLAUDE.md docs/usage.md .agentic/glossary.md core/languages/kotlin.md core/languages/python.md core/languages/rust.md
 
       - name: Harness files
         run: python3 scripts/compose_harness.py --check
