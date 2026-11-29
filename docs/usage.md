@@ -22,14 +22,17 @@ when one has stopped.
 - Two checks read the raw text, because a clean argv can hide them. One finds secret-looking
   paths and credential variables. The other finds a working directory or `cd` target outside the
   worktree (plus `allowed_dirs`).
-- It exits on the first condition that needs a decision, with one `STOP <kind>` line: `forbidden`,
-  `question`, `idle`, `server-unreachable`, `disk`, or `unpublished`. It never answers a question.
+- It exits on the first condition that needs a decision, with one `STOP <kind>` line. The kinds
+  are `forbidden`, `denied`, `unlisted`, `outside`, `unparsable`, `reply-failed`, `policy`,
+  `question`, `idle`, `server-unreachable`, `disk`, and `unpublished`. It never answers a question.
 - Unpublished means a worktree holds more than `max_unpublished_lines` changed lines (untracked
   files included) that are not on its pushed branch. Paths matching `unpublished_exclude` globs,
   such as generated files, are not counted. The director tells the principal to commit,
   push, and open or update its draft pull request (the project's publication rules).
 - Idle means the server reports the session idle for `idle_stop_seconds`. A terminal spinner is
   not evidence of work: after a server crash the TUI keeps drawing it.
+
+The OpenCode runner reads no grants file, because an agent in the worktree can write one.
 
 Run it in slices (`--slice 480`) under whatever supervises the director: a model session that reads
 the STOP line and reports, or a user service. Exit code 10 is a stop. Exit code 0 is a slice that
@@ -51,7 +54,7 @@ can only add restrictions or record permission the user gave. Nothing removes a 
    - `deny`: regexes on one simple command that the engine denies outright. Nothing else is denied.
      Anything else that is not approved is a stop.
    - `allowed_dirs`: absolute directories outside the worktree that a cwd or `cd` may enter.
-   - `hung_minutes`, `max_unpublished_lines` (0 disables), `unpublished_check_seconds` and
+   - `max_unpublished_lines` (0 disables), `unpublished_check_seconds` and
      `unpublished_exclude` (fnmatch globs).
    - `[[target]]`: `label`, `directory`, and an optional `worktree` root (default `directory`).
      The engine's raw-text check stops a cwd or workdir outside this root.

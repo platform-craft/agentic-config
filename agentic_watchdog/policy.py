@@ -49,7 +49,6 @@ class Policy:
     worktrees: dict[str, str]
     grants: tuple[Grant, ...]
     dropped: tuple[str, ...]
-    hung_minutes: int
     max_unpublished_lines: int
     unpublished_check_seconds: int
     unpublished_exclude: tuple[str, ...]
@@ -57,16 +56,9 @@ class Policy:
     def grant_for(self, directory: str, argv: list[str]) -> Grant | None:
         return next((g for g in self.grants if g.covers(directory, argv)), None)
 
-    def allowed(self, argv: list[str]) -> bool:
-        return _prefixed(argv, self.allow)
-
     def worktree_for(self, label: str) -> str | None:
         """The root a target's cwd and workdir must stay inside (the raw-text checks use it)."""
         return self.worktrees.get(label)
-
-
-def _prefixed(argv: list[str], prefixes) -> bool:
-    return any(tuple(argv[: len(prefix)]) == prefix for prefix in prefixes)
 
 
 def _argv(value, where: str) -> tuple[str, ...]:
@@ -116,6 +108,13 @@ def _regexes(cfg: dict, key: str) -> tuple[str, ...]:
     return tuple(pats)
 
 
+def _strings(cfg: dict, key: str) -> tuple[str, ...]:
+    value = cfg.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise PolicyError(f"{key}: expected a list of strings")
+    return tuple(value)
+
+
 def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
                 today: dt.date | None = None) -> Policy:
     today = today or dt.date.today()
@@ -161,8 +160,7 @@ def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
         worktrees=worktrees,
         grants=tuple(grants),
         dropped=tuple(dropped),
-        hung_minutes=int(cfg.get("hung_minutes", 25)),
         max_unpublished_lines=int(cfg.get("max_unpublished_lines", 700)),
         unpublished_check_seconds=int(cfg.get("unpublished_check_seconds", 300)),
-        unpublished_exclude=tuple(cfg.get("unpublished_exclude", [])),
+        unpublished_exclude=_strings(cfg, "unpublished_exclude"),
     )

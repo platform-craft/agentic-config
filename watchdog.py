@@ -4,14 +4,20 @@
 Usage: watchdog.py CONFIG.toml [--slice SECONDS]
 
 Polls an OpenCode server for each configured target directory. A permission prompt is answered
-`once` unless it matches a forbidden pattern; it is never answered `always`. The process exits
+`once` unless the layered policy stops or denies it; it is never answered `always`. The process exits
 with a single `STOP <kind> ...` line when a human or the director must act:
 
   STOP forbidden            a permission prompt matched a forbidden pattern (left pending)
+  STOP denied               a prompt matched a `deny` pattern (left pending)
+  STOP unlisted             allowlist mode: a command matched no `allow` prefix (left pending)
+  STOP outside              a cwd, `cd` target or written path is outside the worktree
+  STOP unparsable           a shell command could not be tokenized
   STOP question             the agent asked a question (left unanswered)
   STOP idle                 the server shows the session idle past idle_stop_seconds:
                             its turn ended, usually waiting for an instruction
   STOP server-unreachable   the OpenCode server did not answer three tries in a row (30s each)
+  STOP reply-failed         a permission reply failed REPLY_FAIL_BUDGET times for one prompt
+  STOP policy               the configuration is not a valid policy
   STOP disk                 free space under a watched path fell below min_free_gb
   STOP unpublished          a target worktree holds more than max_unpublished_lines changed lines
                             that are not on its pushed branch (0 disables the check)
@@ -22,7 +28,7 @@ Standard library only (Python 3.11+ for tomllib). See docs/usage.md.
 
 import fnmatch
 import json
-from types import SimpleNamespace
+import math
 import re
 import shutil
 import subprocess
@@ -35,8 +41,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agentic_watchdog.engine import ONCE, decide  # noqa: E402
+from agentic_watchdog.policy import load_policy  # noqa: E402
 
 STOP_EXIT = 10
+REPLY_FAIL_BUDGET = 3  # failed replies to one prompt before the run stops
 
 
 def stop(kind: str, detail: str) -> None:
@@ -68,12 +76,12 @@ def reply_once(server: str, directory: str, pid: str) -> None:
         pass
 
 
-def opencode_request(prompt: dict, label: str, directory: str) -> dict:
+def opencode_request(prompt: dict, label: str, directory: str, root: str | None = None) -> dict:
     """Normalize an OpenCode permission prompt into the engine's request shape."""
     meta = prompt.get("metadata") or {}
     pats = prompt.get("patterns") or []
     req = {"harness": "opencode", "label": label, "cwd": meta.get("workdir") or directory,
-           "root": directory, "tool": prompt.get("permission", "")}
+           "root": root or directory, "tool": prompt.get("permission", "")}
     if req["tool"] == "bash":
         req["command"] = meta.get("command") or "\n".join(pats)
     else:
@@ -113,28 +121,40 @@ def unpublished_lines(directory: str, exclude: list[str]) -> int:
     return total
 
 
+def _non_negative(cfg: dict, key: str, default, kind):
+    """A setting that must be a finite number of at least zero; a bool or a string is refused."""
+    value = cfg.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+        raise ValueError(f"{key}: expected a finite number of at least 0")
+    return kind(value)
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    cfg = tomllib.loads(Path(sys.argv[1]).read_text())
-    slice_s = int(sys.argv[sys.argv.index("--slice") + 1]) if "--slice" in sys.argv else 480
-
-    server = cfg.get("server", "http://localhost:4096").rstrip("/")
-    poll = cfg.get("poll_seconds", 15)
-    idle_stop = cfg.get("idle_stop_seconds", 180)
-    min_free = cfg.get("min_free_gb", 5)
-    disk_paths = cfg.get("disk_paths", [str(Path.home())])
-    max_unpublished = cfg.get("max_unpublished_lines", 700)
-    unpublished_every = cfg.get("unpublished_check_seconds", 300)
-    unpublished_exclude = cfg.get("unpublished_exclude", [])
+    try:
+        cfg = tomllib.loads(Path(sys.argv[1]).read_text())
+        policy = load_policy(sys.argv[1])
+        targets = cfg["target"]
+        slice_s = int(sys.argv[sys.argv.index("--slice") + 1]) if "--slice" in sys.argv else 480
+        server = cfg.get("server", "http://localhost:4096").rstrip("/")
+        poll = _non_negative(cfg, "poll_seconds", 15, float)
+        idle_stop = _non_negative(cfg, "idle_stop_seconds", 180, float)
+        min_free = _non_negative(cfg, "min_free_gb", 5, float)
+        disk_paths = cfg.get("disk_paths", [str(Path.home())])
+        max_unpublished = _non_negative(cfg, "max_unpublished_lines", 700, int)
+        unpublished_every = _non_negative(cfg, "unpublished_check_seconds", 300, float)
+        unpublished_exclude = cfg.get("unpublished_exclude", [])
+        for name, value in (("disk_paths", disk_paths), ("unpublished_exclude", unpublished_exclude)):
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise ValueError(f"{name}: expected a list of strings")
+        approvals = {t["label"]: 0 for t in targets}
+        log = Path(cfg.get("log", Path.home() / ".local/state/agent-watchdog/approvals.log")).expanduser()
+        log.parent.mkdir(parents=True, exist_ok=True)
+    except Exception as e:  # noqa: BLE001 - process boundary: a bad policy or setting is a stop
+        stop("policy", f"error={e!r}")
     next_unpublished = 0.0
-    policy = SimpleNamespace(forbidden=cfg.get("extra_forbidden", []),
-                             allowed_dirs=cfg.get("allowed_dirs", []))
-    targets = cfg["target"]
-    log = Path(cfg.get("log", Path.home() / ".local/state/agent-watchdog/approvals.log")).expanduser()
-    log.parent.mkdir(parents=True, exist_ok=True)
-
-    approvals = {t["label"]: 0 for t in targets}
+    reply_failures: dict[tuple[str, str], int] = {}
     idle_since: dict[str, float] = {}
     deadline = time.time() + slice_s
 
@@ -163,20 +183,32 @@ def main() -> None:
                 status = get(server, "/session/status", directory)
             except Exception as e:  # noqa: BLE001 - any failure means the server is not usable
                 stop("server-unreachable", f"label={label} error={e}")
+            if not (isinstance(prompts, list) and all(isinstance(p, dict) and isinstance(p.get("id"), str)
+                                                      for p in prompts)):
+                stop("server-unreachable", f"label={label} error=malformed permission list")
 
             if questions:
                 stop("question", f"label={label} {json.dumps(questions)[:1500]}")
 
+            # A count only means something while its prompt stays pending.
+            pending = {(label, p["id"]) for p in prompts}
+            for key in [k for k in reply_failures if k[0] == label and k not in pending]:
+                del reply_failures[key]
             for p in prompts:
                 pats = p.get("patterns") or []
-                verdict, kind, why = decide(opencode_request(p, label, directory), policy)
+                verdict, kind, why = decide(opencode_request(p, label, directory, policy.worktree_for(label)), policy)
                 if verdict != ONCE:
                     stop(kind or "forbidden", f"label={label} id={p['id']} patterns={pats} matched={why}")
                 try:
                     reply_once(server, directory, p["id"])
                 except Exception as e:  # noqa: BLE001 - a still-pending prompt reappears next poll
+                    key = (label, p["id"])
+                    n = reply_failures[key] = reply_failures.get(key, 0) + 1
                     print(f"reply-failed {label} {p['id']} {e}", flush=True)
+                    if n >= REPLY_FAIL_BUDGET:
+                        stop("reply-failed", f"label={label} id={p['id']} failures={n} error={e}")
                     continue
+                reply_failures.pop((label, p["id"]), None)
                 approvals[label] += 1
                 first = (pats or [""])[0]
                 with log.open("a") as f:
@@ -193,6 +225,8 @@ def main() -> None:
 
         time.sleep(poll)
 
+    if reply_failures:
+        stop("reply-failed", f"pending={sorted(reply_failures)} failures={reply_failures}")
     print(f"SLICE END approvals={approvals}", flush=True)
 
 
