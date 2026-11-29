@@ -19,7 +19,7 @@ Applies when `.agentic/agentic.toml` lists `kotlin`. The profile names the Kotli
 - A function that returns `Flow` returns a cold flow. Hot fan-out uses `SharedFlow` with explicit replay and overflow, or `StateFlow` for state.
 - In a multiplatform module, `commonMain` imports no `java.*` type and no JVM-only library, and uses `kotlin.time`, not `java.time`. The plan names the source set of each new file; the implementer stops when it does not.
 - With kotlinx.serialization, wire types are `@Serializable data class` or closed sealed hierarchies with `@SerialName` discriminators.
-- A file over about 150 lines that mixes concerns splits. Size alone is not a finding.
+- A file over about 150 lines that mixes concerns splits.
 - The version catalog, Gradle plugins, `buildSrc/`, and convention plugins change only when the plan names the change.
 - An existing-library survey (FLOW **Existing tools first**) checks the version catalog first and covers every multiplatform target the module builds.
 
@@ -42,7 +42,6 @@ Applies when `.agentic/agentic.toml` lists `kotlin`. The profile names the Kotli
 - `runBlocking` on an event-loop thread; it blocks the loop.
 - A log message interpolated outside the logger's lazy lambda or placeholders; the message then builds before the level check.
 - A race claimed from a suspension point alone. A suspension without concurrent access is not a race.
-- A new analyzer baseline entry the brief does not name. It is a stop, not a fix.
 
 ## Security items
 

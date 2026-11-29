@@ -10,14 +10,14 @@ Every finding cites `file:line`. Add the review items from each enabled language
 
 1. **Errors** — failures are typed and handled at the boundary the contract names; nothing swallows an error or turns it into a silent default.
 2. **Contract shape** — identifiers, data types, and public signatures follow the profile's contract.
-3. **Exhaustiveness** — every case of a closed set is handled explicitly; no catch-all hides a new case.
+3. **Exhaustiveness** — every case of a closed set is handled explicitly; no catch-all hides a new case. When the diff changes a closed set's cases, check each claim about them in the owning record and spec. A stale claim is a `DEFECT`.
 4. **Purity and effects** — logic is separated from I/O, processes, and the clock where the contract asks for it.
 5. **Immutability and state** — no shared mutable state without a stated owner.
-6. **Tests** — each acceptance criterion has a test that would fail without the change.
+6. **Tests** — each acceptance criterion has a test that would fail without the change. No test is skipped or depends on the environment without a written reason.
 7. **Boundaries** — input from outside the process is validated where it enters; vendor and wire shapes stay at the edge.
 8. **Scope and authority** — the diff matches the frozen brief; nothing builds on an unaccepted record; no frozen record is edited (Gates 2, 11).
-9. **Checks and merge hygiene** — the profile's checks are green; intended files only; no generated or vendored hand edits; Gates 5 and 6 hold for the diff and the proposed message.
-10. **Simplicity** — single-intent files, no dead or debug artifacts, no unjustified abstraction. A private helper with one caller and no stated boundary reason is a finding.
+9. **Checks and merge hygiene** — the profile's checks are green; intended files only; no generated or vendored hand edits; Gates 5, 6, 12, and 14 hold for the diff and the proposed message.
+10. **Simplicity** — single-intent files, no dead or debug artifacts, no unjustified abstraction. A private helper with one caller and no stated boundary reason is a finding. A pattern repeated in three or more places is a finding that cites every instance and a recommended extraction.
 
 Calibrate severity and confidence. Do not promote taste into repository law.
 

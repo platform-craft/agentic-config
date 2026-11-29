@@ -16,7 +16,7 @@ Read the approved plan and the frozen brief first, then the layers (FLOW **Confi
 
 Implement the smallest complete unit under the profile's contract and the language packs, without restating them. One concern per file. Public declarations carry a short intent-first doc comment.
 
-Run the profile's required checks and format command. On a failed check, record the exact command and output and return `unvalidated` or `blocked`; one fix-and-rerun only when the dispatch budgets it. Never claim an unrun check passed.
+Run the profile's required checks and format command. On a failed check, record the exact command and output and return `unvalidated` or `blocked`; one fix-and-rerun only when the dispatch budgets it. A runtime or external-resource proof runs once and is never retried. Never claim an unrun check passed.
 
 Write `agent-artifacts/iteration-{n}/implementer-change-summary.md`: changed files, notable choices, every command and its result, the actual diff against the budget, and the terminal status. Open it with a **For the pull request** block the principal can lift: the problem in one or two sentences, how the change addresses it, and the code highlight. Plain words; no finding IDs or iteration numbers. Return its absolute path.
 

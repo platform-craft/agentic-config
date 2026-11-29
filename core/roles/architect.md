@@ -16,10 +16,10 @@ Read the request, the frozen brief, and the layers (FLOW **Configuration layers*
 
 ## Feature design
 
-- Start from the canonical example the brief or profile names and the module's existing shape. Check existing dependencies before proposing any.
+- Start from the canonical example the brief or profile names and the module's existing shape. Check existing dependencies before proposing any. When no canonical example or precedent exists, stop and ask.
 - When a dependency seems to lack something, report the gap and the options under **Existing tools first**; do not design a replacement.
 - Define the contract shape first: errors, boundaries, identifiers, and data types per the profile's contract.
-- For work larger than one reviewable change, recommend a merge train: pull requests in order, each with what it delivers, its files, and an estimate.
+- For work larger than one reviewable change, recommend a merge train (FLOW **Merge trains**).
 - State the stop conditions: new concepts, dependencies, file areas, or a projected diff above the circuit breaker.
 
 ## Output

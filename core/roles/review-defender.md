@@ -10,4 +10,4 @@ For each finding, read the cited context, guards, callers, and tests. Try to sho
 - **REFUTED** — one sentence plus `file:line` evidence.
 - **DISPUTED** — reading cannot settle it; name exactly one command or observation that would.
 
-No hedged verdicts. Write `agent-artifacts/iteration-{n}/review-defender-report.md` and return its absolute path, under 300 words: a header with your actual harness and model and `independence: same-family` or `independence: cross-family`, then one line per finding and the tally.
+No hedged verdicts. Write `agent-artifacts/iteration-{n}/review-defender-report.md` and return its absolute path, under 300 words: a header with your identity (FLOW **Opt-in stages**, Review independence) and `independence: same-family` or `independence: cross-family`, then one line per finding and the tally.
