@@ -100,7 +100,7 @@ feature        architect → architect-reviewer                      design gate
 
 A confirmed defect at any review stage returns to `implementer`. Then the delta gets a new review (`reviewer-light` for a contained delta). The stage that found the defect re-checks it.
 
-`review-defender` runs only on a set of findings. When the reviewer reports no findings, skip `review-defender`, because it has nothing to filter. Every later stage still runs.
+`review-defender` runs only on a set of findings. When a review stage reports no findings, skip its `review-defender` run, because it has nothing to filter. Every later stage still runs.
 
 ## Opt-in stages
 
@@ -118,7 +118,7 @@ cross_harness = "codex"   # review-defender and security-reviewer run in a codex
 
 **Review independence**: each review gate should use a model family different from the stage it checks. A same-family gate inherits that stage's blind spots. The rule applies when the harness or `cross_harness` offers another family. The default is a subagent in the principal's own harness.
 
-Every review report records its actual harness, session, model, and model family. It writes `unknown` for a value the runtime does not give. A configured role name never proves identity or independence. When `review-defender` shares a family with the reviewer whose findings it checks, its report states `independence: same-family`. This holds with `cross_harness` too. The principal carries the record into judging.
+Every review report records its actual harness, session, model, and model family. It writes `unknown` for a value the runtime does not give. A configured role name never proves identity or independence. When `review-defender` shares a family with the review role whose findings it checks (`reviewer`, `performance-reviewer`, or `security-reviewer`), its report states `independence: same-family`. This holds with `cross_harness` too. The principal carries the record into judging.
 
 With `cross_harness` set, the principal runs `review-defender` (and the security reviewer) as a peer in another harness through Herdr:
 
@@ -373,6 +373,6 @@ The implementer commits and pushes its validated work to the draft branch its di
 Model choice lives in harness config and local files. Role bodies never name a model, so a model change needs no role edit.
 
 - `architect-reviewer`, `review-defender`, and `security-reviewer` are gates: judgment tier, not the cheapest.
-- Each review gate differs in family from the stage it checks when the harness can provide it (**Review independence** under **Opt-in stages**). `architect-reviewer` checks `architect`. `reviewer`, `performance-reviewer`, and `security-reviewer` check `implementer`. `reviewer-light` checks `bug-squasher` or `implementer`. `review-defender` checks the reviewer whose findings it filters.
+- Each review gate differs in family from the stage it checks when the harness can provide it (**Review independence** under **Opt-in stages**). `architect-reviewer` checks `architect`. `reviewer`, `performance-reviewer`, and `security-reviewer` check `implementer`. `reviewer-light` checks `bug-squasher` or `implementer`. `review-defender` checks the review role whose findings it checks (`reviewer`, `performance-reviewer`, or `security-reviewer`).
 - `performance-reviewer` uses the security reviewer's tier.
 - Escalate a dispatch, not the roster, when a task is unusually subtle.
