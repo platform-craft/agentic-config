@@ -411,3 +411,40 @@ old screen and Herdr keeps reporting the pane. OpenCode liveness therefore comes
 
 When the director runs both monitors, each slice is 240 seconds. An idle stop can come up to about
 one slice plus `idle_stop_seconds` late, and an OpenCode prompt can wait up to one Herdr slice.
+
+## Consumer dev shell (`scripts/link_upstream.sh`)
+
+A consumer repository pins one revision of agentic-config in its `flake.lock`. Its dev shell links
+that pinned tree to `.agentic/upstream` and exports the revision, so every shell entry sees the
+same upstream files. The script only links. It never copies, and it never replaces a folder you made.
+
+Add the input, and add `agentic-config` to the `outputs` argument set:
+
+```nix
+agentic-config = {
+  url = "git+https://git.infra.lan.animus.design/platformcraft/agentic-config.git?ref=main";
+  flake = false;
+};
+```
+
+Add three lines to the `shellHook` string. Nix fills in the store path and the revision. A `path:`
+input or a dirty local input has no revision, so the first line falls back to `unknown`:
+
+```sh
+export AGENTIC_CONFIG_REV="${agentic-config.rev or "unknown"}"
+export AGENTIC_CONFIG_NARHASH="${agentic-config.narHash}"
+sh "${agentic-config}/scripts/link_upstream.sh" "${agentic-config}"
+```
+
+Add `.agentic/upstream` to the consumer's `.gitignore`, and keep `git` in the shell packages. The
+script finds the root with `git rev-parse --show-toplevel`, so each worktree gets its own link.
+
+| State of `.agentic/upstream` | Action |
+|---|---|
+| Link to the pinned tree | None |
+| Missing, link to another folder, or broken link | Link to the pinned tree |
+| Real folder or file | Warn on stderr and leave it. Move it away to get the link. |
+| Not in a repository, or `.agentic` is a file or a link | Warn on stderr and write nothing |
+
+The script exits 0 in each of these cases, so a shell hook under `set -e` still starts. It exits 2
+unless it gets exactly one argument, an absolute path to an existing folder.
