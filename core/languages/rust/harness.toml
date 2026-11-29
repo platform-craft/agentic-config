@@ -1,0 +1,18 @@
+# Rust rules for cargo, composed when .agentic/agentic.toml lists rust. Cargo accepts no abbreviated option.
+# A cargo --config value can set a runner, linker, wrapper or source. Order: scripts/compose_harness.py.
+[shell]
+deny = ["cargo generate-lockfile *", "cargo* --config*"]
+
+# Claude Code checks deny before ask, so it denies only the bare and package forms of cargo update.
+[claude]
+deny = ["cargo update", "cargo update *-p*"]
+ask = ["cargo update *", "cargo install *"]
+
+# OpenCode uses the last match: deny every form, then ask for the allowed one. [shell] deny follows.
+# Read-only roles get every entry here as deny.
+[opencode.tail]
+"cargo update *" = "deny"
+"cargo update --workspace" = "ask"
+"cargo install *" = "deny"
+"cargo install*--locked*--vers*" = "ask"
+"cargo install*--vers*--locked*" = "ask"

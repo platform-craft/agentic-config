@@ -1,0 +1,27 @@
+# Kotlin rules for ./gradlew, composed when .agentic/agentic.toml lists kotlin.
+# Gradle runs any case-insensitive prefix of a task name (w, Wr and :wrap all run wrapper), so the wrapper
+# denies match first letters. Gradle accepts no abbreviated long option. Order: scripts/compose_harness.py.
+[shell]
+deny = [
+  # The wrapper task rewrites gradlew and the distribution it downloads.
+  "./gradlew* w *", "./gradlew* W *", "./gradlew* :w *", "./gradlew* :W *",
+  "./gradlew* wr*", "./gradlew* wR*", "./gradlew* Wr*", "./gradlew* WR*",
+  "./gradlew* :wr*", "./gradlew* :wR*", "./gradlew* :Wr*", "./gradlew* :WR*",
+  # Init scripts run code from a path: -I, --init-script, or init.d under another Gradle user home.
+  "./gradlew* -I*", "./gradlew* --init-script*", "./gradlew* -g*", "./gradlew* --gradle-user-home*",
+  # JVM and Gradle properties run commands (-XX:OnOutOfMemoryError) and undo -g and -F (gradle.user.home).
+  "./gradlew* -Dorg.gradle.*", "./gradlew* -Dgradle.*", "./gradlew* *jvmargs*", "./gradlew* -Pkotlin.daemon*",
+  # A -D value in its own word, or --system-prop, sets the same properties.
+  "./gradlew* -D *", "./gradlew* --system-prop*",
+  # kotlin.daemon.jvm.options sets the Kotlin daemon's JVM options; the leading * also catches a quoted word.
+  "./gradlew* *-Dkotlin.*",
+  # Verification metadata and lockfiles change only when the plan names it; verification stays on.
+  "./gradlew* -M*", "./gradlew* --write-verification-metadata*",
+  "./gradlew* -F*", "./gradlew* --dependency-verification*",
+  "./gradlew* --write-locks*", "./gradlew* --update-locks*",
+]
+
+[opencode]
+# Read-only roles only. A writing role's publish uploads with the user's credentials; Claude Code and Codex
+# rules cover the whole session, so they deny no publish.
+reader_deny = ["./gradlew *publish*"]

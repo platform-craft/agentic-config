@@ -1,0 +1,31 @@
+# Rust: cargo subcommands and options in the first positions only.
+prefix_rule(
+    pattern = ["cargo", ["generate-lockfile", "install"]],
+    decision = "forbidden",
+    justification = "Cargo.lock changes through cargo update --workspace; Codex cannot tell a pinned install.",
+    match = ["cargo generate-lockfile", "cargo install ripgrep"],
+    not_match = ["cargo test --workspace --locked"],
+)
+
+prefix_rule(
+    pattern = ["cargo", "update", ["-p", "--package", "--precise", "--recursive", "--breaking"]],
+    decision = "forbidden",
+    justification = "Update only the workspace: cargo update --workspace.",
+    match = ["cargo update -p serde"],
+    not_match = ["cargo update --workspace"],
+)
+
+prefix_rule(
+    pattern = ["cargo", "--config"],
+    decision = "forbidden",
+    justification = "A config value can set a runner, linker or wrapper.",
+    match = ["cargo --config build.rustc-wrapper=x test"],
+)
+
+prefix_rule(
+    pattern = ["cargo", ["build", "check", "clippy", "test", "run", "doc", "bench"], "--config"],
+    decision = "forbidden",
+    justification = "A config value can set a runner, linker or wrapper.",
+    match = ["cargo test --config target.x.runner=sh"],
+    not_match = ["cargo test --workspace --locked"],
+)

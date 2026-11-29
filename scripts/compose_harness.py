@@ -13,8 +13,10 @@ Order of one OpenCode role map. OpenCode uses the last matching rule, so the ord
       2 shared read allows
       3 publisher allows                       publisher only
       4 project check, then project build      build for publisher only
-      5 shared tail, {branch} and {host} expanded
-      6 reader tail                            reader only, after the shared tail
+      5 per language in `languages` order: [opencode.tail], then [shell] deny; a reader gets the tail as deny
+      6 shared tail, {branch} and {host} expanded
+      7 reader tail                            reader only, after the shared tail
+      8 per language: [opencode] reader_deny   reader only
     edit map
       1 edit mode from roles.toml
       2 decision_records allows                architect only
@@ -23,7 +25,14 @@ Order of one OpenCode role map. OpenCode uses the last matching rule, so the ord
       1 secret paths, deny                     appended after the global read map
 
 A role of class "none" gets "bash": "deny". The reader tail comes after the shared tail, so the tail's --amend
-ask cannot loosen a reader deny.
+ask cannot loosen a reader deny. A language comes after the project grants and before the shared tail, so a
+language ask cannot loosen a shared deny; its [shell] deny comes after its own asks. A reader map gets every
+[opencode.tail] entry as deny, so a language ask never reaches a reader.
+
+A language file core/languages/<lang>/harness.toml holds only denies and asks, as shell globs that both harnesses
+read the same way: [shell] deny for both, [claude] deny and ask, [opencode.tail] and [opencode] reader_deny.
+Claude Code gets each as Bash(<glob>). core/languages/<lang>/codex.rules is appended to the Codex file. A
+language with neither file adds nothing. A languages entry needs core/languages/<lang>.md.
 
 A key that two sources produce in one map is an error. Python dicts and the OpenCode deep merge keep a key's first
 position, so a duplicate would move a deny before later allows. Claude Code checks deny, then ask, then allow, so
@@ -36,6 +45,8 @@ Accepted limits of this stopgap; branch protection on the host and the watchdog 
 - Bundled short flags such as git commit -nm skip hooks; the watchdog stops them once it is wired.
 - A quoted permission key in agent frontmatter goes undetected; a broad decision_records pattern can lift the
   architect's worktree edit deny; an OpenCode "always" reply overrides a deny for the session.
+- Language denies match raw text: shell quoting such as ./gradlew 'wrapper' passes them, as it passes the shared
+  secret denies.
 """
 import argparse
 import contextlib
@@ -48,6 +59,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "core" / "harness"
+LANGUAGES = TEMPLATES.parent / "languages"
+LANGUAGE = re.compile(r"[a-z][a-z0-9-]*")
+FRAGMENT_KEYS = {"shell": ("deny",), "claude": ("deny", "ask"), "opencode": ("reader_deny", "tail")}
 CONFIG = ".agentic/agentic.toml"
 CLAUDE = ".claude/settings.json"
 OPENCODE = ".opencode/opencode.json"
@@ -68,6 +82,23 @@ class ComposeError(Exception):
 
 
 @dataclass(frozen=True)
+class Language:
+    """One listed language and its shape-checked harness.toml tables; every table is empty without the file."""
+
+    name: str
+    shell_deny: tuple[str, ...] = ()
+    claude_deny: tuple[str, ...] = ()
+    claude_ask: tuple[str, ...] = ()
+    opencode_tail: tuple[tuple[str, str], ...] = ()
+    opencode_reader_deny: tuple[str, ...] = ()
+
+    @property
+    def source(self) -> str:
+        """The fragment path that error messages name."""
+        return f"core/languages/{self.name}/harness.toml"
+
+
+@dataclass(frozen=True)
 class Harness:
     """The validated [harness] table and the attribution setting from the tracked agentic.toml."""
 
@@ -78,6 +109,7 @@ class Harness:
     build: tuple[tuple[str, ...], ...]
     decision_records: tuple[str, ...]
     attribution_allowed: bool
+    languages: tuple[Language, ...]
 
 
 @dataclass(frozen=True)
@@ -130,7 +162,7 @@ def load_toml(path: Path) -> dict:
     """Parse a TOML file; an unreadable or invalid file is a ComposeError."""
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as e:
+    except (OSError, ValueError) as e:
         raise ComposeError([f"{path}: {e}"]) from e
 
 
@@ -163,6 +195,45 @@ def _grants(table: dict, key: str, problems: list[str]) -> tuple[tuple[str, ...]
     return tuple(tuple(g) for g in value)
 
 
+def load_language(name: str, problems: list[str]) -> Language:
+    """Shape-check one language's harness.toml: known tables and keys, non-empty globs, a tail of deny or ask."""
+    lang = Language(name)
+    path = LANGUAGES / name / "harness.toml"
+    fields = {}
+    for section, table in (load_toml(path) if path.is_file() else {}).items():
+        if section not in FRAGMENT_KEYS or not isinstance(table, dict):
+            problems.append(f"{lang.source}: unknown table [{section}]")
+            continue
+        for key, value in table.items():
+            if key not in FRAGMENT_KEYS[section]:
+                problems.append(f"{lang.source}: unknown key [{section}] {key}")
+            elif key == "tail":
+                if not (isinstance(value, dict) and all(g and a in ("deny", "ask") for g, a in value.items())):
+                    problems.append(f"{lang.source}: [opencode.tail] must map non-empty globs to deny or ask")
+                    continue
+                fields["opencode_tail"] = tuple(value.items())
+            elif not (isinstance(value, list) and all(isinstance(g, str) and g for g in value)):
+                problems.append(f"{lang.source}: [{section}] {key} must be a list of non-empty globs")
+            else:
+                fields[f"{section}_{key}"] = tuple(value)
+    return Language(name, **fields)
+
+
+def load_languages(config: dict, problems: list[str]) -> tuple[Language, ...]:
+    """The top-level languages list, in order; each entry needs core/languages/<name>.md."""
+    names = config.get("languages", [])
+    if not isinstance(names, list) or not all(isinstance(n, str) and LANGUAGE.fullmatch(n) for n in names):
+        problems.append(f"languages: must be a list of names matching {LANGUAGE.pattern}")
+        return ()
+    found = []
+    for name in names:
+        if not (LANGUAGES / f"{name}.md").is_file():
+            problems.append(f"languages: no language pack core/languages/{name}.md for {name!r}")
+            continue
+        found.append(load_language(name, problems))
+    return tuple(found)
+
+
 def load_harness(root: Path) -> Harness | None:
     """Read and validate [harness] from the tracked agentic.toml; None when the table is absent."""
     config = load_toml(root / CONFIG)
@@ -185,6 +256,7 @@ def load_harness(root: Path) -> Harness | None:
         build=_grants(table, "build", problems),
         decision_records=_strings(table, "decision_records", PATH, False, problems),
         attribution_allowed=publication.get("attribution") == "allow",
+        languages=load_languages(config, problems),
     )
     if problems:
         raise ComposeError(problems)
@@ -209,6 +281,10 @@ def compose_claude(root: Path, h: Harness, problems: list[str]) -> Output:
         rules.add(f"core/harness/claude.toml {decision}", entries)
     for key, grants in (("check", h.check), ("build", h.build)):
         rules.add(f"[harness] {key}", ((f"Bash({' '.join(g)} *)", "allow") for g in grants))
+    for lang in h.languages:
+        rules.add(f"{lang.source} [shell] deny", ((f"Bash({g})", "deny") for g in lang.shell_deny))
+        rules.add(f"{lang.source} [claude] deny", ((f"Bash({g})", "deny") for g in lang.claude_deny))
+        rules.add(f"{lang.source} [claude] ask", ((f"Bash({g})", "ask") for g in lang.claude_ask))
     settings = read_json(root, CLAUDE, problems)
     if settings is None:
         settings = {}
@@ -284,9 +360,15 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
             bash.add("[harness] check", ((" ".join(g) + " *", "allow") for g in h.check))
             if shell == "publisher":
                 bash.add("[harness] build", ((" ".join(g) + " *", "allow") for g in h.build))
+            for lang in h.languages:
+                bash.add(f"{lang.source} [opencode.tail]",
+                         ((g, "deny" if shell == "reader" else a) for g, a in lang.opencode_tail))
+                bash.add(f"{lang.source} [shell] deny", ((g, "deny") for g in lang.shell_deny))
             bash.add(f"{src} tail", ((r, a) for k, a in t["tail"].items() for r in expand(k, h)))
             if shell == "reader":
                 bash.add(f"{src} reader_tail", t["reader_tail"].items())
+                for lang in h.languages:
+                    bash.add(f"{lang.source} [opencode] reader_deny", ((g, "deny") for g in lang.opencode_reader_deny))
             permission["bash"] = bash.rules
         permission["read"] = {p: "deny" for p in secrets}
         agents[role] = {"permission": permission}
@@ -294,9 +376,18 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
 
 
 def compose_codex(h: Harness) -> Output:
-    """Codex rules: the shared forbidden rules with the protected branches filled in."""
+    """Codex rules: the shared forbidden rules with the protected branches filled in, then each language's rules."""
     text = (TEMPLATES / "codex.rules").read_text(encoding="utf-8")
-    header = (f"# Generated by agentic-config scripts/compose_harness.py from core/harness/codex.rules"
+    sources = "core/harness/codex.rules"
+    for lang in h.languages:
+        path = LANGUAGES / lang.name / "codex.rules"
+        if path.is_file():
+            try:
+                text += "\n" + path.read_text(encoding="utf-8")
+            except (OSError, ValueError) as e:
+                raise ComposeError([f"{path}: {e}"]) from e
+            sources += f", core/languages/{lang.name}/codex.rules"
+    header = (f"# Generated by agentic-config scripts/compose_harness.py from {sources}"
               f" and [harness] in {CONFIG}. Do not edit; run the composer.\n")
     return Output(CODEX, header + text.replace("{branches}", ", ".join(json.dumps(b) for b in h.branches)))
 

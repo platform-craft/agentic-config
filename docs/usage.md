@@ -1,7 +1,7 @@
 # Usage
 
-The director runs these on the machine. They take no repository-specific input beyond a
-configuration file, so any project can use them unchanged.
+This page describes the tools that agentic-config ships. The director runs the watchdog and hooks;
+each repository runs the harness composer.
 
 ## `watchdog.py`
 
@@ -64,6 +64,146 @@ can only add restrictions or record permission the user gave; nothing removes a 
 Only the user creates a grant. A director writes one only after the user approved it in words, and
 quotes those words. No grant overrides the raw-text checks (secret-looking paths, a cwd outside
 the worktree). The grants file holds machine paths, so keep it outside the repository.
+
+## Harness permissions (`scripts/compose_harness.py`)
+
+Each harness reads its own permission file. Copied deny lists drift apart, and agents stop at
+prompts for routine checks. The composer writes all three files from the shared templates in
+`core/harness/` and one table in your repository.
+
+| Target | File | What the composer owns |
+|---|---|---|
+| `claude` | `.claude/settings.json` | `permissions.allow`, `ask` and `deny`, and `attribution`. It keeps every other key. |
+| `opencode` | `.opencode/opencode.json` | The whole file: one permission map for each role. |
+| `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden prefix rules. |
+
+Keep models, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission there
+or in `.opencode/agents/*.md`. The composer stops with an error when it finds one.
+
+### Configure it
+
+Add a `[harness]` table to the tracked `.agentic/agentic.toml`. This example is for a Kotlin and
+Rust repository:
+
+```toml
+languages = ["kotlin", "rust"]
+
+[harness]
+targets = ["claude", "opencode", "codex"]
+protected_branches = ["main"]
+host_api = ["git.example.internal"]
+check = [["./gradlew", "check"], ["cargo", "test", "--locked"], ["cargo", "clippy", "--locked"]]
+build = [["./gradlew", "build"], ["cargo", "update", "--workspace"]]
+decision_records = ["docs/adr/*"]
+```
+
+| Key | Meaning |
+|---|---|
+| `targets` | The harness files that the composer writes. |
+| `protected_branches` | The composer denies every role a push to these branches. |
+| `host_api` | The composer denies every role `curl` and `wget` to these hosts. Claude Code also denies `WebFetch`. |
+| `check` | Command prefixes, as tokens, that every shell role runs without a prompt. |
+| `build` | Command prefixes that only writing roles run without a prompt. |
+| `decision_records` | Paths that the architect can edit. |
+
+A grant has two tokens or more. The composer refuses a shell, a wrapper such as `xargs`, and
+inline Python. The grant `["cargo", "test", "--locked"]` becomes `cargo test --locked *`. It
+matches `cargo test --locked` and `cargo test --locked --workspace`, but not a bare `cargo test`.
+
+Add `--locked` to cargo grants. Without it, `cargo test` rewrites `Cargo.lock` after a manifest
+change and runs the build scripts of new crates.
+
+Only the tracked file sets these keys. Put personal Claude Code grants in
+`.claude/settings.local.json`.
+
+### Language rules
+
+A `languages` entry with a folder in `core/languages/` adds rules for its build tool. These rules
+come after the project grants, so a grant cannot lift them.
+
+| Language | Denied for every role | Prompt | Denied for read-only roles |
+|---|---|---|---|
+| `kotlin` | The `wrapper` task and its abbreviations, such as `w` and `:wrap`. Init scripts: `-I`, `--init-script`, `-g`. JVM and Gradle properties: `-Dorg.gradle.*`, `-Dgradle.*`, any `jvmargs`, `-Pkotlin.daemon*`, a `-D` value in its own word, `--system-prop`, `-Dkotlin.*`. Verification and lock changes: `-M`, `--write-verification-metadata`, `-F`, `--dependency-verification`, `--write-locks`, `--update-locks`. | none | Any task name that contains `publish`. |
+| `rust` | `cargo generate-lockfile`. A bare `cargo update`, or one that names a package. Any `--config`. | `cargo update --workspace`. `cargo install` with `--locked` and `--version`. | Every `cargo update` and `cargo install`. |
+
+Claude Code checks deny before ask. It cannot deny one `cargo update` form and prompt for
+another, so every other `cargo update` and `cargo install` prompts there. Codex forbids every
+`cargo install`.
+
+Grant `./gradlew`, not `gradle`. The Kotlin rules match `./gradlew` only.
+
+### Run it
+
+Run the composer from the repository root after you change `[harness]` or `languages`:
+
+```
+$ python3 <agentic-config>/scripts/compose_harness.py
+compose_harness: 3 files, 3 written
+```
+
+For the example above, `.claude/settings.json` gets these allows:
+
+```json
+"allow": [
+  "Bash(git add -- *)",
+  "Bash(git commit *)",
+  "Bash(git push -u origin *)",
+  "Bash(./gradlew check *)",
+  "Bash(cargo test --locked *)",
+  "Bash(cargo clippy --locked *)",
+  "Bash(./gradlew build *)",
+  "Bash(cargo update --workspace *)"
+]
+```
+
+OpenCode uses the last rule that matches, so the order of each map is the contract. The
+`reviewer` map has this order:
+
+```
+"*": "deny"                      the default for a read-only role
+"git status": "allow", ...       shared read commands
+"./gradlew check *": "allow", ...  project check grants
+"./gradlew* w *": "deny", ...    Kotlin and Rust rules
+"git *--no-ver*": "deny", ...    shared denies
+"git push*": "deny"              read-only roles cannot stage, commit or push
+"./gradlew *publish*": "deny", ...  language rules for read-only roles
+```
+
+The Codex file starts with the shared rules and adds each language's rules:
+
+```python
+prefix_rule(
+    pattern = ["cargo", ["generate-lockfile", "install"]],
+    decision = "forbidden",
+    ...
+)
+```
+
+### Check for drift
+
+CI runs the composer with `--check`. It writes nothing. It prints each file that differs:
+
+```
+$ python3 <agentic-config>/scripts/compose_harness.py --check
+drift: .codex/rules/agentic.rules; run scripts/compose_harness.py
+compose_harness: 3 files, 1 drifted
+```
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The composer wrote the files, or they are in sync, or the repository has no `[harness]` table. |
+| 1 | `--check` found drift. The composer writes nothing. |
+| 2 | An error, such as a bad token or a hand-set OpenCode permission. The composer writes nothing. |
+
+### Limits
+
+The rules match the command text. Shell quoting, `sh -c` and `git -C` reach the same programs.
+A check grant runs repository code, so a read-only role can run code that it wrote in its
+iteration directory. Gradle runs abbreviated task names, so `./gradlew check pTML` passes the
+publish deny. Branch protection on the host and the watchdog are the real limits.
+
+Answer OpenCode prompts with "once". An "always" reply overrides a deny for the rest of the
+session.
 
 ## Claude Code hook (`agentic_watchdog/adapters/claude_hook.py`)
 

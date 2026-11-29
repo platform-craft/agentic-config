@@ -1,0 +1,16 @@
+# Kotlin: ./gradlew options and tasks in the first position only.
+# An attached -D or -P property such as -Dorg.gradle.jvmargs=... is one token; a prefix rule cannot match it.
+prefix_rule(
+    pattern = ["./gradlew", ["wrapper", ":wrapper", "-M", "--write-verification-metadata", "-F", "--dependency-verification", "--write-locks", "--update-locks"]],
+    decision = "forbidden",
+    justification = "The wrapper, verification metadata and lockfiles change only when the plan names it.",
+    match = ["./gradlew wrapper --gradle-version 9.0", "./gradlew --write-locks dependencies"],
+    not_match = ["./gradlew check", "./gradlew :app:test"],
+)
+
+prefix_rule(
+    pattern = ["./gradlew", ["-I", "--init-script", "-g", "--gradle-user-home"]],
+    decision = "forbidden",
+    justification = "Init scripts run code from outside the build.",
+    match = ["./gradlew -I init.gradle check"],
+)
