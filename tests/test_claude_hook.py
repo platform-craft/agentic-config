@@ -101,6 +101,80 @@ class HookTest(unittest.TestCase):
                              capture_output=True, text=True, env=env, cwd=ROOT, check=True).stdout
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "ask")
 
+    def run_hook(self, command, log, tool="Bash", tool_input=None):
+        env = {**os.environ, "PYTHONPATH": str(ROOT), "AGENTIC_WATCHDOG_CONFIG": str(self.dir / "p.toml"),
+               "AGENTIC_WATCHDOG_LOG": str(log)}
+        event = json.dumps({"tool_name": tool, "tool_input": tool_input or {"command": command}, "cwd": "/w/a"})
+        subprocess.run([sys.executable, "-m", "agentic_watchdog.adapters.claude_hook"], input=event,
+                       capture_output=True, text=True, env=env, cwd=ROOT, check=True)
+
+    def test_log_holds_no_command_text(self):
+        log = self.dir / "state" / "log.jsonl"
+        self.run_hook("echo SECRETVALUE123 && cat .env", log)
+        self.run_hook("git status --short MARKERTEXT", log)
+        self.run_hook(None, log, tool="mcp__gitea__create_issue", tool_input={"body": "MCPBODY456"})
+        text = log.read_text()
+        for leaked in ("SECRETVALUE123", "MARKERTEXT", "MCPBODY456", "git status"):
+            self.assertNotIn(leaked, text)
+        lines = [json.loads(line) for line in text.splitlines()]
+        self.assertEqual([l["verdict"] for l in lines], ["stop", "once", "once"])
+        self.assertEqual(lines[0]["kind"], "forbidden")
+
+    def test_new_log_is_private(self):
+        log = self.dir / "state" / "log.jsonl"
+        self.run_hook("git status", log)
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(log.parent.stat().st_mode & 0o777, 0o700)
+
+    def decision(self, command, log):
+        env = {**os.environ, "PYTHONPATH": str(ROOT), "AGENTIC_WATCHDOG_CONFIG": str(self.dir / "p.toml"),
+               "AGENTIC_WATCHDOG_LOG": str(log)}
+        event = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": "/w/a"})
+        out = subprocess.run([sys.executable, "-m", "agentic_watchdog.adapters.claude_hook"], input=event,
+                             capture_output=True, text=True, env=env, cwd=ROOT, check=True).stdout
+        return json.loads(out)["hookSpecificOutput"]["permissionDecision"]
+
+    def test_symlinked_log_file_is_not_followed(self):
+        target = self.dir / "target.txt"
+        target.write_text("")
+        log = self.dir / "link.jsonl"
+        log.symlink_to(target)
+        self.assertEqual(self.decision("git push -f", log), "ask")
+        self.assertEqual(target.read_text(), "")
+
+    def test_log_failure_keeps_the_decision(self):
+        self.assertEqual(self.decision("git push -f", "/dev/full"), "ask")
+
+    def test_existing_owned_log_becomes_private(self):
+        folder = self.dir / "state"
+        folder.mkdir(mode=0o700)
+        log = folder / "log.jsonl"
+        log.write_text("old\n")
+        log.chmod(0o644)
+        self.decision("git status", log)
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+
+    def test_cd_target_stays_out_of_the_log(self):
+        log = self.dir / "state" / "log.jsonl"
+        self.decision("cd /elsewhere-marker && git status", log)
+        self.assertNotIn("elsewhere-marker", log.read_text())
+        self.assertNotIn("/w/a", log.read_text())
+
+    def test_fifo_log_is_refused(self):
+        log = self.dir / "fifo.jsonl"
+        os.mkfifo(log)
+        self.assertEqual(self.decision("git push -f", log), "ask")
+
+    def test_hard_linked_log_is_refused(self):
+        target = self.dir / "other.txt"
+        target.write_text("keep\n")
+        target.chmod(0o644)
+        log = self.dir / "hard.jsonl"
+        os.link(target, log)
+        self.assertEqual(self.decision("git push -f", log), "ask")
+        self.assertEqual(target.read_text(), "keep\n")
+        self.assertEqual(target.stat().st_mode & 0o777, 0o644)
+
 
 if __name__ == "__main__":
     unittest.main()

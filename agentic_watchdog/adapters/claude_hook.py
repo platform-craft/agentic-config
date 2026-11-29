@@ -11,6 +11,7 @@ AGENTIC_WATCHDOG_LOG (JSONL, default ~/.local/state/agent-watchdog/claude-hook.j
 
 import json
 import os
+import stat
 import sys
 import time
 from pathlib import Path
@@ -58,6 +59,36 @@ def output(verdict: str, reason: str) -> dict:
                                    "permissionDecisionReason": f"agentic-watchdog: {reason}"}}
 
 
+def log_entry(result: dict) -> dict:
+    """The audit record: tool, label, path or rule id, verdict and kind. Never command text or MCP arguments."""
+    req, kind = result["request"] or {}, result["kind"]
+    entry = {"time": time.strftime("%FT%T%z"), "tool": req.get("tool"), "label": req.get("label"),
+             "verdict": result["verdict"], "kind": kind}
+    if req.get("path"):
+        entry["path"] = req["path"]
+    if kind in ("forbidden", "denied", "grant"):  # the detail is a pattern or grant id, not input text
+        entry["rule"] = result["detail"]
+    elif kind == "watchdog-error":
+        entry["rule"] = result["detail"].split("(")[0]  # the exception type only
+    return entry
+
+
+def append_log(log: Path, entry: dict) -> None:
+    """Append one line to a private log in a private folder; refuse an unsafe folder or a symlinked file."""
+    log.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    st = os.lstat(log.parent)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
+        raise PermissionError(f"unsafe log folder {log.parent}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+    fd = os.open(log, flags, 0o600)  # O_NONBLOCK: a FIFO with no reader fails instead of hanging
+    with os.fdopen(fd, "a") as f:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid():
+            raise PermissionError(f"unsafe log file {log}")
+        os.fchmod(fd, 0o600)  # an older log may be world-readable
+        f.write(json.dumps(entry) + "\n")
+
+
 def main() -> None:
     log = Path(os.environ.get("AGENTIC_WATCHDOG_LOG",
                               "~/.local/state/agent-watchdog/claude-hook.jsonl")).expanduser()
@@ -68,11 +99,9 @@ def main() -> None:
     except Exception as e:  # noqa: BLE001 - fail closed to the human prompt
         result = {"request": None, "verdict": "stop", "kind": "watchdog-error", "detail": repr(e)}
     try:
-        log.parent.mkdir(parents=True, exist_ok=True)
-        with log.open("a") as f:
-            f.write(json.dumps({"time": time.strftime("%FT%T%z"), **result}) + "\n")
-    except OSError:
-        pass
+        append_log(log, log_entry(result))
+    except Exception as e:  # noqa: BLE001 - a log failure never changes the decision
+        print(f"agentic-watchdog: log not written ({type(e).__name__})", file=sys.stderr)
     print(json.dumps(output(result["verdict"], f"{result['kind'] or 'approved'} {result['detail']}")))
 
 

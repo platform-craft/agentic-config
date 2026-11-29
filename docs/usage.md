@@ -306,6 +306,14 @@ It never edits permission rules and never answers "always". An error in the hook
 decision is appended to a JSONL log (`AGENTIC_WATCHDOG_LOG`). The target is the `[[target]]` whose
 `worktree` contains the call's cwd. A cwd under no target is a stop.
 
+A log line holds the time, tool, target label, file path (file tools only), verdict, stop kind, and
+the matched rule or grant id. It never holds command text, MCP arguments, or a cd target.
+
+The hook creates a new log as `0o600` in a `0o700` folder, and sets an existing log it owns to `0o600`. A log
+written before this version can hold command text and secrets. Delete it, and run `chmod 700` on an older log folder. The hook refuses a log
+folder that is a symlink, is not yours, or others can write to. It will not follow a symlinked log
+file.
+
 Add it to the principal's settings (not the repository's shared settings unless the user asks):
 
 ```json
