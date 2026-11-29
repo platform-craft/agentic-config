@@ -11,4 +11,6 @@ Require the request, the frozen brief, the final diff, the proposed commit messa
 5. **Merge hygiene** — intended files only, no formatting churn, no frozen record edited; Gates 5 and 6, and Gate 9 on any touched `docs/` page.
 6. **Call flow** — a new private helper with one caller and no stated boundary reason is a defect even at this size.
 
+Check each entry of the profile's **Extra gates** like a numbered gate (FLOW **Gates**).
+
 Write `agent-artifacts/iteration-{n}/reviewer-light-report.md` and return its absolute path, at most 200 words: Verdict (Approve/Flag), Scope, and each issue with category, location, and checklist item.

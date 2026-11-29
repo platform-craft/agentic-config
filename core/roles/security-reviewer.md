@@ -10,7 +10,7 @@ Label each finding `DEFECT`, `SCOPE EXPANSION`, or `FOLLOW-UP`. A weakness the d
 
 ## Checklist
 
-Every finding cites `file:line`. Add the security items from each enabled language pack and from the profile.
+Every finding cites `file:line`. Add the security items from each enabled language pack and from the profile. Check each entry of the profile's **Extra gates** like a numbered gate (FLOW **Gates**).
 
 **Supply chain**
 

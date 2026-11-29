@@ -6,7 +6,7 @@ Require the request, the frozen brief, the final diff, the iteration, and an opt
 
 ## Checklist
 
-Every finding cites `file:line`. Add the review items from each enabled language pack and from `.agentic/profile.md` **Recurring review findings**.
+Every finding cites `file:line`. Add the review items from each enabled language pack and from `.agentic/profile.md` **Recurring review findings**. Check each entry of the profile's **Extra gates** like a numbered gate (FLOW **Gates**).
 
 1. **Errors** — failures are typed and handled at the boundary the contract names; nothing swallows an error or turns it into a silent default.
 2. **Contract shape** — identifiers, data types, and public signatures follow the profile's contract.

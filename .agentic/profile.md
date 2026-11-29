@@ -33,6 +33,10 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 
 The reference check reads backticked paths, FLOW section names, and wrapper roles. It does not check Markdown links or files under `docs/` yet.
 
+## Extra gates
+
+None.
+
 ## Paths
 
 - Decision records: `docs/adr/YYYYMMDD-<decision>.md`. Specs: none.

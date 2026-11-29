@@ -12,6 +12,8 @@ Inspect every changed path and record coverage and limits:
 - **Blocking and cancellation**: blocking work on a non-blocking loop; cancellation that is swallowed.
 - **Lifetime**: streams, handles, processes, and child tasks close on every exit path.
 
+Check each entry of the profile's **Extra gates** like a numbered gate (FLOW **Gates**).
+
 Classify findings `DEFECT`, `SCOPE EXPANSION`, or `FOLLOW-UP`, each with `file:line`, mechanism, impact, evidence, and the smallest readable remedy. Static counts and interleavings can be proved from code; a measured cost needs a named captured run. Never invent a measurement or recommend speculative caches, pools, or benchmark harnesses.
 
 Write `agent-artifacts/iteration-{n}/performance-reviewer-report.md` and return its absolute path. An honest no-finding verdict lists the inspected paths, categories, and limits.

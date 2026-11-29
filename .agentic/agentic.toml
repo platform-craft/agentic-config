@@ -16,6 +16,10 @@ remotes = ["origin"]
 # security-reviewer as a peer in another harness. Unset: same-harness subagents.
 # cross_harness = "codex"
 
+[director]
+# Herdr agent kind -> arguments after `--` in `herdr agent start` (FLOW Opt-in stages).
+# launch = { codex = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"] }
+
 [harness]
 # Harness files that scripts/compose_harness.py writes from core/harness/. Run it after editing this table.
 targets = ["claude"]

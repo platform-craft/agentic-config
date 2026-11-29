@@ -13,7 +13,7 @@ A role reads these in order. A later layer adds or tightens; it never removes a 
 | Project | `.agentic/profile.md`, `.agentic/coding-style.md`, `.agentic/roles/<role>.md` | yes | contract location, checks, paths, decision-record and spec locations, deferred-work tracker, first-party libraries, recurring review findings, per-role addenda |
 | Local | `.agentic/*.local.md`, `.agentic/roles/<role>.local.md`, `.agentic/agentic.local.toml` | no | one machine's or one person's notes and model choices |
 
-`.agentic/agentic.toml` is the machine-readable switchboard: languages, opt-in stages, cross-harness review, publication attribution, and push remotes. A missing optional file is not an error. A missing `profile.md` is: stop and report it.
+`.agentic/agentic.toml` is the machine-readable switchboard: languages, opt-in stages, cross-harness review, launch commands, publication attribution, and push remotes. A missing optional file is not an error. A missing `profile.md` is: stop and report it.
 
 **Tracked agent files.** `.agentic/` is tracked like any other folder. Harness wrapper folders (`.claude/agents/`, `.opencode/agents/`, `.codex/`) are tracked through `!` negations in the repository `.gitignore`. Never force-add them.
 
@@ -111,6 +111,8 @@ cross_harness = "codex"   # review-defender and security-reviewer run in a codex
 
 The peer gets the same inputs a subagent would, and its report records its actual harness and model.
 
+**Launch commands.** `[director] launch` in `.agentic/agentic.toml` maps a Herdr agent kind to the arguments that start it, as tokens, for example `codex = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]`. The listed arguments replace `<harness flags>` in step 1 and must still set the approval mode step 1 requires. The director starts a principal, and the principal starts a peer, of a listed kind only with its listed arguments, through Herdr. `[review] cross_harness` names an agent kind; its entry here, if any, starts the peer. With no entry for a kind, step 1 applies unchanged. Only the tracked file sets the table; a local overlay can remove an entry, never add or change one.
+
 ## Scope brief and circuit breaker
 
 Before **every** dispatch, write a compact scope brief. It is the baseline for design, implementation, and review, not a target to fill. Six fields:
@@ -173,6 +175,8 @@ The anti-inflation contract. Drafting loops add a capability per turn unless som
 ## Gates
 
 Checked at review, built at implementation.
+
+**Extra gates.** A profile may hold a fixed `## Extra gates` section. Each entry is numbered `E1`, `E2`, and so on, and states what it checks and how. Every review role reads that section and checks each entry like a numbered gate below. A missed extra gate fails the same way. An extra gate adds a check; it never relaxes a gate below.
 
 1. **Contract** — the profile's engineering contract and the enabled language packs hold in the same change.
 2. **Authority** — the change builds only on *Accepted* or *Implemented* decisions and merged specs. One rule, one home: a rule restated in a second document is a defect; a link is the fix.
