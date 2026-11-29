@@ -20,6 +20,7 @@ Applies when `.agentic/agentic.toml` lists `kotlin`. The profile names the Kotli
 - In a multiplatform module, `commonMain` imports no `java.*` type and no JVM-only library, and uses `kotlin.time`, not `java.time`. The plan names the source set of each new file. The implementer stops when it does not.
 - With kotlinx.serialization, wire types are `@Serializable data class` or closed sealed hierarchies with `@SerialName` discriminators.
 - A file over about 150 lines that mixes concerns splits.
+- The package path matches the folder path. Segments are lowercase and group files by concern, such as `records/`, `constants/`, and `verticles/`. A wire or record type the profile or plan versions sits under a `v1/` style segment. An existing layout is not reshuffled unless the plan names it.
 - The version catalog, Gradle plugins, `buildSrc/`, and convention plugins change only when the plan names the change.
 - An existing-library survey (FLOW **Existing tools first**) checks the version catalog first and covers every multiplatform target the module builds.
 

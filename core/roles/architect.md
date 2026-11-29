@@ -18,6 +18,7 @@ Read the request, the frozen brief, and the configuration levels (FLOW **Configu
 
 - Start from the example to follow that the brief or profile names and the module's existing shape. Check existing dependencies before you propose any. When no example to follow or precedent exists, stop and ask.
 - When a dependency seems to lack something, report the gap and the options under **Existing tools first**. Do not design a replacement.
+- Name the folder (package) for each new file. Group files into folders named for their intent or concern, following the module's layout or the named example. Never mix concerns in a flat source root. No file name repeats the project or module name.
 - Define the contract shape first: errors, boundaries, identifiers, and data types per the profile's contract.
 - For work larger than one reviewable change, recommend a pull request series (FLOW **Pull request series**).
 - State the stop conditions: new concepts, dependencies, file areas, or a projected diff above the growth limit.

@@ -11,6 +11,7 @@ Applies when `.agentic/agentic.toml` lists `python`. The profile names the versi
 - `subprocess` calls take an argument list, never `shell=True`, and set a timeout when the child can hang.
 - No module-level side effects beyond constants. Entry points live under `if __name__ == "__main__":` or a `main()`.
 - One concern per module. About 300 lines is the soft cap.
+- New modules group into subpackages by concern. A flat package of unrelated modules is a finding. An existing layout is not reshuffled unless the plan names it.
 
 ## Review items
 
