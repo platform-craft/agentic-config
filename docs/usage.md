@@ -11,21 +11,47 @@ when one has stopped.
 - It answers a permission prompt `once` when the prompt matches no forbidden pattern. It never
   answers `always`. Widening an allow list is a committed configuration change the user makes.
 - Decisions come from `agentic_watchdog/engine.py`. It splits each shell command into simple
-  commands (`agentic_watchdog/shell.py`) and matches their argv. The engine therefore does not
-  mistake text in here-documents and quoted arguments for a command.
+  commands (`agentic_watchdog/shell.py`) and matches their argv. Quoted arguments and here-document
+  text are not read as commands, with one backstop: a here-document body line that reads as a
+  forbidden command still stops.
+- Some commands the scanner cannot read safely. Examples are unbalanced quotes, `case` inside
+  `$(...)`, `$(` in an unquoted here-document body, and a quote inside a quoted `$(...)` such as
+  `"$(date +'%Y')"`. These are not a stop. The engine rejects them with a short rewrite hint.
+- The Claude Code hook answers `deny` with the hint. The OpenCode runner replies `reject` with the
+  hint as `message`, which also rejects that session's other pending requests. After
+  `REJECT_BUDGET` (3) rejects in a row for one session with no approval between, it prints
+  `STOP unparsable` or `STOP rejected`. A session also stops after 10 rejects in one run, whatever approvals come between.
+- Known limit: the Claude Code hook is stateless and keeps no reject count.
 - The forbidden list (`BASE_FORBIDDEN`) stops hook bypass, force, delete and default-branch pushes,
   bulk staging, discards, history rewrites,
   `find` actions, and host merges. It also stops tags, environment dumps, and recursive
   force-removal outside `build/` paths. It stops `git merge` of any branch other than
   `origin/main`. It stops `curl` or `wget` to a host repository API. Use the host integration
   instead. A workspace can add patterns through `extra_forbidden`, never remove them.
+- The engine rejects, with a rewrite hint, what could make the runner's own git run a command.
+  It rejects a persistent `git config` write (reads pass) and `git remote add`, `set-url`, or `rename`.
+  It rejects an edit of a file under `.git` or a bare `config`, and a shell redirect or `tee` into `.git`, `config.worktree`, `info/attributes`, or `.bare/config`.
+  Use `git -c key=value <cmd>` for one command. A forbidden match in the same command still stops.
+  These rejects count toward `REJECT_BUDGET`, and the stop line then reads `STOP rejected`.
+- Every rule finds the program word through `NAME=value` words, `if` and `while` words, grouping, wrappers, and git options.
+  Wrappers: `command`, `exec`, `nice`, `timeout`, `xargs`, `time`, `nohup`, `stdbuf`, `ionice`, `chrt`, `setsid`, `flock`, `taskset`, `strace`, `nix develop -c`.
+  A command that names `git` after an unknown wrapper is read from that word.
+  A string given to `bash -c`, `eval`, `watch`, `su -c`, or `script -c` is decided as its own command, to depth 3.
+  So is the text of `$(...)` or backticks.
+  A command that stops on `env` stops first, because `env` is a forbidden word on its own.
+- `sudo` and `doas` stop as privilege escalation.
+- The engine rejects a one-shot git alias, a function definition, and a program word it cannot find.
+  It rejects a write into a `.git`, `.bare`, or home git config path by `cp`, `mv`, `ln`, `sed -i`, `dd`, `tee`, or an interpreter's `-c`.
+  Interpreter stdin and script files are not inspected.
+  Neither are globs, variables, or git hooks that run a shell string.
+  The runner's own hardening covers those.
 - Two checks read the raw text, because a clean argv can hide them. One finds secret-looking
   paths and credential variables. The other finds a working directory or `cd` target outside the
   worktree (plus `allowed_dirs`).
 - It exits on the first condition that needs a decision, with one `STOP <kind>` line. The kinds
-  are `forbidden`, `denied`, `unlisted`, `outside`, `unparsable`, `reply-failed`, `policy`,
-  `question`, `idle`, `server-unreachable`, `disk`, `unpublished`, `unpublished-no-base`, and
-  `unpublished-check-failed`. It never answers a question.
+  are `forbidden`, `denied`, `unlisted`, `outside`, `unparsable` or `rejected` (repeated rejects), `reply-failed`,
+  `policy`, `question`, `idle`, `server-unreachable`, `disk`, `unpublished`, `unpublished-no-base`,
+  and `unpublished-check-failed`. It never answers a question.
 - Unpublished means a worktree holds more than `max_unpublished_lines` changed lines (untracked
   files included) that are not on its pushed branch. Paths matching `unpublished_exclude` globs,
   such as generated files, are not counted. The director tells the principal to commit,

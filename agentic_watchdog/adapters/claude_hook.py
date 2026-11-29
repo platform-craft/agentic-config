@@ -2,7 +2,7 @@
 
 Reads the hook event JSON on stdin and prints a PreToolUse decision:
   once -> "allow" (this one call only), stop -> "ask" (the normal prompt, with the reason),
-  deny -> "deny". It never widens a permission rule and never answers "always".
+  deny and reject -> "deny" (the reason reaches the model, which rewrites the command). It never widens a permission rule and never answers "always".
 Any internal error is an "ask", so a broken watchdog hands the call back to the human.
 
 Environment: AGENTIC_WATCHDOG_CONFIG (project TOML, required), AGENTIC_WATCHDOG_GRANTS (optional),
@@ -19,7 +19,7 @@ from pathlib import Path
 from agentic_watchdog.engine import STOP, decide
 from agentic_watchdog.policy import load_policy
 
-VERDICT = {"once": "allow", "stop": "ask", "deny": "deny"}
+VERDICT = {"once": "allow", "stop": "ask", "deny": "deny", "reject": "deny"}
 # Claude tool name -> the engine's tool kind; the engine stops edits and writes outside the root.
 PATH_TOOLS = {"Read": "read", "Edit": "edit", "MultiEdit": "edit", "NotebookEdit": "edit", "Write": "write"}
 

@@ -39,7 +39,7 @@ One short message per stop:
 
 - the STOP line exactly as printed
 - which principal it is: its label, pane, and name from the config's `note`
-- for `question`, `idle`, `forbidden`, `denied`, `unlisted`, `outside`, `unparsable`, and
+- for `question`, `idle`, `forbidden`, `denied`, `unlisted`, `outside`, `unparsable`, `rejected`, and
   `blocked`: the principal's last message, read with `herdr pane read <pane>` (the last 40 lines
   are enough). Summarize it in a few lines and quote any question word for word. A `blocked` Codex
   pane is for the director to answer.

@@ -12,7 +12,9 @@ or denies it; it is never answered `always`. The process exits with a single `ST
   STOP denied               a prompt matched a `deny` pattern (left pending)
   STOP unlisted             allowlist mode: a command matched no `allow` prefix (left pending)
   STOP outside              a cwd, `cd` target or written path is outside the worktree
-  STOP unparsable           a shell command could not be tokenized
+  STOP unparsable           a session had REJECT_BUDGET unreadable shell commands in a row,
+                            or more than REJECT_CAP in one run
+  STOP rejected             the same, for commands the engine rejects with a rewrite hint
   STOP question             the agent asked a question (left unanswered)
   STOP idle                 the server shows the session idle past idle_stop_seconds:
                             its turn ended, usually waiting for an instruction
@@ -25,6 +27,11 @@ or denies it; it is never answered `always`. The process exits with a single `ST
   STOP unpublished-check-failed  the unpublished check failed (git error, timeout, unreadable path) for one target
   STOP unpublished-no-base  a branch with no upstream has neither origin/HEAD nor
                             origin/<default_branch>, so unpublished work cannot be measured
+
+An unreadable shell command (unbalanced quotes, a `case` inside `$(...)`, and so on) is not a stop.
+It is rejected with a message that says how to rewrite it, so the agent retries. A reject also
+rejects the session's other pending requests, so a stop that names one of them is reported but
+nothing is left pending for it. A forbidden command inside unreadable text is still a stop.
 
 A slice that ends without a stop prints `SLICE END ...` and exits 0. STOP exits 10.
 Standard library only (Python 3.11+ for tomllib). See docs/usage.md.
@@ -45,7 +52,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agentic_watchdog.engine import ONCE, decide  # noqa: E402
+from agentic_watchdog.engine import ONCE, REJECT, decide  # noqa: E402
 from agentic_watchdog.liveness import harness_of, non_negative, require_idle_within_slice  # noqa: E402
 from agentic_watchdog.policy import load_policy  # noqa: E402
 
@@ -53,6 +60,8 @@ STOP_EXIT = 10
 MAX_FILE_BYTES = 64 << 20  # an untracked file larger than this counts as over the line limit
 MIN_GIT = (2, 45)  # GIT_NO_LAZY_FETCH, which keeps a lazy fetch from running a transport command
 REPLY_FAIL_BUDGET = 3  # failed replies to one prompt before the run stops
+REJECT_CAP = 10  # rejects per session in one run, never reset by an approval
+REJECT_BUDGET = 3  # consecutive rejects for one session, with no approval between, before the run stops
 
 
 def stop(kind: str, detail: str) -> None:
@@ -72,11 +81,13 @@ def get(server: str, path: str, directory: str, attempts: int = 3):
             time.sleep(5)
 
 
-def reply_once(server: str, directory: str, pid: str) -> None:
+def reply_once(server: str, directory: str, pid: str, reply: str = "once", message: str = "") -> None:
+    """Answer a prompt `once`, or `reject` it with a message the model reads as feedback."""
     query = urllib.parse.urlencode({"directory": directory})
+    body = {"reply": reply, **({"message": message} if message else {})}
     req = urllib.request.Request(
         f"{server}/permission/{pid}/reply?{query}",
-        data=json.dumps({"reply": "once"}).encode(),
+        data=json.dumps(body).encode(),
         headers={"content-type": "application/json"},
         method="POST",
     )
@@ -260,6 +271,8 @@ def main() -> None:
         stop("policy", f"error={e!r}")
     next_unpublished = 0.0
     reply_failures: dict[tuple[str, str], int] = {}
+    rejects: dict[tuple[str, str], int] = {}  # (label, session) -> consecutive rejects
+    reject_total: dict[tuple[str, str], int] = {}  # (label, session) -> rejects this run
     idle_since: dict[str, float] = {}
     deadline = time.time() + slice_s
 
@@ -304,13 +317,21 @@ def main() -> None:
             pending = {(label, p["id"]) for p in prompts}
             for key in [k for k in reply_failures if k[0] == label and k not in pending]:
                 del reply_failures[key]
+            rejected_now: set[tuple[str, str]] = set()  # sessions OpenCode already cascaded a reject to
             for p in prompts:
                 pats = p.get("patterns") or []
+                skey = (label, str(p.get("sessionID") or ""))
                 verdict, kind, why = decide(opencode_request(p, label, directory, policy.worktree_for(label)), policy)
-                if verdict != ONCE:
-                    stop(kind or "forbidden", f"label={label} id={p['id']} patterns={pats} matched={why}")
+                if verdict not in (ONCE, REJECT):
+                    note = " (already rejected by the session cascade)" if skey in rejected_now else ""
+                    stop(kind or "forbidden", f"label={label} id={p['id']} patterns={pats} matched={why}{note}")
+                if skey in rejected_now:  # the session's reject already answered this prompt
+                    continue
                 try:
-                    reply_once(server, directory, p["id"])
+                    if verdict == REJECT:
+                        reply_once(server, directory, p["id"], "reject", why)
+                    else:
+                        reply_once(server, directory, p["id"])
                 except Exception as e:  # noqa: BLE001 - a still-pending prompt reappears next poll
                     key = (label, p["id"])
                     n = reply_failures[key] = reply_failures.get(key, 0) + 1
@@ -319,6 +340,15 @@ def main() -> None:
                         stop("reply-failed", f"label={label} id={p['id']} failures={n} error={e}")
                     continue
                 reply_failures.pop((label, p["id"]), None)
+                if verdict == REJECT:
+                    rejected_now.add(skey)
+                    n = rejects[skey] = rejects.get(skey, 0) + 1
+                    total = reject_total[skey] = reject_total.get(skey, 0) + 1
+                    print(f"rejected {label} {p['id']} {why}", flush=True)
+                    if n >= REJECT_BUDGET or total > REJECT_CAP:
+                        stop(kind, f"label={label} session={skey[1]} rejects={total} matched={why}")
+                    continue
+                rejects.pop(skey, None)
                 approvals[label] += 1
                 first = (pats or [""])[0]
                 with log.open("a") as f:

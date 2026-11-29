@@ -43,7 +43,9 @@ class WatchdogRun(unittest.TestCase):
         def fake_get(server, path, directory, attempts=3):
             if path == "/permission" and directory != str(tmp):
                 return []  # only the first target has prompts
-            return {"/question": [], "/permission": prompts,
+            if path == "/permission":
+                return prompts() if callable(prompts) else prompts
+            return {"/question": [],
                     "/session/status": self.status if status is None else status}[path]
 
         out = io.StringIO()
@@ -73,6 +75,62 @@ class WatchdogRun(unittest.TestCase):
                                       [prompt("p1", "ls -la")], reply)
         self.assertEqual(code, watchdog.STOP_EXIT)
         self.assertIn("STOP unlisted", out)
+        reply.assert_not_called()
+
+    def test_unreadable_command_is_rejected_with_a_hint_then_stops(self):
+        reply = mock.Mock()
+        p = {**prompt("p1", "echo 'x"), "sessionID": "s1"}
+        code, out = self.run_watchdog("", [p], reply, slice_s=30)
+        self.assertEqual(code, watchdog.STOP_EXIT)
+        self.assertIn("STOP unparsable", out)
+        self.assertEqual(reply.call_count, watchdog.REJECT_BUDGET)
+        args = reply.call_args.args
+        self.assertEqual(args[3], "reject")
+        self.assertIn("close every quote", args[4])
+
+    def polls(self, *batches):
+        """A prompt source that serves one batch per poll, then the last batch again."""
+        calls = []
+        return lambda: batches[min(len(calls.append(1) or calls) - 1, len(batches) - 1)]
+
+    def test_approval_in_a_later_poll_resets_the_reject_count(self):
+        reply = mock.Mock()
+        bad = {**prompt("p1", "echo 'x"), "sessionID": "s1"}
+        good = {**prompt("p2", "git status"), "sessionID": "s1"}
+        code, out = self.run_watchdog("", self.polls([bad], [bad], [good], [bad], [bad], [good]), reply, slice_s=6)
+        self.assertEqual(code, 0)
+        self.assertIn("SLICE END", out)
+
+    def test_prompts_after_a_reject_in_the_same_poll_are_skipped(self):
+        reply = mock.Mock()
+        bad = {**prompt("p1", "echo 'x"), "sessionID": "s1"}
+        good = {**prompt("p2", "git status"), "sessionID": "s1"}
+        code, out = self.run_watchdog("", [bad, good], reply, slice_s=2)
+        self.assertEqual(code, 0)
+        self.assertEqual(reply.call_count, 2)  # one reject per poll, never a `once` for p2
+        self.assertNotIn("approved", out)
+
+    def test_forbidden_after_a_reject_in_the_same_poll_still_stops(self):
+        reply = mock.Mock()
+        bad = {**prompt("p1", "echo 'x"), "sessionID": "s1"}
+        push = {**prompt("p2", "git push --force origin main"), "sessionID": "s1"}
+        code, out = self.run_watchdog("", [bad, push], reply)
+        self.assertIn("STOP forbidden", out)
+        self.assertIn("already rejected by the session cascade", out)
+
+    def test_reject_cap_is_not_reset_by_approvals(self):
+        reply = mock.Mock()
+        bad = {**prompt("p1", "echo 'x"), "sessionID": "s1"}
+        good = {**prompt("p2", "git status"), "sessionID": "s1"}
+        code, out = self.run_watchdog("", self.polls(*([[bad], [good]] * 20)), reply, slice_s=60)
+        self.assertEqual(code, watchdog.STOP_EXIT)
+        self.assertIn("STOP unparsable", out)
+        self.assertIn(f"rejects={watchdog.REJECT_CAP + 1}", out)
+
+    def test_forbidden_command_still_stops_without_a_reply(self):
+        reply = mock.Mock()
+        code, out = self.run_watchdog("", [prompt("p1", "git push --force origin main")], reply)
+        self.assertIn("STOP forbidden", out)
         reply.assert_not_called()
 
     def test_listed_prompt_is_replied(self):

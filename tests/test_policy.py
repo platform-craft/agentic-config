@@ -50,7 +50,9 @@ class PolicyTest(unittest.TestCase):
 
     def test_rejects_bad_project(self):
         for text in ('mode = "yolo"', 'extra_forbidden = ["("]', 'allow = [[]]', 'deny = ["("]', 'allowed_dirs = ["rel"]',
-                     '[[grant]]\nid = "x"', '[[target]]\nlabel = "A"'):
+                     '[[grant]]\nid = "x"', '[[target]]\nlabel = "A"',
+                     '[[target]]\nlabel = "A"\ndirectory = "rel"',
+                     '[[target]]\nlabel = "A"\ndirectory = "/w/a"\nworktree = ""'):
             with self.subTest(text=text), self.assertRaises(PolicyError):
                 self.load(text)
 

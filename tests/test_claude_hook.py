@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agentic_watchdog.adapters.claude_hook import handle
+from agentic_watchdog.adapters.claude_hook import handle, output
 from agentic_watchdog.policy import load_policy
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +42,13 @@ class HookTest(unittest.TestCase):
         args = {"command": command} if command is not None else {"file_path": path}
         r = handle({"tool_name": tool, "tool_input": args, "cwd": cwd}, policy or self.policy)
         return r["verdict"], r["kind"]
+
+    def test_unreadable_command_is_denied_with_a_rewrite_hint(self):
+        r = handle({"tool_name": "Bash", "tool_input": {"command": "echo 'x"}, "cwd": "/w/a"}, self.policy)
+        self.assertEqual((r["verdict"], r["kind"]), ("reject", "unparsable"))
+        out = output(r["verdict"], f"{r['kind']} {r['detail']}")["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIn("close every quote", out["permissionDecisionReason"])
 
     def test_routine_and_forbidden(self):
         self.assertEqual(self.verdict("git status && ./gradlew check"), ("once", ""))

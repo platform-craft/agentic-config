@@ -6,44 +6,158 @@ import shlex
 # Unquoted runs of these characters end one simple command: `;`, `&&`, `||`, `|`, `&`, newline.
 OPERATOR_CHARS = ";&|\n"
 
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+HEREDOC = re.compile(
+    r"(-?)[ \t]*(?:(['\"])([A-Za-z_][A-Za-z0-9_]*)\2|\\?([A-Za-z_][A-Za-z0-9_]*))(?=[\s;&|<>()]|$)")
+
+# Constructs whose quoting or context this scanner does not model; a `<<` after one is unparsable.
+# `$(`, backticks and `<(` are read with a frame stack instead.
+OPAQUE = ("$'", "${", "$[", "$((", "((", "[[", "=(")
 
 
 class Unparsable(ValueError):
     """The command could not be tokenized (unbalanced quotes, for example)."""
 
 
-def strip_heredocs(command: str) -> str:
+def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
     """Drop here-document bodies: their text is data written to a file, not a command.
 
-    The `<<WORD` operator itself stays, so a reader still sees that a here-document was used.
+    Only a bare `<<` or `<<-` outside quotes and comments starts one; `<<<` and quoted text do not.
+    The operator itself stays, so a reader still sees that a here-document was used. Comment text
+    is dropped, so it cannot join the next line. A terminator matches the whole line (`<<-` strips
+    leading tabs). Each dropped body line is appended to `bodies`, so the caller can still check it.
+    Raises `Unparsable` for syntax it does not read: a missing terminator, a delimiter that is not
+    one plain or quoted word, a `<<` after a construct in `OPAQUE`, and `$'...'` quoting.
     """
     out: list[str] = []
-    lines = command.split("\n")
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        out.append(line)
-        delimiters = [m.group(2) for m in HEREDOC.finditer(line)]
-        i += 1
-        for word in delimiters:
-            while i < len(lines) and lines[i].strip() != word:
+    pending: list[tuple[str, bool, bool]] = []  # (delimiter, strip tabs, quoted), in order on the line
+    frames: list[list] = []  # open substitutions: [saved quote, depth, "`", "(" or "{"]
+    quote = ""
+    opaque = False
+    word_break = True  # the last unescaped character ended a word, so `#` would start a comment
+    i, n = 0, len(command)
+    while i < n:
+        c = command[i]
+        if command.startswith("$'", i) and not quote:
+            raise Unparsable("ANSI-C quoting $'...' is not read; use plain quotes or printf")
+        if not opaque and command.startswith(OPAQUE, i):
+            opaque = True
+        in_tick = any(f[2] == "`" for f in frames)
+        if (word_break and not quote and command.startswith("case", i) and
+                not command[i + 4:i + 5].isalnum() and any(f[2] == "(" for f in frames)):
+            raise Unparsable("`case` inside $(...) is not read; split the command")
+        if c == "\\" and quote != "'" and i + 1 < n:
+            if in_tick:
+                raise Unparsable("backslash inside backticks is not read; use $(...) instead")
+            out.append(command[i:i + 2])  # an escaped newline joins lines; it never starts a body
+            i += 2
+            word_break = False
+            continue
+        if c == "`" and (quote != "'" or (frames and frames[-1][2] == "`")):
+            if frames and frames[-1][2] == "`":  # the closing backtick
+                quote = frames.pop()[0]
+                word_break = False
+            else:
+                frames.append([quote, 0, "`"])
+                quote, word_break = "", True
+            out.append(c)
+            i += 1
+            continue
+        if quote != "'" and (command.startswith("$(", i) or (not quote and command.startswith(("<(", ">("), i))):
+            frames.append([quote, 0, "("])
+            quote, word_break = "", True
+            out.append(command[i:i + 2])
+            i += 2
+            continue
+        if quote != "'" and command.startswith("${", i):
+            frames.append([quote, 0, "{"])
+            quote, word_break = "", False
+            out.append("${")
+            i += 2
+            continue
+        if quote:
+            if c == quote:
+                quote = ""
+            word_break = False
+        elif c in "'\"":
+            if any(f[0] for f in frames):  # the later split reads quotes without frames and would disagree
+                raise Unparsable("quote inside a quoted $(...) is not read; assign to a variable first")
+            quote = c
+            word_break = False
+        elif c == "#" and word_break:
+            if in_tick:
+                raise Unparsable("comment inside backticks is not read; use $(...) instead")
+            while i < n and command[i] != "\n":  # a comment runs to the end of the line; drop it
                 i += 1
-            i += 1  # skip the delimiter line itself
-    return "\n".join(out)
+            continue
+        elif command.startswith("<<", i):
+            start = i
+            while i < n and command[i] == "<":
+                i += 1
+            out.append(command[start:i])
+            word_break = True
+            if i - start == 2:  # `<<<` is a here-string
+                m = HEREDOC.match(command, i)
+                if opaque or in_tick or not m:
+                    raise Unparsable("this here-document is not read; run the here-document as a separate tool call, with <<'EOF' and a plain word")
+                pending.append((m.group(3) or m.group(4), m.group(1) == "-", "\\" in m.group(0) or bool(m.group(2))))
+                out.append(m.group(0))
+                i = m.end()
+            continue
+        elif c in "()" and frames and frames[-1][2] == "(":
+            if c == "(":
+                frames[-1][1] += 1
+                word_break = True
+            elif frames[-1][1]:
+                frames[-1][1] -= 1
+                word_break = True
+            else:  # the `)` that closes the substitution leaves the word open
+                quote = frames.pop()[0]
+                word_break = False
+        elif c in "{}" and frames and frames[-1][2] == "{":
+            if c == "{":
+                frames[-1][1] += 1
+            elif frames[-1][1]:
+                frames[-1][1] -= 1
+            else:
+                quote = frames.pop()[0]
+            word_break = False
+        else:
+            word_break = c in " \t\n;&|()<>" and not (frames and frames[-1][2] == "{")
+        out.append(c)
+        i += 1
+        if c == "\n" and not quote and pending:
+            for word, dash, quoted in pending:
+                while True:
+                    if i >= n:
+                        raise Unparsable("here-document has no terminator; end it with a line holding only the delimiter")
+                    j = command.find("\n", i)
+                    j = n if j < 0 else j
+                    line, i = command[i:j], j + 1
+                    if (line.lstrip("\t") if dash else line) == word:
+                        break
+                    if not quoted and ("$(" in line or "`" in line or line.endswith("\\")):
+                        raise Unparsable("$(, backtick or trailing backslash in an unquoted here-document body; use a quoted here-document (<<'EOF')")
+                    if bodies is not None:
+                        bodies.append(line)
+            pending = []
+    if frames:
+        raise Unparsable("substitution is not closed; check the parentheses and backticks")
+    if pending:
+        raise Unparsable("here-document has no terminator; end it with a line holding only the delimiter")
+    return "".join(out)
 
 
-def segments(command: str) -> list[list[str]]:
+def segments(command: str, bodies: list[str] | None = None) -> list[list[str]]:
     """Return each simple command in `command` as its argv tokens.
 
-    Splits on `;`, `&&`, `||`, `|`, `&`, and newlines, after dropping here-document bodies.
+    Splits on `;`, `&&`, `||`, `|`, `&`, and newlines, after dropping here-document bodies (which `bodies` collects).
     Redirection operators stay as tokens. Raises `Unparsable` when quoting does not balance.
     """
-    text = strip_heredocs(command).replace("\\\n", " ")  # join backslash continuations
+    text = strip_heredocs(command, bodies).replace("\\\n", " ")  # join backslash continuations
     lexer = shlex.shlex(text, posix=True, punctuation_chars=OPERATOR_CHARS)
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
-    lexer.commenters = "#"
+    lexer.commenters = ""  # strip_heredocs drops comments with the shell's rule
     result: list[list[str]] = []
     current: list[str] = []
     try:
@@ -55,7 +169,8 @@ def segments(command: str) -> list[list[str]]:
             else:
                 current.append(token)
     except ValueError as e:
-        raise Unparsable(str(e)) from e
+        hint = "remove the trailing backslash" if "escaped character" in str(e) else f"{e}; close every quote"
+        raise Unparsable(hint) from e
     if current:
         result.append(current)
     return result

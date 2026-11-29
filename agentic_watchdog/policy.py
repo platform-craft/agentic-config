@@ -125,6 +125,9 @@ def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
         if not isinstance(t.get("label"), str) or not isinstance(t.get("directory"), str):
             raise PolicyError("target: label and directory required")
         worktrees[t["label"]] = t.get("worktree", t["directory"])
+        for key in ("directory", "worktree"):
+            if key in t and not (isinstance(t[key], str) and t[key].startswith("/")):
+                raise PolicyError(f"target {t['label']}: {key} must be an absolute path")
 
     grants: list[Grant] = []
     dropped: list[str] = []

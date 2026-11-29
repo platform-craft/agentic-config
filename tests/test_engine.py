@@ -1,9 +1,11 @@
 """Engine decisions for the cases that produced wrong stops or near misses in real runs."""
 
+import os
+import tempfile
 import time
 import unittest
 
-from agentic_watchdog.engine import DENY, MAX_TOOL_ARGS, ONCE, STOP, decide
+from agentic_watchdog.engine import DENY, MAX_TOOL_ARGS, ONCE, REJECT, STOP, decide
 from agentic_watchdog.shell import segments
 
 ROOT = "/home/u/dev/proj/impl_x"
@@ -29,6 +31,210 @@ class Segments(unittest.TestCase):
     def test_drops_heredoc_bodies(self):
         cmd = "cat >> notes.md << 'EOF'\nno printenv here; rm -rf /\nEOF\necho done"
         self.assertEqual(segments(cmd), [["cat", ">>", "notes.md", "<<", "EOF"], ["echo", "done"]])
+
+
+class HereDocuments(unittest.TestCase):
+    def test_quoted_operator_does_not_hide_the_next_line(self):
+        self.assertEqual(bash("echo '<<X'\ngit push --force origin main")[0], STOP)
+
+    def test_here_string_is_not_a_here_document(self):
+        self.assertEqual(segments("cat <<<x\nls"), [["cat", "<<<x"], ["ls"]])
+        self.assertEqual(bash("cat <<<x\ngit push --force origin main")[0], STOP)
+
+    def test_unterminated_here_document_goes_to_the_human(self):
+        self.assertEqual(bash("cat <<EOF\nls -la")[1], "unparsable")
+
+    def test_dash_form_strips_the_body(self):
+        self.assertEqual(segments("cat <<-EOF\n\trm -rf /\nEOF\nls"), [["cat", "<<-EOF"], ["ls"]])
+
+
+PUSH = "git push --force origin main"
+
+
+class HereDocumentEvasions(unittest.TestCase):
+    def assertStops(self, command: str):
+        self.assertIn(bash(command)[0], (STOP, REJECT), repr(command))
+
+    def test_terminator_must_match_the_whole_line(self):
+        for near in (" EOF", "\tEOF", "EOF ", "EOF\r"):
+            self.assertStops(f"cat <<EOF\n{near}\ncat <<Z\nEOF\n{PUSH}\nZ\n")
+        self.assertStops(f"cat <<-EOF\n  EOF\ncat <<Z\nEOF\n{PUSH}\nZ\n")
+
+    def test_delimiter_is_the_whole_word(self):
+        self.assertStops(f"cat <<E\"OF\"\nx\nEOF\n{PUSH}\nE\n")
+        self.assertStops(f"cat <<'EOF'x\nEOFx\n{PUSH}\nEOF\n")
+        self.assertStops(f"cat <<a-b\nx\na-b\n{PUSH}\na\n")
+        self.assertStops(f"cat <<EOF.txt\nEOF.txt\n{PUSH}\nEOF\n")
+
+    def test_unrecognized_delimiter_body_is_not_parsed_as_shell(self):
+        self.assertStops(f"cat <<\\EOF\nit's\nEOF\n{PUSH}\necho \\'")
+        self.assertStops(f"cat <<1\nit's\n1\n{PUSH}\necho \\'")
+
+    def test_arithmetic_shift_is_not_a_here_document(self):
+        self.assertStops(f"echo $((1<<X))\n{PUSH}\nX\n")
+        self.assertStops(f"(( a = 1<<EOF ))\n{PUSH}\nEOF\n")
+
+    def test_comment_does_not_join_the_next_line(self):
+        for line in ("echo hi #c", "echo a#b", "echo ${#x}", "echo $#"):
+            self.assertStops(f"{line}\n{PUSH}")
+
+    def test_ansi_c_quote_does_not_hide_a_line(self):
+        self.assertStops(f"echo $'\\''\n{PUSH}\necho \\'")
+
+
+class SecurityRegressions(unittest.TestCase):
+    def test_hidden_command_strings_stop(self):
+        for cmd in (f"cat <<\"E\"OF\nx\nEOF\n{PUSH}\nE",
+                    f"cat <<END-OF\nx\nEND-OF\n{PUSH}\nEND",
+                    f"cat <<\\EOF\n'\nEOF\n{PUSH}\n'",
+                    f"cat <<EOF\n EOF\ncat <<Y\nEOF\n{PUSH}\nY",
+                    f"echo $'\\' <<X #'\n{PUSH}\nX",
+                    f"echo \"$(echo '\" <<X \"')\"\n{PUSH}\nX",
+                    f"echo $((1<<X))\n{PUSH}\nX",
+                    f"(true)#x <<X\n{PUSH}\nX",
+                    f"cat <<X \\\n; {PUSH}\nX"):
+            with self.subTest(cmd=cmd):
+                self.assertIn(bash(cmd)[0], (STOP, REJECT))
+
+    def test_forbidden_line_in_a_body_goes_to_the_human(self):
+        self.assertEqual(bash(f"cat <<EOF\n{PUSH}\nEOF")[0], STOP)
+
+    def test_many_here_documents_scan_in_linear_time(self):
+        start = time.monotonic()
+        bash("cat <<A\nA\n" * 100000)
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_nul_in_a_path_stops(self):
+        r = decide({"harness": "opencode", "label": "A", "cwd": ROOT, "root": ROOT,
+                    "tool": "write", "path": "a\x00b"})
+        self.assertEqual(r[1], "outside")
+
+    def test_write_with_no_root_stops(self):
+        for root in (None, ""):
+            r = decide({"harness": "opencode", "label": "A", "cwd": "/etc", "root": root,
+                        "tool": "write", "path": "/etc/x"})
+            self.assertEqual(r[:2], (STOP, "outside"))
+
+
+class RecheckEvasions(unittest.TestCase):
+    def assertStops(self, command: str):
+        self.assertIn(bash(command)[0], (STOP, REJECT), repr(command))
+
+    def test_here_document_in_a_quoted_substitution_keeps_quote_state(self):
+        self.assertStops(f"git commit -m \"$(cat <<'EOF'\nit\"s\nEOF\n)\"\n{PUSH}\necho \"")
+        self.assertStops(f"echo \"`cat <<EOF\n\"\nEOF\n`\"\n{PUSH}\necho \"")
+        self.assertStops(f"echo \"$(echo \")\"\n{PUSH}\necho \"x\")\"")
+
+    def test_hash_after_an_escape_or_substitution_is_not_a_comment(self):
+        self.assertStops(f"echo \\ #; {PUSH}")
+        self.assertStops(f"echo \\\t#; {PUSH}")
+        self.assertStops(f"echo $(echo)#; {PUSH}")
+        self.assertStops(f"echo $(true)#; {PUSH}")
+        self.assertStops(f"x=$(pwd)#;{PUSH}")
+        self.assertStops(f"cat <<EOF\nok\nEOF\necho $(true)#; {PUSH}")
+        self.assertStops(f"echo \\&#; {PUSH}")
+        self.assertStops(f"echo <(true)#; {PUSH}")
+
+    def test_comments_still_end_at_the_line(self):
+        self.assertStops(f"(true)#x <<X\n{PUSH}\nX")
+        self.assertStops(f"echo hi #c\n{PUSH}")
+        self.assertEqual(bash("echo hi #; git push --force origin main")[0], ONCE)
+
+    def test_routine_commit_message_still_passes(self):
+        self.assertEqual(bash("git commit -m \"$(cat <<'EOF'\nfix: x\n\nbody (#41)\nEOF\n)\"")[0], ONCE)
+
+    def test_earlier_substitution_does_not_block_a_later_here_document(self):
+        self.assertEqual(bash("echo $(date)\ncat > n.md <<EOF\nhi\nEOF")[0], ONCE)
+
+
+class RecheckTwoEvasions(unittest.TestCase):
+    def assertStops(self, command: str):
+        self.assertIn(bash(command)[0], (STOP, REJECT), repr(command))
+
+    def test_case_pattern_paren_does_not_close_the_substitution(self):
+        self.assertStops(f"x=$(case a in a) echo;; esac)#; {PUSH}")
+        self.assertStops(f"x=$(case a in a) echo;; esac)#x\n{PUSH}")
+        self.assertStops(f"echo \"$(case a in a) echo '\"' ;; esac)\"\n{PUSH}\necho \\'")
+
+    def test_hash_inside_a_parameter_expansion_or_backticks_is_not_a_comment(self):
+        self.assertStops(f"echo ${{x:- #}}; {PUSH}")
+        self.assertStops(f"echo ${{x:-)#}}; {PUSH}")
+        self.assertStops(f"echo `echo #`; {PUSH}\n`")
+
+    def test_backticks_follow_their_own_rules(self):
+        self.assertStops(f"echo `cat <<EOF\n`\n{PUSH} \"$(\n)\"\nEOF\n`")
+        self.assertStops(f"echo `echo \\\\'`\n{PUSH}\necho \\'")
+
+    def test_unquoted_here_document_body_runs_substitutions(self):
+        self.assertStops(f"cat <<EOF\n$({PUSH} \"$(\n)\")\nEOF")
+        self.assertStops(f"cat <<EOF\n`{PUSH}`\nEOF")
+
+    def test_continued_line_in_an_unquoted_body_cannot_split_a_substitution(self):
+        for cmd in (f"cat <<EOF\n$\\\n({PUSH})\nEOF",
+                    f"cat <<EOF\nx $\\\n({PUSH}) y\nEOF",
+                    f"cat <<EOF\n${{x:-$\\\n({PUSH})}}\nEOF",
+                    f"git commit -m \"$(cat <<EOF\nmsg $\\\n({PUSH})\nEOF\n)\"",
+                    f"cat <<EOF\nx\\\nEOF\ncat <<'Y'\nEOF\n{PUSH} \"$(\n)\"\nY"):
+            self.assertIn(bash(cmd)[0], (STOP, REJECT), repr(cmd))
+
+    def test_routine_here_document_commands_still_pass(self):
+        self.assertEqual(bash("git commit -m \"$(cat <<'EOF'\nfix: x\nEOF\n)\"")[0], ONCE)
+        self.assertEqual(bash("gh pr create --title t --body \"$(cat <<'EOF'\n## Summary\n- `code` $(x)\nEOF\n)\"")[0], ONCE)
+        self.assertEqual(bash("cat > n.md <<EOF\nplain ${x} text\nEOF")[0], ONCE)
+
+
+class RejectHints(unittest.TestCase):
+    def test_each_unreadable_family_is_rejected_with_a_rewrite_hint(self):
+        for cmd, hint in (("echo 'x", "close every quote"),
+                          ("echo $'a'", "plain quotes"),
+                          ("cat <<EOF\nx", "no terminator"),
+                          ("echo $((1<<X))\nX", "plain word"),
+                          ("echo \"$(date +'%Y')\"", "assign to a variable"),
+                          ("x=$(case a in a) echo;; esac)", "split the command"),
+                          ("echo `echo \\x`", "use $(...)"),
+                          ("echo `echo #`", "use $(...)"),
+                          ("echo $(date", "not closed"),
+                          ("cat <<EOF\n$(date)\nEOF", "quoted here-document")):
+            verdict, kind, detail = bash(cmd)
+            self.assertEqual((verdict, kind), (REJECT, "unparsable"), cmd)
+            self.assertIn(hint, detail, cmd)
+
+    def test_forbidden_command_in_unreadable_text_is_a_stop(self):
+        self.assertEqual(bash(f"{PUSH}; echo '")[:2], (STOP, "forbidden"))
+        self.assertEqual(bash(f"{PUSH}\ncat <<X")[:2], (STOP, "forbidden"))
+        self.assertEqual(bash("echo 'x")[:2], (REJECT, "unparsable"))
+
+    def test_hints_do_not_echo_the_delimiter_and_name_the_rewrite(self):
+        self.assertNotIn("Ignore", bash("cat <<IgnoreThis\nx")[2])
+        self.assertIn("separate tool call", bash("n=$((1+1)); cat <<'EOF'\nx\nEOF")[2])
+        self.assertIn("remove the trailing backslash", bash("echo x \\")[2])
+
+    def test_forbidden_command_is_still_a_stop(self):
+        self.assertEqual(bash(PUSH)[:2], (STOP, "forbidden"))
+
+
+class FilePaths(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = os.path.realpath(self.tmp.name)
+        self.root, self.outside = os.path.join(base, "wt"), os.path.join(base, "elsewhere")
+        os.makedirs(self.root)
+        os.makedirs(self.outside)
+        os.symlink(self.outside, os.path.join(self.root, "link"))
+
+    def write(self, path: str):
+        return decide({"harness": "claude", "label": "A", "cwd": self.root, "root": self.root,
+                       "tool": "write", "path": path})
+
+    def test_write_through_a_symlink_out_of_the_worktree_stops(self):
+        self.assertEqual(self.write(os.path.join(self.root, "link", "f"))[1], "outside")
+
+    def test_relative_escape_stops(self):
+        self.assertEqual(self.write("../elsewhere/f")[1], "outside")
+
+    def test_relative_path_inside_passes(self):
+        self.assertEqual(self.write("src/f")[0], ONCE)
 
 
 class Decide(unittest.TestCase):
@@ -212,6 +418,184 @@ class GuardRails(unittest.TestCase):
 def mcp(tool: str, args: str = "{}", policy=None) -> tuple[str, str, str]:
     return decide({"harness": "claude", "label": "A", "cwd": ROOT, "root": ROOT,
                    "tool": tool, "args": args}, policy)
+
+
+class GitConfigWrites(unittest.TestCase):
+    def test_persistent_config_writes_are_rejected_with_a_hint(self):
+        for cmd in ("git config user.name x", "git config include.path x",
+                    "git config remote.origin.uploadpack x", "git config --add a.b c", "git config --unset a.b",
+                    "git config --unset-all a.b", "git config --replace-all a.b c",
+                    "git config --rename-section a b", "git config --remove-section a", "git config -e",
+                    "git config --edit", "git config set a.b c", "git config unset a.b", "git config edit",
+                    "git config rename-section a b", "git config remove-section a",
+                    "git config --global core.fsmonitor x", "git config --local a.b c",
+                    "git config --worktree a.b c", "git config --system a.b c", "git config -f f a.b c",
+                    "git config --file f a.b c", "git -C x config --unset y", "git --no-pager config a.b c"):
+            verdict, kind, hint = bash(cmd)
+            self.assertEqual((verdict, kind), (REJECT, "rejected"), cmd)
+            self.assertIn("git -c key=value", hint, cmd)
+
+    def test_config_reads_pass(self):
+        for cmd in ("git config --get a.b", "git config --get-all a.b", "git config --get-regexp a",
+                    "git config --list", "git config -l", "git config get a.b", "git config list",
+                    "git config user.name", "git -C x config --file f --get a.b"):
+            self.assertEqual(bash(cmd)[0], ONCE, cmd)
+
+    def test_one_shot_config_is_unchanged(self):
+        self.assertEqual(bash("git -c core.fsmonitor=x status")[0], ONCE)
+
+    def test_remote_changes_are_rejected(self):
+        for cmd in ("git remote add o u", "git remote set-url o u", "git remote rename a b"):
+            self.assertEqual(bash(cmd)[:2], (REJECT, "rejected"), cmd)
+            self.assertIn("remotes is not allowed", bash(cmd)[2])
+        for cmd in ("git remote", "git remote -v", "git remote get-url origin"):
+            self.assertEqual(bash(cmd)[0], ONCE, cmd)
+
+    def test_shell_writes_into_git_directories_are_rejected(self):
+        for cmd in ("echo x >> .git/config", "echo x > .git/info/attributes", "echo x | tee -a .bare/config",
+                    "echo x >> wt/config.worktree", "echo gitdir: x > .git", "echo x >> .git"):
+            self.assertEqual(bash(cmd)[:2], (REJECT, "rejected"), cmd)
+        self.assertEqual(bash("echo x >> notes.md")[0], ONCE)
+
+    def test_file_tool_writes_into_git_directories_are_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = os.path.realpath(root)
+            os.makedirs(f"{root}/.git")
+            os.makedirs(f"{root}/bare/objects")
+            open(f"{root}/bare/HEAD", "w").close()
+            os.makedirs(f"{root}/wtfile")
+            os.makedirs(f"{root}/repo.git/objects")
+            open(f"{root}/repo.git/HEAD", "w").close()
+            open(f"{root}/wtfile/.git", "w").close()
+            for path in ("wtfile/.git", "repo.git/info/attributes", ".bare/hooks/x", ".git/config", ".git/hooks/pre-commit", "bare/config", "bare/config.worktree"):
+                got = decide({"harness": "claude", "label": "A", "cwd": root, "root": root,
+                              "tool": "edit", "path": f"{root}/{path}"})
+                self.assertEqual(got, (REJECT, "rejected", "files under .git are not editable"), path)
+            for path in ("notes.md", "fixtures.git/HEAD", "docs/x.git"):  # a `*.git` name that is no repository
+                got = decide({"harness": "claude", "label": "A", "cwd": root, "root": root,
+                              "tool": "write", "path": f"{root}/{path}"})
+                self.assertEqual(got[0], ONCE, path)
+
+    def test_forbidden_still_stops_beside_a_reject(self):
+        self.assertEqual(bash("git config a.b c && git push --force origin x")[0], STOP)
+
+
+class WrappedCommands(unittest.TestCase):
+    """The program word is found through env words, wrappers, paths and git global options."""
+
+    PUSH = "git push --force origin main"
+
+    def test_forbidden_commands_still_stop_when_disguised(self):
+        for cmd in (f"FOO=1 {self.PUSH}", f"/usr/bin/{self.PUSH}", f"command {self.PUSH}", f"exec {self.PUSH}",
+                    f"nice -n 5 {self.PUSH}", f"timeout -s KILL 5 {self.PUSH}", f"env -i A=b {self.PUSH}",
+                    f"xargs -n 1 {self.PUSH}", f"nohup {self.PUSH}", f"stdbuf -oL {self.PUSH}",
+                    f"bash -c '{self.PUSH}'", f"sh -lc \"{self.PUSH}\"", f"eval {self.PUSH}",
+                    "git --config-env x=HOME push --force origin main",
+                    "git --attr-source HEAD -C d push --force origin main",
+                    "bash -c \"bash -c 'bash -c \\\"" + self.PUSH + "\\\"'\""):
+            self.assertEqual(bash(cmd)[0], STOP, cmd)
+
+    def test_routine_commands_still_pass(self):
+        for cmd in ("git commit -F - <<'EOF'\nfix the thing\nEOF", "gh pr create --body 'a > .git/config'",
+                    "ls $(git rev-parse --show-toplevel)", "time make", "xargs rm a.txt",
+                    "git commit -m 'fix > .git/config handling'", "echo x > docs/info/attributes.md",
+                    "cat .git/config", "python3 -m unittest", "python3 --version", "bash scripts/x.sh",
+                    "git -C 'my dir' config --get a.b", "git config --file 'my file' --get a.b",
+                    "git config --get-color a.b red", "git config --get-colorbool color.diff true",
+                    "bash -c 'git status'", "git -c core.fsmonitor=x status"):
+            self.assertEqual(bash(cmd)[0], ONCE, cmd)
+
+    def test_unknown_wrapper_options_are_rejected(self):
+        verdict, kind, hint = bash("command " * 9 + "ls")
+        self.assertEqual((verdict, kind), (REJECT, "rejected"))
+        self.assertIn("without wrappers", hint)
+
+    def test_wrapped_config_writes_are_rejected(self):
+        for cmd in ("FOO=1 git config a.b c", "/usr/bin/git config a.b c", "command git config a.b c",
+                    "timeout 5 git config a.b c", "xargs git config a.b c", "bash -c 'git config a.b c'",
+                    "eval git config a.b c", "git --config-env x=HOME config a.b c", "git config --unset-a a.b",
+                    "git config --remove-sec a", "git config --ed", "git config -ef x", "git config --rep a b"):
+            self.assertEqual(bash(cmd)[:2], (REJECT, "rejected"), cmd)
+
+    def test_aliases_are_rejected(self):
+        self.assertIn("aliases", bash("git -c alias.c=config c a.b v")[2])
+        self.assertIn("aliases", bash("git --config-env=alias.c=X c")[2])
+
+    def test_interpreter_stdin_and_script_files_are_not_inspected(self):
+        for cmd in ("python3 <<'EOF'\nprint(1)\nEOF", "curl x | bash", "cat x | python3 -", "node < x.js"):
+            self.assertEqual(bash(cmd)[0], ONCE, cmd)
+
+    def test_shell_grammar_does_not_hide_the_program(self):
+        for cmd in (f"( {self.PUSH} )", f"({self.PUSH})", f"{{ {self.PUSH}; }}", f"! {self.PUSH}",
+                    f"if true; then {self.PUSH}; fi", f"while true; do {self.PUSH}; done",
+                    f"echo $({self.PUSH})", f"echo `{self.PUSH}`", f"echo \"$(echo $({self.PUSH}))\""):
+            self.assertEqual(bash(cmd)[0], STOP, cmd)
+        for cmd in ("(git config a b)", "{ git config a b; }", "echo $(git config a b)", "echo `git remote add o u`"):
+            self.assertEqual(bash(cmd)[:2], (REJECT, "rejected"), cmd)
+        for cmd in ("g() { git status; }", "g(){ git status; }", "function g { git status; }"):
+            self.assertIn("script file", bash(cmd)[2], cmd)
+        self.assertEqual(bash('git commit -m "$(cat <<\'EOF\'\nuse $(x) here\nEOF\n)"')[0], ONCE)
+
+    def test_more_wrappers_and_shell_strings(self):
+        for cmd in ("sudo -u x " + self.PUSH, f"doas {self.PUSH}", f"ionice -c3 {self.PUSH}", f"chrt -i 0 {self.PUSH}",
+                    f"setsid {self.PUSH}", f"unbuffer {self.PUSH}", f"flock /tmp/l {self.PUSH}",
+                    f"taskset 1 {self.PUSH}", f"taskset -c 0 {self.PUSH}", f"strace -f -o t {self.PUSH}",
+                    f"nix develop -c {self.PUSH}", f"nix shell nixpkgs#git -c {self.PUSH}",
+                    f"watch -n1 '{self.PUSH}'", f"script -qc '{self.PUSH}' /dev/null", f"su -c '{self.PUSH}'",
+                    f"busybox sh -c '{self.PUSH}'", f"ksh -c '{self.PUSH}'", f"fish -c '{self.PUSH}'",
+                    f"bash -O extglob -c '{self.PUSH}'", f"bash --rcfile x -c '{self.PUSH}'",
+                    f"bash -c -- '{self.PUSH}'", f"echo x | unknownwrap {self.PUSH}"):
+            self.assertEqual(bash(cmd)[0], STOP, cmd)
+        self.assertEqual(bash("unknownwrap git config a b")[:2], (REJECT, "rejected"))
+
+    def test_xargs_supplies_unseen_arguments(self):
+        for cmd in ("echo a b | xargs git config", "echo add o u | xargs git remote"):
+            self.assertEqual(bash(cmd)[:2], (REJECT, "rejected"), cmd)
+        self.assertEqual(bash("git ls-files | xargs git log")[0], ONCE)
+
+    def test_links_into_git_dirs_and_process_substitution(self):
+        self.assertEqual(bash("ln -s ../main/.git/config l")[:2], (REJECT, "rejected"))
+        self.assertEqual(bash("cat <(git config a b)")[:2], (REJECT, "rejected"))
+        self.assertEqual(bash(f"cat <({self.PUSH})")[0], STOP)
+        self.assertEqual(bash("diff <(ls a) <(ls b)")[0], ONCE)
+        self.assertEqual(bash("ln -s a b")[0], ONCE)
+
+    def test_privilege_escalation_stops(self):
+        for cmd in ("sudo true", "env A=1 sudo ls", "doas ls", "command sudo ls", "nice sudo -u x ls"):
+            self.assertEqual(bash(cmd)[0], STOP, cmd)
+        self.assertEqual(bash("sudo true")[2], "privilege escalation")
+        self.assertEqual(bash("command -v sudo")[0], ONCE)
+
+    def test_command_lookups_run_nothing(self):
+        for cmd in ("command -v python3", "command -V git", "command -v git"):
+            self.assertEqual(bash(cmd)[0], ONCE, cmd)
+
+    def test_reads_of_git_paths_pass(self):
+        for cmd in ("bash -c 'cat .git/HEAD'", "cp .git/config /tmp/x", "cp -t build src.txt"):
+            self.assertEqual(bash(cmd)[0], ONCE, cmd)
+        self.assertEqual(bash("cp -t .git/hooks x")[:2], (REJECT, "rejected"))
+
+    def test_nested_shell_strings_stop_past_the_depth_limit(self):
+        cmd = "git status"
+        for _ in range(5):
+            cmd = "bash -c " + "'" + cmd.replace("'", "'\\''") + "'"
+        self.assertEqual(bash(cmd)[:2], (REJECT, "rejected"))
+
+    def test_other_writers_into_git_paths_are_rejected(self):
+        for cmd in ("cp x .git/config", "mv x ../repo.git/config", "ln -sf x .git", "install x .bare/hooks/h",
+                    "dd if=x of=.git/config", "sed -i s/a/b/ .git/config", "sed --in-place s/a/b/ .git",
+                    "perl -pi -e 's/a/b/' .git/config", "truncate -s 0 .git/config",
+                    "tee x .git/config", "python3 -c \"open('.git/config','w')\"", "cp x ~/.gitconfig",
+                    "cp x $HOME/.gitconfig", "cp x ~/.config/git/config", "echo x >| .git/config",
+                    "echo x >>.git/config", "echo x 2> .bare/hooks/h", "cd .git", "pushd ../.bare",
+                    "echo x > ~/.gitconfig"):
+            self.assertEqual(bash(cmd)[:2], (REJECT, "rejected"), cmd)
+        for cmd in ("sed -n p .git/config", "cp x .gitignore", "cp x docs/.github/a.md", "echo x 2>&1"):
+            self.assertEqual(bash(cmd)[0], ONCE, cmd)
+
+    def test_a_forbidden_command_beside_a_nested_reject_still_stops(self):
+        self.assertEqual(bash("bash -c 'git config a b'; git push --force origin main")[0], STOP)
+        self.assertEqual(bash(f"git config a b; bash -c '{self.PUSH}'")[0], STOP)
 
 
 class McpCalls(unittest.TestCase):
