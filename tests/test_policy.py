@@ -35,20 +35,11 @@ class PolicyTest(unittest.TestCase):
     def test_defaults_and_extra_forbidden(self):
         p = self.load('extra_forbidden = ["^gh release"]')
         self.assertEqual(p.forbidden, ("^gh release",))
-        self.assertEqual((p.mode, p.max_unpublished_lines), ("denylist", 700))
+        self.assertEqual(p.mode, "denylist")
 
     def test_project_keys(self):
-        p = self.load('mode = "allowlist"\nallow = [["git", "status"]]\n'
-                      'max_unpublished_lines = 0\nunpublished_check_seconds = 60\n'
-                      'unpublished_exclude = ["*.lock"]')
+        p = self.load('mode = "allowlist"\nallow = [["git", "status"]]\n')
         self.assertEqual(p.allow, (("git", "status"),))
-        self.assertEqual((p.max_unpublished_lines, p.unpublished_check_seconds), (0, 60))
-        self.assertEqual(p.unpublished_exclude, ("*.lock",))
-
-    def test_unpublished_exclude_must_be_a_list_of_strings(self):
-        for bad in ('"*.lock"', '[1]'):
-            with self.assertRaises(PolicyError):
-                self.load(f"unpublished_exclude = {bad}")
 
     def test_deny_and_worktrees(self):
         p = self.load('deny = ["^gh release"]\nallowed_dirs = ["/scratch"]\n[[target]]\nlabel = "A"\ndirectory = "/w/a/sub"\n'

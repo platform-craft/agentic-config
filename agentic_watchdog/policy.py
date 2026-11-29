@@ -49,9 +49,6 @@ class Policy:
     worktrees: dict[str, str]
     grants: tuple[Grant, ...]
     dropped: tuple[str, ...]
-    max_unpublished_lines: int
-    unpublished_check_seconds: int
-    unpublished_exclude: tuple[str, ...]
 
     def grant_for(self, directory: str, argv: list[str]) -> Grant | None:
         return next((g for g in self.grants if g.covers(directory, argv)), None)
@@ -108,13 +105,6 @@ def _regexes(cfg: dict, key: str) -> tuple[str, ...]:
     return tuple(pats)
 
 
-def _strings(cfg: dict, key: str) -> tuple[str, ...]:
-    value = cfg.get(key, [])
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise PolicyError(f"{key}: expected a list of strings")
-    return tuple(value)
-
-
 def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
                 today: dt.date | None = None) -> Policy:
     today = today or dt.date.today()
@@ -160,7 +150,4 @@ def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
         worktrees=worktrees,
         grants=tuple(grants),
         dropped=tuple(dropped),
-        max_unpublished_lines=int(cfg.get("max_unpublished_lines", 700)),
-        unpublished_check_seconds=int(cfg.get("unpublished_check_seconds", 300)),
-        unpublished_exclude=_strings(cfg, "unpublished_exclude"),
     )

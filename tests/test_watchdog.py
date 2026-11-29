@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import time
 from types import SimpleNamespace
@@ -19,17 +20,17 @@ def prompt(pid: str, command: str) -> dict:
 
 
 class WatchdogRun(unittest.TestCase):
-    status: dict = {"s": 1}  # the stub server's /session/status answer; {} means idle
+    status: dict = {"s": {"type": "busy"}}  # the stub server's /session/status answer; {} means idle
 
     def run_watchdog(self, toml: str, prompts: list, reply, slice_s: int = 5, grants: str | None = None,
-                     raw: bool = False, second_target: bool = False):
+                     raw: bool = False, second_target: bool = False, status=None, target_extra: str = ""):
         """Run one slice against a stub server; return (exit code, stdout)."""
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
         cfg = tmp / "w.toml"
         cfg.write_text(toml if raw else f'poll_seconds = 1\nidle_stop_seconds = 1\nmin_free_gb = 0\n'
                        f'disk_paths = ["{tmp}"]\nmax_unpublished_lines = 0\nlog = "{tmp}/log"\n'
-                       f'{toml}\n[[target]]\nlabel = "A"\ndirectory = "{tmp}"\n'
+                       f'{toml}\n[[target]]\nlabel = "A"\ndirectory = "{tmp}"\n{target_extra}'
                        + (f'[[target]]\nlabel = "B"\ndirectory = "{tmp}/b"\n' if second_target else ""))
         env = {k: v for k, v in os.environ.items() if k != "AGENTIC_WATCHDOG_GRANTS"}
         if grants is not None:
@@ -42,7 +43,8 @@ class WatchdogRun(unittest.TestCase):
         def fake_get(server, path, directory, attempts=3):
             if path == "/permission" and directory != str(tmp):
                 return []  # only the first target has prompts
-            return {"/question": [], "/permission": prompts, "/session/status": self.status}[path]
+            return {"/question": [], "/permission": prompts,
+                    "/session/status": self.status if status is None else status}[path]
 
         out = io.StringIO()
         code = 0
@@ -190,6 +192,285 @@ class WatchdogRun(unittest.TestCase):
             code, out = self.run_watchdog(line + tail, [], mock.Mock(), raw=True)
             self.assertEqual(code, watchdog.STOP_EXIT, line)
             self.assertIn("STOP policy", out, line)
+
+    def test_idle_principal_beside_a_busy_session(self):
+        busy = {"other": {"type": "busy"}}
+        idle_cfg = ""
+        code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status=busy, target_extra='session = "me"\n')
+        self.assertIn("STOP idle", out)
+        code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status={"me": {"type": "idle"}},
+                                      target_extra='session = "me"\n')
+        self.assertIn("STOP idle", out)
+        code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status={"me": {"type": "busy"}},
+                                      target_extra='session = "me"\n')
+        self.assertIn("SLICE END", out)
+        code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status=busy)  # no session: old rule
+        self.assertIn("SLICE END", out)
+
+    def test_bad_session_and_default_branch_are_policy_stops(self):
+        for extra, line in (('session = 5\n', ""), ('session = ""\n', ""), ("", 'default_branch = 5'),
+                            ("", 'default_branch = ""')):
+            code, out = self.run_watchdog(line, [], mock.Mock(), target_extra=extra)
+            self.assertEqual(code, watchdog.STOP_EXIT, (extra, line))
+            self.assertIn("STOP policy", out)
+
+    def test_no_base_is_an_unpublished_no_base_stop(self):
+        repo = self.repo()
+        with mock.patch.object(watchdog, "get", side_effect=AssertionError("no network")), \
+                mock.patch.object(sys, "argv", ["watchdog.py", self.write_cfg(repo)]), \
+                contextlib.redirect_stdout(io.StringIO()) as buf, self.assertRaises(SystemExit) as cm:
+            watchdog.main()
+        self.assertEqual(cm.exception.code, watchdog.STOP_EXIT)
+        self.assertIn("STOP unpublished-no-base label=A", buf.getvalue())
+
+    def repo(self) -> Path:
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        run = lambda *a, cwd=tmp: subprocess.run(["git", "-C", str(cwd), *a], check=True, capture_output=True)  # noqa: E731
+        run("init", "-q", "-b", "work")
+        run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+        return tmp
+
+    def write_cfg(self, repo: Path) -> str:
+        cfg = repo.parent / (repo.name + ".toml")
+        cfg.write_text(f'min_free_gb = 0\ndisk_paths = ["{repo}"]\nlog = "{repo}.log"\n'
+                       f'[[target]]\nlabel = "A"\ndirectory = "{repo}"\n')
+        self.addCleanup(cfg.unlink)
+        return str(cfg)
+
+    def test_default_branch_is_the_base_without_origin_head(self):
+        repo = self.repo()
+        git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)  # noqa: E731
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        (repo / "f.txt").write_text("a\nb\n")
+        self.assertEqual(watchdog.unpublished_lines(str(repo), []), 2)
+        with self.assertRaises(watchdog.NoBase):
+            watchdog.unpublished_lines(str(repo), [], "trunk")
+
+    def test_symlink_counts_zero_and_unterminated_line_counts_one(self):
+        repo = self.repo()
+        git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)  # noqa: E731
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(outside, ignore_errors=True))
+        (outside / "big").write_bytes(b"x\n" * 100000)
+        (repo / "link").symlink_to(outside / "big")
+        self.assertEqual(watchdog.unpublished_lines(str(repo), []), 0)
+        (repo / "one.txt").write_text("no newline")
+        self.assertEqual(watchdog.unpublished_lines(str(repo), []), 1)
+        (repo / "one.txt").write_bytes(b"a\n" * (1 << 20) + b"tail")  # spans chunks
+        self.assertEqual(watchdog.unpublished_lines(str(repo), [], "main", 1 << 30), (1 << 20) + 1)
+        self.assertLess(watchdog.unpublished_lines(str(repo), [], "main", 10), 2 << 20)  # stops early
+
+    def test_not_a_repository_is_a_check_failure_not_no_base(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
+        with self.assertRaises(subprocess.CalledProcessError):
+            watchdog.unpublished_lines(str(d), [])
+
+    def test_fifo_is_skipped(self):
+        repo = self.repo()
+        subprocess.run(["git", "-C", str(repo), "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+        os.mkfifo(repo / "pipe")
+        self.assertEqual(watchdog.unpublished_lines(str(repo), []), 0)
+
+    def test_file_outside_the_root_counts_zero(self):
+        repo = self.repo()
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(outside, ignore_errors=True))
+        (outside / "f").write_text("a\nb\n")
+        self.assertEqual(watchdog.count_lines(outside / "f", repo.resolve(), 100), 0)
+
+    def test_malformed_status_is_server_unreachable(self):
+        for bad in ([], "x", {"me": 1}, {"me": "busy"}, {"me": {"type": 5}}, {"me": {}}):
+            for extra in ("", 'session = "me"\n'):
+                code, out = self.run_watchdog("", [], mock.Mock(), status=bad, target_extra=extra)
+                self.assertEqual(code, watchdog.STOP_EXIT, (bad, extra))
+                self.assertIn("STOP server-unreachable", out)
+
+    def test_idle_timer_resets_when_the_session_turns_busy(self):
+        seq = iter([{}, {"me": {"type": "busy"}}, {}, {}, {}, {}])
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        cfg = tmp / "w.toml"
+        cfg.write_text(f'poll_seconds = 1\nidle_stop_seconds = 2\nmin_free_gb = 0\ndisk_paths = ["{tmp}"]\n'
+                       f'max_unpublished_lines = 0\nlog = "{tmp}/log"\n[[target]]\nlabel = "A"\n'
+                       f'directory = "{tmp}"\nsession = "me"\n')
+        clock = [1000.0]
+        fake_time = SimpleNamespace(time=lambda: clock[0], strftime=time.strftime,
+                                    sleep=lambda s: clock.__setitem__(0, clock[0] + max(s, 1)))
+        polls = []
+
+        def fake_get(server, path, directory, attempts=3):
+            if path == "/session/status":
+                polls.append(clock[0])
+                return next(seq)
+            return []
+
+        out = io.StringIO()
+        with mock.patch.object(watchdog, "get", fake_get), mock.patch.object(watchdog, "time", fake_time), \
+                mock.patch.object(sys, "argv", ["watchdog.py", str(cfg), "--slice", "60"]), \
+                contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            watchdog.main()
+        # idle at poll 1, busy at poll 2 (reset), idle again from poll 3: stops at poll 5, not poll 3
+        self.assertEqual(len(polls), 5)
+        self.assertIn("STOP idle", out.getvalue())
+
+    def test_repository_config_cannot_run_a_command(self):
+        for vector in ("clean_attr", "clean_info", "process", "external", "textconv"):
+            with self.subTest(vector):
+                repo = self.repo()
+                git = lambda *a: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",  # noqa: E731
+                                                 *a], check=True, capture_output=True)
+                (repo / "f").write_text("a\n")
+                git("add", "f")
+                git("commit", "-q", "-m", "f")
+                git("update-ref", "refs/remotes/origin/main", "HEAD~1")
+                (repo / "f").write_text("b\n")
+                mark = repo.parent / (repo.name + "-marker")
+                self.addCleanup(lambda m=mark: m.unlink(missing_ok=True))
+                cmd = f"touch {mark}; cat"
+                if vector == "external":
+                    git("config", "diff.external", f"touch {mark}; true")
+                elif vector == "textconv":
+                    git("config", "diff.f.textconv", cmd)
+                    (repo / ".gitattributes").write_text("f diff=f\n")
+                else:
+                    git("config", "filter.f.process" if vector == "process" else "filter.f.clean", cmd)
+                    attrs = repo / (".git/info/attributes" if vector == "clean_info" else ".gitattributes")
+                    attrs.write_text("f filter=f\n")
+                watchdog.unpublished_lines(str(repo), [])
+                self.assertFalse(mark.exists(), vector)
+
+    def test_file_over_the_byte_cap_counts_as_over_the_limit(self):
+        repo = self.repo()
+        subprocess.run(["git", "-C", str(repo), "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+        with open(repo / "big", "wb") as f:
+            f.truncate(1 << 20)  # sparse, no newline
+        with mock.patch.object(watchdog, "MAX_FILE_BYTES", 1 << 10):
+            self.assertGreater(watchdog.unpublished_lines(str(repo), [], "main", 700), 700)
+
+    def test_retry_status_is_not_idle(self):
+        code, out = self.run_watchdog("", [], mock.Mock(), status={"me": {"type": "retry"}},
+                                      target_extra='session = "me"\n')
+        self.assertIn("SLICE END", out)
+
+    def git_in(self, repo: Path, *a: str, inp: bytes | None = None) -> str:
+        return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                              check=True, capture_output=True, input=inp).stdout.decode().strip()
+
+    def test_binary_attribute_counts_like_plain_numstat(self):
+        repo = self.repo()
+        (repo / "f").write_text("a\n")
+        (repo / ".gitattributes").write_text("f -diff\n")
+        self.git_in(repo, "add", "f", ".gitattributes")
+        self.git_in(repo, "commit", "-q", "-m", "f")
+        self.git_in(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        (repo / "f").write_text("b\nc\n")
+        self.assertIn("-\t-\tf", self.git_in(repo, "diff", "--numstat", "HEAD"))
+        self.assertEqual(watchdog.unpublished_lines(str(repo), []), 0)
+
+    def test_filter_driver_name_with_equals_sign_is_blanked(self):
+        repo = self.repo()
+        (repo / "f").write_text("a\n")
+        self.git_in(repo, "add", "f")
+        self.git_in(repo, "commit", "-q", "-m", "f")
+        self.git_in(repo, "update-ref", "refs/remotes/origin/main", "HEAD~1")
+        mark = repo.parent / (repo.name + "-eq")
+        self.addCleanup(lambda: mark.unlink(missing_ok=True))
+        self.git_in(repo, "config", "filter.a=b.clean", f"touch {mark}; cat")
+        (repo / ".git/info/attributes").write_text("* filter=a=b\n")
+        (repo / "f").write_text("b\n")
+        watchdog.unpublished_lines(str(repo), [])
+        self.assertFalse(mark.exists())
+
+    def test_partial_clone_lazy_fetch_cannot_run_a_command(self):
+        repo = self.repo()
+        mark = repo.parent / (repo.name + "-lazy")
+        self.addCleanup(lambda: mark.unlink(missing_ok=True))
+        for k, v in (("core.repositoryformatversion", "1"), ("extensions.partialClone", "evil"),
+                     ("remote.evil.promisor", "true"), ("remote.evil.url", f"ext::touch {mark}"),
+                     ("protocol.ext.allow", "always")):
+            self.git_in(repo, "config", k, v)
+        (repo / "f").write_text("x\n")
+        self.git_in(repo, "add", "f")  # the diff must read this path's blob from the base tree
+        missing = "0123456789012345678901234567890123456789"
+        tree = self.git_in(repo, "mktree", "--missing", inp=f"100644 blob {missing}\tf\n".encode())
+        commit = self.git_in(repo, "commit-tree", tree, "-m", "m")
+        self.git_in(repo, "update-ref", "refs/heads/up", commit)
+        self.git_in(repo, "config", "branch.work.remote", ".")
+        self.git_in(repo, "config", "branch.work.merge", "refs/heads/up")
+        try:
+            watchdog.unpublished_lines(str(repo), [])
+        except subprocess.SubprocessError:
+            pass
+        self.assertFalse(mark.exists())
+
+    def test_one_failed_check_stops_at_once(self):
+        tmp = Path(tempfile.mkdtemp())  # not a repository, so the check fails
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        cfg = tmp / "w.toml"
+        cfg.write_text(f'poll_seconds = 1\nidle_stop_seconds = 1\nmin_free_gb = 0\n'
+                       f'disk_paths = ["{tmp}"]\nlog = "{tmp}/log"\n[[target]]\nlabel = "A"\n'
+                       f'directory = "{tmp}"\n')
+        out = io.StringIO()
+        with mock.patch.object(watchdog, "get", lambda *a, **k: {} if a[1] == "/session/status" else []), \
+                mock.patch.object(sys, "argv", ["watchdog.py", str(cfg), "--slice", "60"]), \
+                contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as cm:
+            watchdog.main()
+        self.assertEqual(cm.exception.code, watchdog.STOP_EXIT)
+        self.assertIn("STOP unpublished-check-failed label=A error=", out.getvalue())
+
+    def test_old_git_is_a_policy_stop_only_when_the_unpublished_check_is_on(self):
+        fake = subprocess.CompletedProcess([], 0, stdout="git version 2.44.1\n")
+        tail = '\n[[target]]\nlabel = "A"\ndirectory = "/tmp"\n'
+        base = 'poll_seconds = 1\nidle_stop_seconds = 1\nmin_free_gb = 0\ndisk_paths = ["/tmp"]\n'
+        with mock.patch.object(watchdog.subprocess, "run", return_value=fake):
+            code, out = self.run_watchdog(base + "max_unpublished_lines = 5" + tail, [], mock.Mock(), raw=True)
+            self.assertEqual(code, watchdog.STOP_EXIT)
+            self.assertIn("STOP policy error=ValueError('git 2.45 or later is required')", out)
+            code, out = self.run_watchdog(base + "max_unpublished_lines = 0" + tail, [], mock.Mock(), raw=True)
+            self.assertIn("SLICE END", out)
+
+    def test_non_utf8_file_name_does_not_crash_the_check(self):
+        repo = self.repo()
+        self.git_in(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        (repo / os.fsdecode(b"bad\xffname")).write_text("a\nb\n")
+        self.assertEqual(watchdog.unpublished_lines(str(repo), []), 2)
+
+    def test_unexpected_check_error_is_a_stop(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        cfg = tmp / "w.toml"
+        cfg.write_text(f'poll_seconds = 1\nidle_stop_seconds = 1\nmin_free_gb = 0\ndisk_paths = ["{tmp}"]\n'
+                       f'log = "{tmp}/log"\n[[target]]\nlabel = "A"\ndirectory = "{tmp}"\n')
+        out = io.StringIO()
+        with mock.patch.object(watchdog, "unpublished_lines", side_effect=UnicodeDecodeError("utf-8", b"", 0, 1, "x")), \
+                mock.patch.object(sys, "argv", ["watchdog.py", str(cfg), "--slice", "60"]), \
+                contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            watchdog.main()
+        self.assertIn("STOP unpublished-check-failed label=A", out.getvalue())
+
+    def test_zero_idle_stop_disables_the_per_session_rule(self):
+        code, out = self.run_watchdog("", [], mock.Mock(), status={"other": {"type": "busy"}},
+                                      target_extra='session = "me"\n')
+        self.assertIn("STOP idle", out)
+        cfg = ('poll_seconds = 1\nidle_stop_seconds = 0\nmin_free_gb = 0\ndisk_paths = ["/tmp"]\n'
+               'max_unpublished_lines = 0\nlog = "/tmp/impl-u5-r5-log"\n'
+               '[[target]]\nlabel = "A"\ndirectory = "/tmp"\nsession = "me"\n')
+        code, out = self.run_watchdog(cfg, [], mock.Mock(), raw=True, status={"other": {"type": "busy"}})
+        self.assertIn("SLICE END", out)
+
+    def test_global_excludes_file_still_applies(self):
+        repo = self.repo()
+        self.git_in(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(home, ignore_errors=True))
+        (home / "ignore").write_text("*.gen\n")
+        (home / "gitconfig").write_text(f"[core]\n\texcludesFile = {home}/ignore\n")
+        (repo / "x.gen").write_text("a\nb\nc\n")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(home / "gitconfig")}):
+            self.assertEqual(watchdog.unpublished_lines(str(repo), []), 0)
 
 
 if __name__ == "__main__":

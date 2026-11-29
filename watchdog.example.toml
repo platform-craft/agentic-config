@@ -11,6 +11,8 @@ max_unpublished_lines = 700
 unpublished_check_seconds = 300
 # Generated files that do not count toward max_unpublished_lines (fnmatch globs on repo paths).
 unpublished_exclude = ["*/reachability-metadata.json", "*.lock"]
+# Base for a branch with no upstream when origin/HEAD is absent: origin/<default_branch>.
+default_branch = "main"
 log = "~/.local/state/agent-watchdog/interpraxis.log"
 
 # Added to the built-in forbidden list (agentic_watchdog/engine.py BASE_FORBIDDEN); never removes from it.
@@ -23,3 +25,6 @@ allowed_dirs = []
 label = "A"
 directory = "/home/you/dev/interpraxis/impl_example"
 note = "example-impl, herdr pane w1:p1"
+# Optional: the principal's OpenCode session ID. With it, the target is idle when that session is
+# missing from the status map or idle, even if another session in the worktree is busy.
+# session = "ses_..."

@@ -22,6 +22,9 @@ or denies it; it is never answered `always`. The process exits with a single `ST
   STOP disk                 free space under a watched path fell below min_free_gb
   STOP unpublished          a target worktree holds more than max_unpublished_lines changed lines
                             that are not on its pushed branch (0 disables the check)
+  STOP unpublished-check-failed  the unpublished check failed (git error, timeout, unreadable path) for one target
+  STOP unpublished-no-base  a branch with no upstream has neither origin/HEAD nor
+                            origin/<default_branch>, so unpublished work cannot be measured
 
 A slice that ends without a stop prints `SLICE END ...` and exits 0. STOP exits 10.
 Standard library only (Python 3.11+ for tomllib). See docs/usage.md.
@@ -29,8 +32,10 @@ Standard library only (Python 3.11+ for tomllib). See docs/usage.md.
 
 import fnmatch
 import json
+import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -45,6 +50,8 @@ from agentic_watchdog.liveness import harness_of, non_negative, require_idle_wit
 from agentic_watchdog.policy import load_policy  # noqa: E402
 
 STOP_EXIT = 10
+MAX_FILE_BYTES = 64 << 20  # an untracked file larger than this counts as over the line limit
+MIN_GIT = (2, 45)  # GIT_NO_LAZY_FETCH, which keeps a lazy fetch from running a transport command
 REPLY_FAIL_BUDGET = 3  # failed replies to one prompt before the run stops
 
 
@@ -90,36 +97,137 @@ def opencode_request(prompt: dict, label: str, directory: str, root: str | None 
     return req
 
 
-def unpublished_lines(directory: str, exclude: list[str]) -> int:
+class NoBase(Exception):
+    """A branch with no upstream and no origin/HEAD or origin/<default_branch> to compare against."""
+
+
+def count_lines(path: Path, root: Path, budget: int) -> int:
+    """Lines in a regular file inside `root`, read in chunks; a last line with no final newline counts.
+
+    Reads at most the size the open descriptor reports. A file over MAX_FILE_BYTES counts as over
+    `budget`, and counting stops once the count passes `budget`. A symlink, a non-regular file, or a
+    file whose real path is outside `root` counts zero and is never read.
+    """
+    try:
+        resolved = Path(os.path.realpath(path))
+        if resolved.parent != root and root not in resolved.parents or resolved.is_symlink():
+            return 0
+        fd = os.open(resolved, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return 0
+    with os.fdopen(fd, "rb") as f:
+        try:
+            st, named = os.fstat(fd), os.stat(resolved)
+        except OSError:
+            return 0
+        if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != (named.st_dev, named.st_ino):
+            return 0
+        if st.st_size > MAX_FILE_BYTES:
+            return budget + 1
+        total, last, left = 0, b"\n", st.st_size
+        while total <= budget and left > 0 and (chunk := f.read(min(1 << 20, left))):
+            left -= len(chunk)
+            total += chunk.count(b"\n")
+            last = chunk[-1:]
+    return total + (last != b"\n")
+
+
+# Applied to every runner git call: the principal controls the repository config, so nothing it
+# sets may run a command or reach the network.
+_GIT_OVERRIDES = {"core.fsmonitor": "false", "core.sshCommand": "", "core.gitProxy": "",
+                  "credential.helper": ""}
+
+
+def _git_env(directory: str) -> dict[str, str]:
+    """The environment for one git call: lazy fetch off, no prompts, and every filter driver blanked.
+
+    Overrides travel as GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n, which never split a key at `=`.
+    The driver list is read fresh for each call.
+    """
+    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0",
+           "GIT_CONFIG_COUNT": "0"}
+    r = subprocess.run(["git", "-C", directory, "config", "-z", "--get-regexp", r"^filter\."],
+                       capture_output=True, text=True, errors="surrogateescape", timeout=60, env=env)
+    overrides = dict(_GIT_OVERRIDES)
+    for rec in filter(None, r.stdout.split("\0")):
+        key = rec.split("\n", 1)[0]
+        name = key[len("filter."):key.rindex(".")]
+        overrides.update({f"filter.{name}.{var}": value for var, value in
+                          (("clean", ""), ("smudge", ""), ("process", ""), ("required", "false"))})
+    env["GIT_CONFIG_COUNT"] = str(len(overrides))
+    for i, (key, value) in enumerate(overrides.items()):
+        env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = key, value
+    return env
+
+
+def unpublished_lines(directory: str, exclude: list[str], default_branch: str = "main",
+                      limit: int = 700) -> int:
     """Changed lines in the worktree that are not on its pushed branch, untracked files included.
 
-    Paths matching an `exclude` glob (generated files, for example) are not counted.
+    Paths matching an `exclude` glob (generated files, for example) are not counted. Counting stops
+    once the total passes `limit`, so a result above `limit` is a lower bound.
 
-    The base is the branch's upstream, or its merge base with origin's default branch when it has
-    none. Read-only: never touches the index.
+    The base is the branch's upstream, or its merge base with origin/HEAD, or with
+    origin/<default_branch>, when it has none; with no base at all it raises NoBase. Read-only:
+    never touches the index. Symlinks are skipped and never opened.
     """
 
-    def git(*args: str) -> str:
-        return subprocess.run(["git", "-C", directory, *args], capture_output=True, text=True,
-                              check=True, timeout=60).stdout
+    def git(*args: str, ok: tuple[int, ...] = ()) -> str | None:
+        r = subprocess.run(["git", "-C", directory, *args], capture_output=True, text=True,
+                           errors="surrogateescape", timeout=60,
+                           env=_git_env(directory))
+        if r.returncode in ok:
+            return None
+        if r.returncode:
+            raise subprocess.CalledProcessError(r.returncode, r.args, r.stdout, r.stderr)
+        return r.stdout
 
-    try:
-        base = git("rev-parse", "@{upstream}").strip()
-    except subprocess.CalledProcessError:
-        base = git("merge-base", "HEAD", "origin/HEAD").strip()
+    base = git("rev-parse", "--verify", "--quiet", "@{upstream}^{commit}", ok=(1,))
+    if base is None:  # exit 1 means the ref is absent; any other failure is a real error
+        for ref in ("origin/HEAD", f"origin/{default_branch}"):
+            if git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", ok=(1,)) is not None:
+                base = git("merge-base", "HEAD", ref)
+                break
+        else:
+            raise NoBase(f"no upstream, origin/HEAD or origin/{default_branch}")
+    base = base.strip()
     total = 0
-    for line in git("diff", "--numstat", base).splitlines():
+    for line in git("diff", "--numstat", "--no-ext-diff", "--no-textconv", base).splitlines():
         added, deleted, name = line.split("\t", 2)
         if added != "-" and not any(fnmatch.fnmatch(name, g) for g in exclude):
             total += int(added) + int(deleted)
+    root = Path(directory).resolve()
     for name in git("ls-files", "--others", "--exclude-standard", "-z").split("\0"):
-        path = Path(directory) / name
-        if name and path.is_file() and not any(fnmatch.fnmatch(name, g) for g in exclude):
-            try:
-                total += path.read_bytes().count(b"\n")
-            except OSError:
-                continue
+        if total > limit:
+            break
+        path = root / name
+        if name and not path.is_symlink() and not any(fnmatch.fnmatch(name, g) for g in exclude):
+            total += count_lines(path, root, limit - total)
     return total
+
+
+def _str_list(cfg: dict, key: str, default: list) -> list[str]:
+    """A setting that must be a list of strings."""
+    value = cfg.get(key, default)
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"{key}: expected a list of strings")
+    return value
+
+
+def _name(table: dict, key: str, default: str | None) -> str | None:
+    """A setting that must be a non-empty string with no leading or trailing whitespace."""
+    value = table.get(key, default)
+    if value is not None and (not isinstance(value, str) or not value or value != value.strip()):
+        raise ValueError(f"{key}: expected a non-empty string")
+    return value
+
+
+def require_git() -> None:
+    """Refuse to run on a git too old to honour GIT_NO_LAZY_FETCH."""
+    out = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=60).stdout
+    m = re.search(r"(\d+)\.(\d+)", out)
+    if not m or (int(m[1]), int(m[2])) < MIN_GIT:
+        raise ValueError(f"git {MIN_GIT[0]}.{MIN_GIT[1]} or later is required")
 
 
 def main() -> None:
@@ -132,20 +240,21 @@ def main() -> None:
         # Claude Code and Codex targets are watched by liveness/herdr.py; polling them here reports a false idle.
         polled = [t for t in targets if harness_of(t) == "opencode"]
         slice_s = int(sys.argv[sys.argv.index("--slice") + 1]) if "--slice" in sys.argv else 480
-        server = cfg.get("server", "http://localhost:4096").rstrip("/")
+        server = _name(cfg, "server", "http://localhost:4096").rstrip("/")
         poll = non_negative(cfg, "poll_seconds", 15, float)
         idle_stop = non_negative(cfg, "idle_stop_seconds", 180, float)
         min_free = non_negative(cfg, "min_free_gb", 5, float)
-        disk_paths = cfg.get("disk_paths", [str(Path.home())])
+        disk_paths = _str_list(cfg, "disk_paths", [str(Path.home())])
         require_idle_within_slice(idle_stop, slice_s)
         max_unpublished = non_negative(cfg, "max_unpublished_lines", 700, int)
+        if max_unpublished:
+            require_git()  # only the unpublished check runs git
         unpublished_every = non_negative(cfg, "unpublished_check_seconds", 300, float)
-        unpublished_exclude = cfg.get("unpublished_exclude", [])
-        for name, value in (("disk_paths", disk_paths), ("unpublished_exclude", unpublished_exclude)):
-            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-                raise ValueError(f"{name}: expected a list of strings")
+        unpublished_exclude = _str_list(cfg, "unpublished_exclude", [])
+        default_branch = _name(cfg, "default_branch", "main")
+        sessions = {t["label"]: _name(t, "session", None) for t in targets}
         approvals = {t["label"]: 0 for t in polled}
-        log = Path(cfg.get("log", Path.home() / ".local/state/agent-watchdog/approvals.log")).expanduser()
+        log = Path(_name(cfg, "log", str(Path.home() / ".local/state/agent-watchdog/approvals.log"))).expanduser()
         log.parent.mkdir(parents=True, exist_ok=True)
     except Exception as e:  # noqa: BLE001 - process boundary: a bad policy or setting is a stop
         stop("policy", f"error={e!r}")
@@ -164,10 +273,12 @@ def main() -> None:
             next_unpublished = time.time() + unpublished_every
             for t in targets:
                 try:
-                    lines = unpublished_lines(t["directory"], unpublished_exclude)
-                except (subprocess.SubprocessError, OSError) as e:
-                    print(f"unpublished-check-failed {t['label']} {e}", flush=True)
-                    continue
+                    lines = unpublished_lines(t["directory"], unpublished_exclude, default_branch,
+                                              max_unpublished)
+                except NoBase as e:
+                    stop("unpublished-no-base", f"label={t['label']} {e}")
+                except Exception as e:  # noqa: BLE001 - any failed check is a stop, never a skip
+                    stop("unpublished-check-failed", f"label={t['label']} error={e!r}")
                 if lines > max_unpublished:
                     stop("unpublished", f"label={t['label']} lines={lines} max={max_unpublished}")
 
@@ -182,6 +293,9 @@ def main() -> None:
             if not (isinstance(prompts, list) and all(isinstance(p, dict) and isinstance(p.get("id"), str)
                                                       for p in prompts)):
                 stop("server-unreachable", f"label={label} error=malformed permission list")
+            if not (isinstance(status, dict) and all(isinstance(v, dict) and isinstance(v.get("type"), str)
+                                                     for v in status.values())):
+                stop("server-unreachable", f"label={label} error=malformed session status")
 
             if questions:
                 stop("question", f"label={label} {json.dumps(questions)[:1500]}")
@@ -212,7 +326,12 @@ def main() -> None:
                 print(f"approved {label} {p['id']} {first}", flush=True)
 
             # Only the server's status is evidence; a TUI spinner can outlive a dead session.
-            if status == {}:
+            session = sessions[label]
+            if session is None:
+                is_idle = status == {}
+            else:  # another session in the same worktree can be busy while the principal is idle
+                is_idle = session not in status or status[session]["type"] == "idle"
+            if is_idle:
                 since = idle_since.setdefault(label, time.time())
                 if idle_stop and time.time() - since >= idle_stop:
                     stop("idle", f"label={label} idle_for={int(time.time() - since)}s")

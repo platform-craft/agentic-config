@@ -43,8 +43,9 @@ One short message per stop:
   `blocked`: the principal's last message, read with `herdr pane read <pane>` (the last 40 lines
   are enough). Summarize it in a few lines and quote any question word for word. A `blocked` Codex
   pane is for the director to answer.
-- for `server-unreachable`, `herdr-unreachable`, `gone`, `reply-failed`, `policy`, `disk`, and
-  `unpublished`: the stop line alone. The director diagnoses.
+- for `server-unreachable`, `herdr-unreachable`, `gone`, `reply-failed`, `policy`, `disk`,
+  `unpublished`, `unpublished-no-base`, and `unpublished-check-failed`: the stop line alone. The
+  director diagnoses.
 
 A pane can show a stale screen after its server restarts, so the pane is context, not evidence.
 The stop line is the evidence.

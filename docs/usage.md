@@ -24,13 +24,24 @@ when one has stopped.
   worktree (plus `allowed_dirs`).
 - It exits on the first condition that needs a decision, with one `STOP <kind>` line. The kinds
   are `forbidden`, `denied`, `unlisted`, `outside`, `unparsable`, `reply-failed`, `policy`,
-  `question`, `idle`, `server-unreachable`, `disk`, and `unpublished`. It never answers a question.
+  `question`, `idle`, `server-unreachable`, `disk`, `unpublished`, `unpublished-no-base`, and
+  `unpublished-check-failed`. It never answers a question.
 - Unpublished means a worktree holds more than `max_unpublished_lines` changed lines (untracked
   files included) that are not on its pushed branch. Paths matching `unpublished_exclude` globs,
   such as generated files, are not counted. The director tells the principal to commit,
-  push, and open or update its draft pull request (the project's publication rules).
+  push, and open or update its draft pull request (the project's publication rules). A branch
+  with no upstream is measured against `origin/HEAD`, then `origin/<default_branch>`
+  (`default_branch`, default `main`). With neither, the run stops with `unpublished-no-base`.
+- The unpublished count skips symlinks, and a last line with no final newline counts. Counting
+  stops once the total passes the limit, so the `lines=` value in the stop line is a lower bound.
+  An untracked file over 64 MiB counts as over the limit. The runner's git never runs a repository
+  filter, external diff, textconv, or transport command, and never prompts. It needs git 2.45 or
+  later. A check that fails for any reason stops with `unpublished-check-failed`.
 - Idle means the server reports the session idle for `idle_stop_seconds`. A terminal spinner is
-  not evidence of work: after a server crash the TUI keeps drawing it.
+  not evidence of work: after a server crash the TUI keeps drawing it. By default the whole
+  directory must show no session. A target can set `session` to the principal's OpenCode session
+  ID. That target is then idle when the ID is missing from the status map or shows idle. A busy
+  session beside it does not change the result.
 
 The OpenCode runner reads no grants file, because an agent in the worktree can write one.
 
@@ -55,13 +66,14 @@ can only add restrictions or record permission the user gave. Nothing removes a 
      Anything else that is not approved is a stop.
    - `allowed_dirs`: absolute directories outside the worktree that a cwd or `cd` may enter.
    - `max_unpublished_lines` (0 disables), `unpublished_check_seconds` and
-     `unpublished_exclude` (fnmatch globs).
-   - `[[target]]`: `label`, `directory`, an optional `worktree` root (default `directory`), and an
-     optional `harness`: `opencode` (the default), `claude`, or `codex`. `watchdog.py` polls only
-     OpenCode targets, and runs the disk and unpublished checks for all of them. Any other value
-     is a `STOP policy`, in `watchdog.py` and in `herdr.py`. Both runners also refuse an
-     `idle_stop_seconds` that is not below the slice length, because each keeps its idle clock in
-     one process. `idle_stop_seconds = 0` disables idle stops in both.
+     `unpublished_exclude` (fnmatch globs), and `default_branch` (default `main`).
+   - `[[target]]`: `label`, `directory`, an optional `worktree` root (default `directory`), an
+     optional OpenCode `session` ID, and an optional `harness`: `opencode` (the default),
+     `claude`, or `codex`. `watchdog.py` polls only OpenCode targets, and runs the disk and
+     unpublished checks for all of them. Any other value is a `STOP policy`, in `watchdog.py` and
+     in `herdr.py`. Both runners also refuse an `idle_stop_seconds` that is not below the slice
+     length, because each keeps its idle clock in one process. `idle_stop_seconds = 0` disables
+     idle stops in both.
      The engine's raw-text check stops a cwd or workdir outside this root.
 3. **Grants** (a separate file, see `grants.example.toml`): standing permission the user gave in
    words. The loader refuses a grant that lacks any of these: `approved_by = "user"`, a non-empty
