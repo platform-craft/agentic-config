@@ -74,11 +74,12 @@ prompts for routine checks. The composer writes all three files from the shared 
 | Target | File | What the composer owns |
 |---|---|---|
 | `claude` | `.claude/settings.json` | `permissions.allow`, `ask` and `deny`, and `attribution`. It keeps every other key. |
-| `opencode` | `.opencode/opencode.json` | The whole file: one permission map for each role. |
+| `opencode` | `.opencode/opencode.json` | The whole file: one permission map for each role, and the cost tiers. |
 | `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden prefix rules. |
 
 Keep models, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission there
-or in `.opencode/agents/*.md`. The composer stops with an error when it finds one.
+or in `.opencode/agents/*.md`. The composer stops with an error when it finds one. A tier role
+model is the one exception (see **Cost tiers**).
 
 ### Configure it
 
@@ -131,6 +132,69 @@ another, so every other `cargo update` and `cargo install` prompts there. Codex 
 `cargo install`.
 
 Grant `./gradlew`, not `gradle`. The Kotlin rules match `./gradlew` only.
+
+### Cost tiers (OpenCode)
+
+Tiers cap what each role can spend on OpenRouter. A tier is an alias of the OpenRouter Auto
+Router. It routes only to the models in its list, and only under its price ceiling.
+
+`core/harness/tiers.toml` names the four tiers (`cheap`, `build`, `architect`, `premium`) and the
+default tier of each role. Your repository names the models and prices. Prices and model ids
+change often, so each repository checks them itself and records the date.
+
+Each tier needs an `as_of` date. The composer prints a warning when the date is older than
+`max_age_days` in `core/harness/tiers.toml` (30 days). The warning does not change the exit
+code. Re-check the models and prices at `https://openrouter.ai/api/v1/models`, then update `as_of`.
+
+This example comes from one repository on 2026-11-23. It puts only `architect` and `reviewer-light`
+on tiers. Every other role keeps its model in the root `opencode.jsonc`. The model lists are
+placeholders. Replace the models and prices with your own. The example is not a recommendation.
+
+In this example the `architect` list reuses models from the `cheap` list. Do not copy that for a
+review gate. A review gate's tier needs models that are not in `cheap`.
+
+```toml
+# Prices: USD per million tokens, from https://openrouter.ai/api/v1/models on as_of.
+[harness.tiers.cheap]
+as_of = 2026-11-23
+allowed_models = ["z-ai/glm-5.3-flash", "qwen/qwen3.8-flash", "deepseek/deepseek-v4.1-flash-1017", "tencent/hy4-flash"]
+max_price = { prompt = 0.20, completion = 0.70 }
+limit = { context = 1000000, output = 32000 }
+
+[harness.tiers.architect]
+as_of = 2026-11-23
+allowed_models = ["deepseek/deepseek-v4.1-flash-1017", "z-ai/glm-5.3-flash", "tencent/hy4-flash"]
+max_price = { prompt = 1.00, completion = 4.00 }
+limit = { context = 1000000, output = 32000 }
+
+# Roles that keep the model of the root opencode.jsonc.
+[harness.tier_roles]
+architect-planner = "none"
+architect-reviewer = "none"
+implementer = "none"
+reviewer = "none"
+review-defender = "none"
+security-reviewer = "none"
+performance-reviewer = "none"
+bug-squasher = "none"
+documenter = "none"
+```
+
+The composer writes `provider.openrouter.models.tier-cheap` and `tier-architect`. Each role with a
+tier gets `"model": "openrouter/tier-<name>"`. A role set to `"none"` keeps the model of the root
+`opencode.jsonc`. Each role must be `"none"` or have a defined tier. The composer stops with an
+error for a role whose tier is not defined.
+
+Set `limit.context` to the smallest context window in the list. A larger value makes OpenCode
+compact too late. Do not set a tier role model, or a `tier-*` model, in another OpenCode file. The
+composer stops with an error when it finds one.
+
+When no allowed model serves a request under the ceiling, OpenRouter refuses it with a 404. An old
+list fails. It does not spend more. An OpenRouter account setting that prevents overrides
+replaces the list of each request. The composer cannot see that setting.
+
+Tiers apply to OpenCode only. Claude Code and Codex agents keep their own model settings. The
+rules are in the docstring of `scripts/compose_harness.py`.
 
 ### Run it
 

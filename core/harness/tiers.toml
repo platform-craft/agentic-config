@@ -1,0 +1,32 @@
+# OpenCode cost tiers: aliases of the OpenRouter Auto Router, each limited to a model list and a price ceiling.
+# The shared layer names the tiers and the roles. Each repository names the models and prices in
+# [harness.tiers.<name>] of its tracked .agentic/agentic.toml, with the date it checked them.
+# Composition rules: the docstring of agentic-config scripts/compose_harness.py.
+
+# The composer warns when a tier's as_of date is older than this many days.
+max_age_days = 30
+
+# The alias shape. The plugin id must match the slug; OpenRouter silently ignores a mismatched id.
+[router]
+id = "openrouter/auto"
+plugin = "auto-router"
+
+# Tier names, cheapest first. A repository defines only the tiers it uses.
+[tiers]
+names = ["cheap", "build", "architect", "premium"]
+
+# Default tier per role. "none" leaves the role's model to the repository's root opencode.jsonc.
+# Defaults follow core/FLOW.md "Models per role".
+[roles]
+principal = "none"
+implementer = "build"
+bug-squasher = "cheap"
+documenter = "cheap"
+reviewer = "architect"
+security-reviewer = "architect"
+performance-reviewer = "architect"
+architect-reviewer = "architect"
+architect = "architect"
+architect-planner = "architect"
+review-defender = "architect"
+reviewer-light = "cheap"

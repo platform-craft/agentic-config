@@ -47,15 +47,27 @@ Accepted limits of this stopgap; branch protection on the host and the watchdog 
   architect's worktree edit deny; an OpenCode "always" reply overrides a deny for the session.
 - Language denies match raw text: shell quoting such as ./gradlew 'wrapper' passes them, as it passes the shared
   secret denies.
+
+OpenCode cost tiers (optional). core/harness/tiers.toml names the tiers, the auto-router shape and the default
+role map; [harness.tiers.<name>] names each tier's models, price ceiling, context limit and as_of date, and
+[harness.tier_roles] overrides the map. The composer writes provider.openrouter.models.tier-<name> and
+agent.<role>.model for each role whose tier is not "none". A role model or tier set in another OpenCode file is
+an error. A tier whose as_of is older than max_age_days prints a warning; it is not an error. OpenRouter refuses
+a request that no allowed model can serve under the ceiling (404), so a stale list fails rather than spends.
+Following core/FLOW.md "Models per role", security-reviewer, architect-reviewer and review-defender cannot use the
+cheapest tier, and performance-reviewer uses the tier of security-reviewer when both have one. An allowed_models
+entry names a literal provider before its /; a wildcard there would reach most of the pool.
 """
 import argparse
 import contextlib
 import json
+import math
 import re
 import sys
 import tomllib
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "core" / "harness"
@@ -67,7 +79,7 @@ CLAUDE = ".claude/settings.json"
 OPENCODE = ".opencode/opencode.json"
 CODEX = ".codex/rules/agentic.rules"
 TARGETS = ("claude", "opencode", "codex")
-KEYS = ("targets", "protected_branches", "host_api", "check", "build", "decision_records")
+KEYS = ("targets", "protected_branches", "host_api", "check", "build", "decision_records", "tiers", "tier_roles")
 TOKEN = re.compile(r"[A-Za-z0-9._/:=@+-]+")
 RUNNERS = ("sh", "bash", "zsh", "dash", "fish", "env", "xargs", "eval", "sudo", "node")  # run any command given
 HOST = re.compile(r"[A-Za-z0-9.-]+")
@@ -75,6 +87,10 @@ PATH = re.compile(r"[A-Za-z0-9._/*-]+")
 JSONC_COMMENT = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.S)
 JSONC_TRAILING_COMMA = re.compile(r'("(?:[^"\\]|\\.)*")|,(\s*[}\]])')
 SCHEMA = "https://opencode.ai/config.json"
+TIER_KEYS = ("as_of", "allowed_models", "max_price", "limit")
+GATES = ("security-reviewer", "architect-reviewer", "review-defender")  # core/FLOW.md "Models per role"
+SAME_TIER = ("performance-reviewer", "security-reviewer")
+PRICES = "https://openrouter.ai/api/v1/models"
 
 
 class ComposeError(Exception):
@@ -99,6 +115,30 @@ class Language:
 
 
 @dataclass(frozen=True)
+class Tier:
+    """One repository tier: an Auto Router alias limited to allowed_models under a price ceiling, checked on as_of."""
+
+    name: str
+    as_of: date
+    allowed_models: tuple[str, ...]
+    prompt: float
+    completion: float
+    context: int
+    output: int
+
+
+@dataclass(frozen=True)
+class Tiers:
+    """The defined tiers in tiers.toml order, the role-to-tier map without "none" roles, and the shared alias shape."""
+
+    defined: tuple[Tier, ...]
+    roles: tuple[tuple[str, str], ...]
+    router: str
+    plugin: str
+    max_age_days: int
+
+
+@dataclass(frozen=True)
 class Harness:
     """The validated [harness] table and the attribution setting from the tracked agentic.toml."""
 
@@ -110,6 +150,7 @@ class Harness:
     decision_records: tuple[str, ...]
     attribution_allowed: bool
     languages: tuple[Language, ...]
+    tiers: Tiers | None
 
 
 @dataclass(frozen=True)
@@ -234,7 +275,105 @@ def load_languages(config: dict, problems: list[str]) -> tuple[Language, ...]:
     return tuple(found)
 
 
-def load_harness(root: Path) -> Harness | None:
+def _positive(spec: dict, key: str, fields: tuple[str, str], integer: bool, where: str,
+              problems: list[str]) -> tuple:
+    """The two named positive numbers of one tier table, or zeros and a problem."""
+    value = spec.get(key)
+    kinds = int if integer else (int, float)
+    if not (isinstance(value, dict) and set(value) == set(fields) and all(
+            isinstance(value[f], kinds) and not isinstance(value[f], bool) and math.isfinite(value[f]) and value[f] > 0
+            for f in fields)):
+        kind = "integer" if integer else "number"
+        problems.append(f"{where} {key}: must set exactly {fields[0]} and {fields[1]}, each a positive {kind}")
+        return 0, 0
+    return value[fields[0]], value[fields[1]]
+
+
+def load_tier(name: str, spec: object, names: list[str], today: date, problems: list[str]) -> Tier | None:
+    """Validate one [harness.tiers.<name>] table; None when it has a problem."""
+    where = f"[harness.tiers.{name}]"
+    if name not in names:
+        problems.append(f"{where}: unknown tier; tiers are {', '.join(names)}")
+        return None
+    if not isinstance(spec, dict):
+        problems.append(f"{where}: must be a table")
+        return None
+    before = len(problems)
+    problems.extend(f"{where} unknown key {k!r}" for k in spec if k not in TIER_KEYS)
+    as_of = spec.get("as_of")
+    if type(as_of) is not date or as_of > today:
+        problems.append(f"{where} as_of: must be a TOML date such as 2026-11-23, no later than today")
+    models = spec.get("allowed_models")
+    if not (isinstance(models, list) and models and all(isinstance(m, str) and "/" in m for m in models)):
+        problems.append(f"{where} allowed_models: must be a non-empty list of provider/model ids or patterns")
+        models = []
+    problems.extend(f"{where} allowed_models: duplicate {m!r}" for m in dict.fromkeys(models) if models.count(m) > 1)
+    problems.extend(f"{where} allowed_models: {m!r} needs a literal provider before the /, such as anthropic/*"
+                    for m in models if not m.split("/", 1)[0] or "*" in m.split("/", 1)[0])
+    prompt, completion = _positive(spec, "max_price", ("prompt", "completion"), False, where, problems)
+    context, output = _positive(spec, "limit", ("context", "output"), True, where, problems)
+    if len(problems) > before:
+        return None
+    return Tier(name, as_of, tuple(models), prompt, completion, context, output)
+
+
+def load_tiers(table: dict, targets: tuple[str, ...], today: date, problems: list[str]) -> Tiers | None:
+    """Validate [harness.tiers] and [harness.tier_roles] against core/harness/tiers.toml; None when neither is set."""
+    if "tiers" not in table and "tier_roles" not in table:
+        return None
+    if "opencode" not in targets:
+        problems.append('[harness] tiers and tier_roles need "opencode" in targets')
+    tiers, overrides = table.get("tiers", {}), table.get("tier_roles", {})
+    if not isinstance(tiers, dict) or not isinstance(overrides, dict):
+        problems.append("[harness] tiers and tier_roles must be tables")
+        return None
+    shared = load_toml(TEMPLATES / "tiers.toml")
+    try:
+        roles = load_toml(TEMPLATES / "roles.toml")["roles"]
+        names, defaults, router = shared["tiers"]["names"], shared["roles"], shared["router"]
+        shape = (router["id"], router["plugin"], shared["max_age_days"])
+    except KeyError as e:
+        problems.append(f"core/harness template: missing entry {e}")
+        return None
+    if set(defaults) != set(roles):
+        problems.append("core/harness/tiers.toml: [roles] must list the roles of core/harness/roles.toml")
+    found = (load_tier(name, spec, names, today, problems) for name, spec in tiers.items())
+    defined = sorted((t for t in found if t), key=lambda t: names.index(t.name))
+    effective = dict(defaults)
+    for role, name in overrides.items():
+        if role not in roles:
+            problems.append(f"[harness.tier_roles] {role}: not a role in core/harness/roles.toml")
+        elif name != "none" and name not in names:
+            problems.append(f'[harness.tier_roles] {role}: {name!r} is not a tier or "none"')
+        else:
+            effective[role] = name
+    mapped = []
+    for role in roles:
+        name = effective.get(role, "none")
+        if name == "none":
+            continue
+        if name not in tiers:
+            problems.append(f"[harness.tier_roles] {role}: tier {name!r} is not defined in [harness.tiers]")
+        mapped.append((role, name))
+    tiered = dict(mapped)
+    problems.extend(f"[harness.tier_roles] {g}: a review gate cannot use the cheapest tier {names[0]!r}"
+                    for g in GATES if names and tiered.get(g) == names[0])
+    role, other = SAME_TIER
+    if role in tiered and other in tiered and tiered[role] != tiered[other]:
+        problems.append(f"[harness.tier_roles] {role}: must use the tier of {other}, {tiered[other]!r}")
+    return Tiers(tuple(defined), tuple(mapped), *shape)
+
+
+def stale_tiers(h: Harness, today: date) -> list[str]:
+    """One warning per tier whose as_of is older than max_age_days; staleness never fails the run."""
+    if h.tiers is None:
+        return []
+    return [f"warning: [harness.tiers.{t.name}] as_of {t.as_of} is {(today - t.as_of).days} days old;"
+            f" re-check models and prices at {PRICES}"
+            for t in h.tiers.defined if (today - t.as_of).days > h.tiers.max_age_days]
+
+
+def load_harness(root: Path, today: date) -> Harness | None:
     """Read and validate [harness] from the tracked agentic.toml; None when the table is absent."""
     config = load_toml(root / CONFIG)
     table = config.get("harness")
@@ -257,6 +396,7 @@ def load_harness(root: Path) -> Harness | None:
         decision_records=_strings(table, "decision_records", PATH, False, problems),
         attribution_allowed=publication.get("attribution") == "allow",
         languages=load_languages(config, problems),
+        tiers=load_tiers(table, targets, today, problems),
     )
     if problems:
         raise ComposeError(problems)
@@ -301,12 +441,39 @@ def compose_claude(root: Path, h: Harness, problems: list[str]) -> Output:
     return Output(CLAUDE, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
 
 
-def check_opencode_sources(root: Path, problems: list[str]) -> None:
-    """Refuse a hand-set agent permission, an unparseable config, or a foreign key in the owned file."""
+def _tier_keys(config: object) -> list[str]:
+    """The tier-* keys under provider.openrouter.models of one OpenCode config."""
+    node = config
+    for key in ("provider", "openrouter", "models"):
+        node = node.get(key) if isinstance(node, dict) else None
+    return [k for k in node if k.startswith("tier-")] if isinstance(node, dict) else []
+
+
+def _owned(config: object) -> bool:
+    """Whether the owned file holds only what the composer writes: schema, tier models, role permission and model."""
+    if not isinstance(config, dict) or not set(config) <= {"$schema", "provider", "agent"}:
+        return False
+    provider = config.get("provider", {"openrouter": {"models": {}}})
+    openrouter = provider.get("openrouter") if isinstance(provider, dict) and list(provider) == ["openrouter"] else None
+    models = openrouter.get("models") if isinstance(openrouter, dict) and list(openrouter) == ["models"] else None
+    if not isinstance(models, dict) or not all(k.startswith("tier-") for k in models):
+        return False
+    agents = config.get("agent", {})
+    return isinstance(agents, dict) and all(
+        isinstance(v, dict) and set(v) <= {"permission", "model"}
+        and str(v.get("model", "openrouter/tier-")).startswith("openrouter/tier-") for v in agents.values())
+
+
+def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str]) -> None:
+    """Refuse a hand-set permission, tier or tier role model, an unparseable config, or a foreign owned-file key."""
+    mapped = dict(tiers.roles) if tiers else {}
     for name in ("opencode.json", "opencode.jsonc", ".opencode/opencode.jsonc"):
         config = read_json(root, name, problems, jsonc=True)
         if config is None:
             continue
+        if tiers:
+            problems.extend(f"{name}: provider.openrouter.models.{k} is hand-set; define it in [harness.tiers]"
+                            for k in _tier_keys(config))
         agents = config.get("agent", {}) if isinstance(config, dict) else None
         if not isinstance(agents, dict):
             problems.append(f"{name}: must be an object whose agent is an object")
@@ -314,6 +481,9 @@ def check_opencode_sources(root: Path, problems: list[str]) -> None:
         for role, spec in agents.items():
             if isinstance(spec, dict) and "permission" in spec:
                 problems.append(f"{name}: agent.{role}.permission is hand-set; grant through [harness] in {CONFIG}")
+            if isinstance(spec, dict) and "model" in spec and role in mapped:
+                problems.append(f'{name}: agent.{role}.model is hand-set over tier {mapped[role]!r};'
+                                f' set {role} = "none" in [harness.tier_roles] to keep it')
     for folder in (".opencode/agents", ".opencode/agent"):
         for path in sorted((root / folder).glob("*.md")):
             try:
@@ -324,17 +494,18 @@ def check_opencode_sources(root: Path, problems: list[str]) -> None:
             front = text.split("\n---", 1)[0] if text.startswith("---") else ""
             if re.search(r"^permission\s*:", front, re.M):
                 problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
+            if path.stem in mapped and re.search(r"^model\s*:", front, re.M):
+                problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
+                                f' set {path.stem} = "none" in [harness.tier_roles] to keep it')
     if (root / OPENCODE).exists():
-        owned = read_json(root, OPENCODE, problems)
-        agents = owned.get("agent", {}) if isinstance(owned, dict) else None
-        if not (isinstance(agents, dict) and set(owned) <= {"$schema", "agent"}
-                and all(isinstance(v, dict) and set(v) <= {"permission"} for v in agents.values())):
+        if not _owned(read_json(root, OPENCODE, problems)):
             problems.append(f"{OPENCODE}: holds content the composer does not own; move it to opencode.jsonc")
 
 
 def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
     """OpenCode agent permission maps in the order the module docstring gives."""
-    check_opencode_sources(root, problems)
+    check_opencode_sources(root, h.tiers, problems)
+    mapped = dict(h.tiers.roles) if h.tiers else {}
     roles = load_toml(TEMPLATES / "roles.toml")["roles"]
     t = load_toml(TEMPLATES / "opencode.toml")
     src = "core/harness/opencode.toml"
@@ -371,8 +542,26 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
                     bash.add(f"{lang.source} [opencode] reader_deny", ((g, "deny") for g in lang.opencode_reader_deny))
             permission["bash"] = bash.rules
         permission["read"] = {p: "deny" for p in secrets}
-        agents[role] = {"permission": permission}
-    return Output(OPENCODE, json.dumps({"$schema": SCHEMA, "agent": agents}, indent=2, ensure_ascii=False) + "\n")
+        agents[role] = {"model": f"openrouter/tier-{mapped[role]}"} if role in mapped else {}
+        agents[role]["permission"] = permission
+    config = {"$schema": SCHEMA}
+    if h.tiers and h.tiers.defined:
+        config["provider"] = {"openrouter": {"models": tier_models(h.tiers)}}
+    config["agent"] = agents
+    return Output(OPENCODE, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
+
+
+def tier_models(tiers: Tiers) -> dict:
+    """provider.openrouter.models entries: one capped Auto Router alias per defined tier, in tiers.toml order."""
+    return {f"tier-{t.name}": {
+        "id": tiers.router,
+        "name": f"Tier: {t.name} (auto, capped; prices {t.as_of})",
+        "limit": {"context": t.context, "output": t.output},
+        "options": {
+            "plugins": [{"id": tiers.plugin, "allowed_models": list(t.allowed_models)}],
+            "provider": {"max_price": {"prompt": t.prompt, "completion": t.completion}},
+        },
+    } for t in tiers.defined}
 
 
 def compose_codex(h: Harness) -> Output:
@@ -444,11 +633,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="report drift and write nothing")
     args = parser.parse_args(argv)
     root = args.root.resolve()
+    today = date.today()
     try:
-        harness = load_harness(root)
+        harness = load_harness(root, today)
         if harness is None:
             print(f"compose_harness: no [harness] table in {CONFIG}; nothing to do")
             return 0
+        for warning in stale_tiers(harness, today):
+            print(warning, file=sys.stderr)
         outputs = compose(root, harness)
         drift = drifted(root, outputs)
         if not args.check:

@@ -5,6 +5,7 @@ import json
 import re
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "compose_harness.py"
@@ -58,6 +59,42 @@ LANG_DECISIONS = [(cmd, *decisions) for cmds, decisions in (
     (("cargo install ripgrep --locked --version 14.1.0", "cargo install --version 14.1.0 --locked ripgrep"),
      ("ask", "ask", "deny")),
 ) for cmd in cmds]
+
+
+# The csharp-utils tiers, dated 2026-11-23: architect and reviewer-light on tiers, every other role hand-owned.
+TIERS = """
+[harness.tiers.cheap]
+as_of = 2026-11-23
+allowed_models = ["z-ai/glm-5.3-flash", "qwen/qwen3.8-flash", "deepseek/deepseek-v4.1-flash-1017", "tencent/hy4-flash"]
+max_price = { prompt = 0.20, completion = 0.70 }
+limit = { context = 1000000, output = 32000 }
+
+[harness.tiers.architect]
+as_of = 2026-11-23
+allowed_models = ["deepseek/deepseek-v4.1-flash-1017", "z-ai/glm-5.3-flash", "tencent/hy4-flash"]
+max_price = { prompt = 1.00, completion = 4.00 }
+limit = { context = 1000000, output = 32000 }
+
+[harness.tier_roles]
+architect-planner = "none"
+architect-reviewer = "none"
+implementer = "none"
+reviewer = "none"
+review-defender = "none"
+security-reviewer = "none"
+performance-reviewer = "none"
+bug-squasher = "none"
+documenter = "none"
+"""
+
+
+def tier(name: str) -> str:
+    """One valid [harness.tiers.<name>] table dated 2026-11-23."""
+    return (f'\n[harness.tiers.{name}]\nas_of = 2026-11-23\nallowed_models = ["a/x", "anthropic/claude-*"]\n'
+            "max_price = { prompt = 0.20, completion = 0.70 }\nlimit = { context = 1000000, output = 32000 }\n")
+
+
+ALL_TIERS = "".join(tier(n) for n in ("cheap", "build", "architect", "premium"))
 
 
 def wildcard(pattern: str) -> re.Pattern:
@@ -419,6 +456,160 @@ class LanguageFragmentTest(ComposeCase):
                 self.assert_fails(LANG_HARNESS, "bad/harness.toml", '["bad"]')
         (languages / "bad" / "harness.toml").write_text('[opencode.tail]\n"x *" = "ask"\n', encoding="utf-8")
         self.assertEqual(self.run_main(harness=LANG_HARNESS, languages='["bad"]'), 0, self.err)
+
+
+class TierTest(ComposeCase):
+    """OpenCode cost tiers composed into provider.openrouter.models and each mapped role's model."""
+
+    def config(self) -> dict:
+        return json.loads((self.root / OUTPUTS[1]).read_text(encoding="utf-8"))
+
+    def test_no_tiers_output_unchanged_and_tiers_keep_permissions(self):
+        self.composed()
+        plain = self.config()
+        self.assertEqual(list(plain), ["$schema", "agent"])
+        self.assertTrue(all(list(v) == ["permission"] for v in plain["agent"].values()))
+        self.composed(harness=HARNESS + TIERS)
+        self.assertEqual({r: v["permission"] for r, v in self.config()["agent"].items()},
+                         {r: v["permission"] for r, v in plain["agent"].items()})
+
+    def test_csharp_utils_tiers(self):
+        self.composed(harness=HARNESS + TIERS)
+        config = self.config()
+        self.assertEqual(list(config), ["$schema", "provider", "agent"])
+        self.assertEqual(list(config["provider"]), ["openrouter"])
+        models = config["provider"]["openrouter"]["models"]
+        self.assertEqual(list(models), ["tier-cheap", "tier-architect"])
+        self.assertEqual(models["tier-cheap"], {
+            "id": "openrouter/auto",
+            "name": "Tier: cheap (auto, capped; prices 2026-11-23)",
+            "limit": {"context": 1000000, "output": 32000},
+            "options": {
+                "plugins": [{"id": "auto-router", "allowed_models": [
+                    "z-ai/glm-5.3-flash", "qwen/qwen3.8-flash", "deepseek/deepseek-v4.1-flash-1017", "tencent/hy4-flash"]}],
+                "provider": {"max_price": {"prompt": 0.2, "completion": 0.7}},
+            },
+        })
+        self.assertEqual(models["tier-architect"]["options"]["provider"]["max_price"], {"prompt": 1.0, "completion": 4.0})
+        self.assertEqual({r: v["model"] for r, v in config["agent"].items() if "model" in v},
+                         {"architect": "openrouter/tier-architect", "reviewer-light": "openrouter/tier-cheap"})
+        self.assertEqual(list(config["agent"]["architect"]), ["model", "permission"])
+        self.assertEqual([self.run_main("--check", harness=HARNESS + TIERS), self.run_main(harness=HARNESS + TIERS)],
+                         [0, 0], self.err)
+
+    def test_default_map_follows_roles(self):
+        self.composed(harness=HARNESS + ALL_TIERS)
+        defaults = compose_harness.load_toml(compose_harness.TEMPLATES / "tiers.toml")["roles"]
+        roles = compose_harness.load_toml(compose_harness.TEMPLATES / "roles.toml")["roles"]
+        self.assertEqual(list(defaults), list(roles))
+        self.assertEqual({r: v.get("model") for r, v in self.config()["agent"].items()},
+                         {r: None if t == "none" else f"openrouter/tier-{t}" for r, t in defaults.items()})
+        self.assertEqual([r for r, t in defaults.items() if t == "none"], ["principal"])
+        for gate in ("architect-reviewer", "review-defender", "security-reviewer", "performance-reviewer"):
+            self.assertNotEqual(defaults[gate], "cheap", gate)
+
+    def test_bad_tiers_fail_closed(self):
+        base = HARNESS + ALL_TIERS
+        future = (date.today() + timedelta(days=1)).isoformat()
+        def cheap(old, new):
+            return base.replace(old, new, 1)
+        cases = [
+            ('need "opencode" in targets', TIERS.join((HARNESS.replace('"claude", "opencode", "codex"', '"claude"'), ""))),
+            ("[harness.tiers.gold]: unknown tier", base + tier("gold")),
+            ("[harness.tiers.premium] unknown key 'price'", base + "price = 1\n"),
+            ("[harness.tiers.cheap] as_of", cheap("as_of = 2026-11-23\n", "")),
+            ("[harness.tiers.cheap] as_of", cheap("as_of = 2026-11-23", 'as_of = "2026-11-23"')),
+            ("[harness.tiers.cheap] as_of", cheap("as_of = 2026-11-23", "as_of = 2026-11-23T10:00:00")),
+            ("[harness.tiers.cheap] as_of", cheap("as_of = 2026-11-23", f"as_of = {future}")),
+            ("[harness.tiers.cheap] allowed_models", cheap('["a/x", "anthropic/claude-*"]', "[]")),
+            ("[harness.tiers.cheap] allowed_models", cheap('["a/x", "anthropic/claude-*"]', '["glm"]')),
+            ("[harness.tiers.cheap] allowed_models", cheap('allowed_models = ["a/x", "anthropic/claude-*"]\n', "")),
+            ("allowed_models: duplicate 'a/x'", cheap('"anthropic/claude-*"', '"a/x"')),
+            ("allowed_models: '*/*' needs a literal provider", cheap('"anthropic/claude-*"', '"*/*"')),
+            ("allowed_models: '*/claude-*' needs a literal provider", cheap('"anthropic/claude-*"', '"*/claude-*"')),
+            ("allowed_models: '*/*-*' needs a literal provider", cheap('"anthropic/claude-*"', '"*/*-*"')),
+            ("allowed_models: 'anth*/x' needs a literal provider", cheap('"anthropic/claude-*"', '"anth*/x"')),
+            ("allowed_models: '/x' needs a literal provider", cheap('"anthropic/claude-*"', '"/x"')),
+            ("[harness.tiers.cheap] max_price", cheap("prompt = 0.20, completion = 0.70", "prompt = 0.20")),
+            ("[harness.tiers.cheap] max_price", cheap("prompt = 0.20", "prompt = true")),
+            ("[harness.tiers.cheap] max_price", cheap("prompt = 0.20", "prompt = 0")),
+            ("[harness.tiers.cheap] max_price", cheap("prompt = 0.20", "prompt = inf")),
+            ("[harness.tiers.cheap] max_price", cheap("completion = 0.70", "completion = 0.70, request = 1")),
+            ("[harness.tiers.cheap] limit", cheap("context = 1000000", "context = 1.5")),
+            ("[harness.tiers.cheap] limit", cheap(", output = 32000", "")),
+            ("[harness.tier_roles] wizard: not a role", base + '[harness.tier_roles]\nwizard = "cheap"\n'),
+            ("[harness.tier_roles] implementer: 'gold'", base + '[harness.tier_roles]\nimplementer = "gold"\n'),
+            ("implementer: tier 'build' is not defined", HARNESS + tier("cheap") + tier("architect")),
+            ("[harness] tiers and tier_roles must be tables", HARNESS + 'tier_roles = "none"\n'),
+            *((f"[harness.tier_roles] {gate}: a review gate cannot use the cheapest tier 'cheap'",
+               base + f'[harness.tier_roles]\n{gate} = "cheap"\n')
+              for gate in ("security-reviewer", "architect-reviewer", "review-defender")),
+            ("[harness.tier_roles] performance-reviewer: must use the tier of security-reviewer, 'architect'",
+             base + '[harness.tier_roles]\nperformance-reviewer = "premium"\n'),
+        ]
+        for needle, harness in cases:
+            with self.subTest(needle):
+                self.assert_fails(harness, needle)
+
+    def test_gate_tiers_accepted(self):
+        base = HARNESS + ALL_TIERS + "[harness.tier_roles]\n"
+        for roles in ('security-reviewer = "premium"\nperformance-reviewer = "premium"\nreview-defender = "build"\n',
+                      'security-reviewer = "none"\nperformance-reviewer = "cheap"\n',
+                      'performance-reviewer = "none"\narchitect-reviewer = "premium"\n'):
+            with self.subTest(roles):
+                self.composed(harness=base + roles)
+
+    def test_hand_set_tier_models_fail_closed(self):
+        cases = {
+            "opencode.jsonc": ('{\n  // models\n  "agent": {"architect": {"model": "openai/x"},},\n}\n',
+                               "agent.architect.model"),
+            ".opencode/opencode.jsonc": ('{"agent": {"reviewer-light": {"model": "x"}}}', "agent.reviewer-light.model"),
+            ".opencode/agents/architect.md": ("---\nmodel: openai/x\n---\nbody\n", "model is hand-set"),
+            ".opencode/agent/reviewer-light.md": ("---\nmodel: openai/x\n---\nbody\n", "model is hand-set"),
+            "opencode.json": ('{"provider": {"openrouter": {"models": {"tier-premium": {}}}}}',
+                              "provider.openrouter.models.tier-premium"),
+        }
+        for name, (text, needle) in cases.items():
+            with self.subTest(name):
+                self.write(name, text)
+                self.assert_fails(HARNESS + TIERS, (name, needle))
+                (self.root / name).unlink()
+        self.write("opencode.jsonc", '{"agent": {"implementer": {"model": "openai/x"}},'
+                                     ' "provider": {"openrouter": {"options": {"x": 1}}}}')
+        self.write(".opencode/agents/implementer.md", "---\nmodel: openai/x\n---\nbody\n")
+        self.composed(harness=HARNESS + TIERS)
+
+    def test_owned_file_takes_only_composer_content(self):
+        self.composed(harness=HARNESS + ALL_TIERS)
+        self.composed(harness=HARNESS + TIERS)
+        self.assertEqual(list(self.config()["provider"]["openrouter"]["models"]), ["tier-cheap", "tier-architect"])
+        for edit in ({"provider": {"openrouter": {"options": {"x": 1}}}},
+                     {"provider": {"openrouter": {"models": {"gpt": {}}}}},
+                     {"agent": {"architect": {"model": "openai/x"}}}):
+            with self.subTest(edit):
+                config = self.config()
+                for key, value in edit.items():
+                    config[key] = value
+                self.write(OUTPUTS[1], json.dumps(config))
+                self.assertEqual(self.run_main(harness=HARNESS + TIERS), 2)
+                self.assertIn(f"{OUTPUTS[1]}: holds content", self.err)
+                (self.root / OUTPUTS[1]).unlink()
+                self.composed(harness=HARNESS + TIERS)
+
+    def test_stale_tier_warns_without_changing_exit_code(self):
+        for days, warned in ((31, True), (30, False)):
+            with self.subTest(days):
+                as_of = (date.today() - timedelta(days=days)).isoformat()
+                harness = HARNESS + ALL_TIERS.replace("2026-11-23", as_of)
+                self.assertEqual(self.run_main(harness=harness), 0, self.err)
+                warning = (f"warning: [harness.tiers.cheap] as_of {as_of} is 31 days old;"
+                           " re-check models and prices at https://openrouter.ai/api/v1/models")
+                self.assertEqual(warning in self.err, warned, self.err)
+                self.assertEqual(self.run_main("--check", harness=harness), 0)
+                self.assertEqual(warning in self.err, warned)
+                (self.root / OUTPUTS[1]).unlink()
+                self.assertEqual(self.run_main("--check", harness=harness), 1)
+                self.assertEqual(warning in self.err, warned)
 
 
 if __name__ == "__main__":
