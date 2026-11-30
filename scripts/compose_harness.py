@@ -76,6 +76,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any, Literal, overload
 
 UMASK = os.umask(0)  # read once; os.umask can only be read by setting it
 os.umask(UMASK)
@@ -178,7 +179,7 @@ class Output:
 class RuleMap:
     """An ordered rule map that refuses a key two sources produce."""
 
-    def __init__(self, where: str, problems: list[str]):
+    def __init__(self, where: str, problems: list[str]) -> None:
         self.where = where
         self.problems = problems
         self.rules: dict[str, str] = {}
@@ -207,13 +208,14 @@ def read_json(root: Path, name: str, problems: list[str], jsonc: bool = False) -
         return None
     try:
         text = path.read_text(encoding="utf-8")
-        return json.loads(strip_jsonc(text) if jsonc else text)
+        data: object = json.loads(strip_jsonc(text) if jsonc else text)
+        return data
     except (OSError, ValueError) as e:
         problems.append(f"{name}: cannot read: {e}")
         return None
 
 
-def load_toml(path: Path) -> dict:
+def load_toml(path: Path) -> dict[str, Any]:
     """Parse a TOML file; an unreadable or invalid file is a ComposeError."""
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
@@ -221,7 +223,7 @@ def load_toml(path: Path) -> dict:
         raise ComposeError([f"{path}: {e}"]) from e
 
 
-def _strings(table: dict, key: str, pattern: re.Pattern, required: bool, problems: list[str]) -> tuple[str, ...]:
+def _strings(table: dict[str, Any], key: str, pattern: re.Pattern[str], required: bool, problems: list[str]) -> tuple[str, ...]:
     value = table.get(key, [])
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         problems.append(f"[harness] {key}: must be a list of strings")
@@ -234,7 +236,7 @@ def _strings(table: dict, key: str, pattern: re.Pattern, required: bool, problem
     return tuple(value)
 
 
-def _grants(table: dict, key: str, problems: list[str]) -> tuple[tuple[str, ...], ...]:
+def _grants(table: dict[str, Any], key: str, problems: list[str]) -> tuple[tuple[str, ...], ...]:
     value = table.get(key, [])
     if not isinstance(value, list) or not all(isinstance(g, list) and g for g in value):
         problems.append(f"[harness] {key}: must be a list of non-empty token lists")
@@ -254,7 +256,7 @@ def load_language(name: str, problems: list[str]) -> Language:
     """Shape-check one language's harness.toml: known tables and keys, non-empty globs, a tail of deny or ask."""
     lang = Language(name)
     path = LANGUAGES / name / "harness.toml"
-    fields = {}
+    fields: dict[str, Any] = {}
     for section, table in (load_toml(path) if path.is_file() else {}).items():
         if section not in FRAGMENT_KEYS or not isinstance(table, dict):
             problems.append(f"{lang.source}: unknown table [{section}]")
@@ -274,7 +276,7 @@ def load_language(name: str, problems: list[str]) -> Language:
     return Language(name, **fields)
 
 
-def load_languages(config: dict, problems: list[str]) -> tuple[Language, ...]:
+def load_languages(config: dict[str, Any], problems: list[str]) -> tuple[Language, ...]:
     """The top-level languages list, in order; each entry needs core/languages/<name>.md."""
     names = config.get("languages", [])
     if not isinstance(names, list) or not all(isinstance(n, str) and LANGUAGE.fullmatch(n) for n in names):
@@ -289,8 +291,14 @@ def load_languages(config: dict, problems: list[str]) -> tuple[Language, ...]:
     return tuple(found)
 
 
-def _positive(spec: dict, key: str, fields: tuple[str, str], integer: bool, where: str,
-              problems: list[str]) -> tuple:
+@overload
+def _positive(spec: dict[str, Any], key: str, fields: tuple[str, str], integer: Literal[True], where: str,
+              problems: list[str]) -> tuple[int, int]: ...
+@overload
+def _positive(spec: dict[str, Any], key: str, fields: tuple[str, str], integer: Literal[False], where: str,
+              problems: list[str]) -> tuple[float, float]: ...
+def _positive(spec: dict[str, Any], key: str, fields: tuple[str, str], integer: bool, where: str,
+              problems: list[str]) -> tuple[int, int] | tuple[float, float]:
     """The two named positive numbers of one tier table, or zeros and a problem."""
     value = spec.get(key)
     kinds = int if integer else (int, float)
@@ -328,10 +336,11 @@ def load_tier(name: str, spec: object, names: list[str], today: date, problems: 
     context, output = _positive(spec, "limit", ("context", "output"), True, where, problems)
     if len(problems) > before:
         return None
+    assert type(as_of) is date  # any other type was already reported, so this return is unreachable without it
     return Tier(name, as_of, tuple(models), prompt, completion, context, output)
 
 
-def load_tiers(table: dict, targets: tuple[str, ...], today: date, problems: list[str]) -> Tiers | None:
+def load_tiers(table: dict[str, Any], targets: tuple[str, ...], today: date, problems: list[str]) -> Tiers | None:
     """Validate [harness.tiers] and [harness.tier_roles] against core/harness/tiers.toml; None when neither is set."""
     if "tiers" not in table and "tier_roles" not in table:
         return None
@@ -524,7 +533,7 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
     t = load_toml(TEMPLATES / "opencode.toml")
     src = "core/harness/opencode.toml"
     secrets = t["secrets"]["paths"]
-    agents = {}
+    agents: dict[str, dict[str, Any]] = {}
     for role, spec in roles.items():
         where = f"{OPENCODE} agent.{role}"
         edit = RuleMap(f"{where} edit", problems)
@@ -532,7 +541,7 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
         if spec.get("decision_records"):
             edit.add("[harness] decision_records", ((p, "allow") for p in h.decision_records))
         edit.add(f"{src} secrets", ((p, "deny") for p in secrets))
-        permission: dict = {"edit": edit.rules}
+        permission: dict[str, object] = {"edit": edit.rules}
         shell = spec["shell"]
         if shell == "none":
             permission["bash"] = "deny"
@@ -558,14 +567,14 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
         permission["read"] = {p: "deny" for p in secrets}
         agents[role] = {"model": f"openrouter/tier-{mapped[role]}"} if role in mapped else {}
         agents[role]["permission"] = permission
-    config = {"$schema": SCHEMA}
+    config: dict[str, object] = {"$schema": SCHEMA}
     if h.tiers and h.tiers.defined:
         config["provider"] = {"openrouter": {"models": tier_models(h.tiers)}}
     config["agent"] = agents
     return Output(OPENCODE, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
 
 
-def tier_models(tiers: Tiers) -> dict:
+def tier_models(tiers: Tiers) -> dict[str, Any]:
     """provider.openrouter.models entries: one capped Auto Router alias per defined tier, in tiers.toml order."""
     return {f"tier-{t.name}": {
         "id": tiers.router,

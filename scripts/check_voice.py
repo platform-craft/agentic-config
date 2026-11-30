@@ -321,8 +321,8 @@ def main(argv: list[str] | None = None) -> int:
             problems.extend(check_unit(path, unit, glossary))
     for problem in sorted(problems, key=lambda p: (p.path, p.line)):
         print(problem)
-    for error in errors:
-        print(error, file=sys.stderr)
+    for err in errors:
+        print(err, file=sys.stderr)
     summary = f"{len(problems)} problems" if problems else "ok"
     if errors:
         summary += f", {len(errors)} input errors"

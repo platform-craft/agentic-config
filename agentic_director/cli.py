@@ -27,4 +27,5 @@ def main(argv: list[str] | None = None) -> int | None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=COMMANDS)
     command = parser.parse_args(argv[:1]).command
-    return COMMANDS[command].main(argv[1:])
+    code: int | None = COMMANDS[command].main(argv[1:])
+    return code

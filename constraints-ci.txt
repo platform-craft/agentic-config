@@ -1,0 +1,11 @@
+# Pip constraints for the CI Types step (python3 -m pip install -c this-file mypy).
+# mypy itself is pinned in .gitea/workflows/ci.yml; these are its five wheel
+# runtime deps, pinned to the versions the nixpkgs revision locked in flake.lock
+# (e713fda5ec9fad59317d86214b1ee646a11896ea) carries in pkgs.mypy's build inputs,
+# so the dev shell and CI resolve the same versions. Refresh these and the mypy
+# pin together when the lock moves (see docs/usage.md).
+ast-serialize==0.6.0
+librt==0.13.0
+mypy-extensions==1.1.0
+pathspec==1.1.1
+typing_extensions==4.16.0

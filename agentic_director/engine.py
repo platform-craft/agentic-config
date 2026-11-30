@@ -12,6 +12,7 @@ import re
 from glob import iglob
 from itertools import islice
 from os.path import abspath, dirname, expanduser, join, normpath, realpath
+from typing import Any
 
 from .shell import Unparsable, redirect_targets, segments, strip_heredocs
 
@@ -320,7 +321,8 @@ def _write_targets(cmd: list[str]) -> list[str]:
         return []
     name, rest = cmd[0], _args(cmd)
     out, ok = [], True
-    ops, tv = [t for t in rest if not t.startswith("-")], []
+    ops: list[str] = [t for t in rest if not t.startswith("-")]
+    tv: list[str] = []
     if name in ("cp", "mv", "install", "ln"):
         ops, tv, ok = _operands(rest)
         out = [] if ok else ["$"]  # an unreadable option leaves the destination unknown
@@ -406,7 +408,7 @@ def _write_rule(targets: list[str], bases: tuple[str, ...] | None, fence: tuple[
         if re.search(UNRESOLVED, t) or relative and bases is None:
             return UNRESOLVED_WRITE_HINT
         star = re.search(GLOB, t)
-        for base in bases if relative else (None,):
+        for base in bases if relative and bases is not None else (None,):
             paths = [t]
             if star:
                 head, slash, _ = t[:star.start()].rpartition("/")
@@ -529,7 +531,7 @@ def _tool_rule(tool: str, args: str, mode: str, forbidden: list[str], deny: list
     return None
 
 
-def decide(request: dict, policy=None) -> tuple[str, str, str]:
+def decide(request: dict[str, Any], policy: object | None = None) -> tuple[str, str, str]:
     """Return `(verdict, kind, detail)` for one normalized request.
 
     `request` holds `harness`, `label`, `cwd`, optional `root` (the worktree), `tool`, and either
@@ -545,7 +547,7 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
     deny = list(getattr(policy, "deny", []))
     allow = [list(p) for p in getattr(policy, "allow", [])]
     allowed_dirs = list(getattr(policy, "allowed_dirs", []))
-    grant_for = getattr(policy, "grant_for", lambda cwd, argv: None)
+    grant_for = getattr(policy, "grant_for", lambda _cwd, _argv: None)
     root, cwd = request.get("root"), request.get("cwd")
     fence = (realpath(root), [realpath(d) for d in allowed_dirs]) if root else None
 
@@ -605,7 +607,7 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
     bases_at = _bases(parts, start)
     clean = strip_heredocs(request["command"])
     redirects = redirect_targets(clean.replace("\\\n", " "))  # joined as `segments` joins; every unquoted `>`, glued or not
-    if hint := (_write_rule(redirects, bases_at[-1], fence) if root else None) or (
+    if hint := (_write_rule(redirects, bases_at[-1], fence) if root and fence is not None else None) or (
             GIT_DIR_HINT if any(re.search(GITISH, t) for t in redirects) else None):
         rejected = ("rejected", hint)
     for inner in _substitutions(clean):
@@ -618,7 +620,7 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
         if why := _first(deny, text):
             return DENY, "denied", why
         prog = _program(argv)
-        if root and not rejected:  # before the grant check, so a grant never lifts a segment's own write
+        if root and fence is not None and not rejected:  # before the grant check, so a grant never lifts a segment's own write
             cmd = prog[0] if prog else []
             targets = _write_targets(cmd)
             targets += [t for t in _args(cmd) if cmd[0] in MAKERS and not t.startswith("-")] if cmd else []
@@ -632,8 +634,8 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
                                    getattr(grant, "id", grant)))
                 continue
             return STOP, "forbidden" if why else "unlisted", why or text
-        inner = _nested(prog[0]) if prog and prog[0] else None
-        if inner is not None and (verdict := nested(inner, bases_at[n])):
+        nested_cmd = _nested(prog[0]) if prog and prog[0] else None
+        if nested_cmd is not None and (verdict := nested(nested_cmd, bases_at[n])):
             return verdict
         if not rejected and (hint := _reject_rule(argv)):  # a later forbidden segment still stops
             rejected = ("rejected", hint)

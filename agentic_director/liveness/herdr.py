@@ -21,8 +21,10 @@ import subprocess
 import sys
 import time
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from agentic_director.liveness import harness_of, non_negative, require_idle_within_slice
 
@@ -38,7 +40,7 @@ class Target:
     harness: str
 
 
-def targets_from(cfg: dict) -> list[Target]:
+def targets_from(cfg: dict[str, Any]) -> list[Target]:
     out = []
     for t in cfg.get("target", []):
         harness = harness_of(t)
@@ -50,7 +52,7 @@ def targets_from(cfg: dict) -> list[Target]:
     return out
 
 
-def herdr_agents(runner=None) -> list[dict]:
+def herdr_agents(runner: Callable[[], str] | None = None) -> list[dict[str, Any]]:
     run = runner or (lambda: subprocess.run(["herdr", "agent", "list"], capture_output=True,
                                             text=True, check=True, timeout=30).stdout)
     agents = json.loads(run())["result"]["agents"]
@@ -64,8 +66,8 @@ def herdr_agents(runner=None) -> list[dict]:
     return agents
 
 
-def check(targets: list[Target], agents: list[dict], state: dict, now: float,
-          idle_stop_seconds: int) -> tuple[str, str] | None:
+def check(targets: list[Target], agents: list[dict[str, Any]], state: dict[str, float], now: float,
+          idle_stop_seconds: float) -> tuple[str, str] | None:
     """The first stop among `targets`, or None. `state` keeps when each target started waiting."""
     for t in targets:
         pane = next((a for a in agents if t.pane in (a.get("pane_id"), a.get("name"))), None)
@@ -85,7 +87,7 @@ def check(targets: list[Target], agents: list[dict], state: dict, now: float,
     return None
 
 
-def main(argv: list[str] | None = None, runner=None) -> int:
+def main(argv: list[str] | None = None, runner: Callable[[], str] | None = None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
     if not argv:
         sys.exit(__doc__)
@@ -98,7 +100,7 @@ def main(argv: list[str] | None = None, runner=None) -> int:
     except Exception as e:  # noqa: BLE001 - process boundary: a bad configuration is a stop
         print(f"STOP policy error={e!r}", flush=True)
         return STOP_EXIT
-    state = {}
+    state: dict[str, float] = {}
     deadline = time.time() + slice_s
     while time.time() < deadline:
         try:

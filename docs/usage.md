@@ -39,7 +39,7 @@ The flake in this repository builds the command and gives a dev shell. Its one i
 the build takes `uv_build` from nixpkgs, so it needs no network beyond the Nix store.
 
 ```sh
-nix develop <agentic-config>          # agentic-director, python3, git, uv and ruff
+nix develop <agentic-config>          # agentic-director, python3, git, uv, ruff and mypy
 nix run <agentic-config> -- --help    # run once without installing
 nix build <agentic-config> --out-link ~/.local/state/agentic-director/current
 ```
@@ -57,6 +57,11 @@ same ruff version, from the nixpkgs revision in `flake.lock`. Raise the CI pin w
 moves. The rule baseline lives in `pyproject.toml` and passes with no findings today. A rule
 change must keep it clean, so widening it is a deliberate change. State the reason for each
 added rule.
+
+The dev shell type-checks the package and the scripts with `mypy`. The command reads its strict
+settings from `pyproject.toml`. `tests/` is not type-checked. The dev shell and CI must use the
+same mypy version, from the nixpkgs revision in `flake.lock`. Raise the CI pin when the lock
+moves.
 
 A consumer that takes agentic-config with `flake = false` (see Consumer dev shell) never reads this
 flake. It keeps the `PYTHONPATH` form above.

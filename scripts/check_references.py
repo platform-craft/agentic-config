@@ -42,7 +42,7 @@ class Problem:
 
 def documents(root: Path, upstream_root: Path | None = None) -> list[str]:
     """Relative paths of every document the check scans, fixed list first."""
-    found = []
+    found: list[str] = []
     for pattern in GLOBS:
         owner = upstream_root if upstream_root is not None and pattern.startswith("core/") else root
         found.extend(p.relative_to(owner).as_posix() for p in sorted(owner.glob(pattern)))

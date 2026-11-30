@@ -42,6 +42,13 @@ jobs:
           python3 -m pip install --quiet --no-deps --break-system-packages ruff==0.17.4
           ruff check .
 
+      - name: Types
+        run: |
+          set -euo pipefail
+          # mypy pin matches the version locked in flake.lock (see docs/usage.md); unlike ruff the wheel needs runtime deps, and constraints-ci.txt pins those five to the same locked nixpkgs revision
+          python3 -m pip install --quiet --break-system-packages -c constraints-ci.txt mypy==2.3.1
+          mypy
+
       - name: Tests
         run: python3 -m unittest
 

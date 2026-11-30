@@ -20,6 +20,12 @@ module-root = ""
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { file = "agentic_director/**/*.py" }]
 
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["agentic_director", "scripts"]
+explicit_package_bases = true
+
 [tool.ruff]
 target-version = "py311"
 

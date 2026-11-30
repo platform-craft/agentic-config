@@ -50,6 +50,7 @@ import tomllib
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import Any, NoReturn, overload
 
 from agentic_director.engine import ONCE, REJECT, decide
 from agentic_director.liveness import harness_of, non_negative, require_idle_within_slice
@@ -63,21 +64,23 @@ REJECT_CAP = 10  # rejects per session in one run, never reset by an approval
 REJECT_BUDGET = 3  # consecutive rejects for one session, with no approval between, before the run stops
 
 
-def stop(kind: str, detail: str) -> None:
+def stop(kind: str, detail: str) -> NoReturn:
     print(f"STOP {kind} {detail}", flush=True)
     sys.exit(STOP_EXIT)
 
 
-def get(server: str, path: str, directory: str, attempts: int = 3):
+def get(server: str, path: str, directory: str, attempts: int = 3) -> object | None:
     query = urllib.parse.urlencode({"directory": directory})
     for attempt in range(attempts):
         try:
             with urllib.request.urlopen(f"{server}{path}?{query}", timeout=30) as r:
-                return json.load(r)
+                data: object = json.load(r)
+                return data
         except Exception:  # noqa: BLE001 - one slow answer is not an outage
             if attempt == attempts - 1:
                 raise
             time.sleep(5)
+    return None
 
 
 def reply_once(server: str, directory: str, pid: str, reply: str = "once", message: str = "") -> None:
@@ -94,7 +97,7 @@ def reply_once(server: str, directory: str, pid: str, reply: str = "once", messa
         pass
 
 
-def opencode_request(prompt: dict, label: str, directory: str, root: str | None = None) -> dict:
+def opencode_request(prompt: dict[str, Any], label: str, directory: str, root: str | None = None) -> dict[str, Any]:
     """Normalize an OpenCode permission prompt into the engine's request shape."""
     meta = prompt.get("metadata") or {}
     pats = prompt.get("patterns") or []
@@ -182,6 +185,10 @@ def unpublished_lines(directory: str, exclude: list[str], default_branch: str = 
     never touches the index. Symlinks are skipped and never opened.
     """
 
+    @overload
+    def git(*args: str, ok: tuple[int, ...]) -> str | None: ...
+    @overload
+    def git(*args: str) -> str: ...
     def git(*args: str, ok: tuple[int, ...] = ()) -> str | None:
         r = subprocess.run(["git", "-C", directory, *args], capture_output=True, text=True,
                            errors="surrogateescape", timeout=60,
@@ -216,7 +223,7 @@ def unpublished_lines(directory: str, exclude: list[str], default_branch: str = 
     return total
 
 
-def _str_list(cfg: dict, key: str, default: list) -> list[str]:
+def _str_list(cfg: dict[str, Any], key: str, default: list[str]) -> list[str]:
     """A setting that must be a list of strings."""
     value = cfg.get(key, default)
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
@@ -224,7 +231,11 @@ def _str_list(cfg: dict, key: str, default: list) -> list[str]:
     return value
 
 
-def _name(table: dict, key: str, default: str | None) -> str | None:
+@overload
+def _name(table: dict[str, Any], key: str, default: None = None) -> str | None: ...
+@overload
+def _name(table: dict[str, Any], key: str, default: str) -> str: ...
+def _name(table: dict[str, Any], key: str, default: str | None = None) -> str | None:
     """A setting that must be a non-empty string with no leading or trailing whitespace."""
     value = table.get(key, default)
     if value is not None and (not isinstance(value, str) or not value or value != value.strip()):

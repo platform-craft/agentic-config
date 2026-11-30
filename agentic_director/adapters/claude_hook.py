@@ -15,23 +15,24 @@ import stat
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 from agentic_director.engine import STOP, decide
-from agentic_director.policy import load_policy
+from agentic_director.policy import Policy, load_policy
 
 VERDICT = {"once": "allow", "stop": "ask", "deny": "deny", "reject": "deny"}
 # Claude tool name -> the engine's tool kind; the engine stops edits and writes outside the root.
 PATH_TOOLS = {"Read": "read", "Edit": "edit", "MultiEdit": "edit", "NotebookEdit": "edit", "Write": "write"}
 
 
-def label_for(policy, cwd: str) -> str | None:
+def label_for(policy: Policy, cwd: str) -> str | None:
     """The target whose worktree root contains cwd, longest root first."""
     roots = sorted(policy.worktrees.items(), key=lambda kv: -len(kv[1]))
     return next((label for label, root in roots
                  if cwd == root or cwd.startswith(root.rstrip("/") + "/")), None)
 
 
-def request_for(event: dict, label: str | None, root: str | None) -> dict:
+def request_for(event: dict[str, Any], label: str | None, root: str | None) -> dict[str, Any]:
     tool, args = event.get("tool_name", ""), event.get("tool_input") or {}
     req = {"harness": "claude", "label": label, "cwd": event.get("cwd", ""), "root": root,
            "tool": PATH_TOOLS.get(tool, tool.lower())}
@@ -44,7 +45,7 @@ def request_for(event: dict, label: str | None, root: str | None) -> dict:
     return req
 
 
-def handle(event: dict, policy) -> dict:
+def handle(event: dict[str, Any], policy: Policy) -> dict[str, Any]:
     label = label_for(policy, event.get("cwd", ""))
     req = request_for(event, label, policy.worktree_for(label) if label else None)
     if label is None:  # no worktree root to check against: the human decides
@@ -53,13 +54,13 @@ def handle(event: dict, policy) -> dict:
     return {"request": req, "verdict": verdict, "kind": kind, "detail": detail}
 
 
-def output(verdict: str, reason: str) -> dict:
+def output(verdict: str, reason: str) -> dict[str, Any]:
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                    "permissionDecision": VERDICT[verdict],
                                    "permissionDecisionReason": f"agentic-director: {reason}"}}
 
 
-def log_entry(result: dict) -> dict:
+def log_entry(result: dict[str, Any]) -> dict[str, Any]:
     """The audit record: tool, label, path or rule id, verdict and kind. Never command text or MCP arguments."""
     req, kind = result["request"] or {}, result["kind"]
     entry = {"time": time.strftime("%FT%T%z"), "tool": req.get("tool"), "label": req.get("label"),
@@ -73,7 +74,7 @@ def log_entry(result: dict) -> dict:
     return entry
 
 
-def append_log(log: Path, entry: dict) -> None:
+def append_log(log: Path, entry: dict[str, Any]) -> None:
     """Append one line to a private log in a private folder; refuse an unsafe folder or a symlinked file."""
     log.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     st = os.lstat(log.parent)
@@ -89,7 +90,7 @@ def append_log(log: Path, entry: dict) -> None:
         f.write(json.dumps(entry) + "\n")
 
 
-def main(argv: list[str] | None = None) -> None:  # argv is ignored: the hook reads stdin and the environment
+def main(_argv: list[str] | None = None) -> None:  # _argv is ignored: the hook reads stdin and the environment
     log = Path(os.environ.get("AGENTIC_DIRECTOR_LOG",
                               "~/.local/state/agent-watchdog/claude-hook.jsonl")).expanduser()
     try:

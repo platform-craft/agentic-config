@@ -13,6 +13,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 MODES = ("denylist", "allowlist")
 TASK_CLOSE = "task-close"
@@ -58,13 +59,13 @@ class Policy:
         return self.worktrees.get(label)
 
 
-def _argv(value, where: str) -> tuple[str, ...]:
+def _argv(value: object, where: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not value or not all(isinstance(t, str) and t for t in value):
         raise PolicyError(f"{where}: expected a non-empty list of command tokens")
     return tuple(value)
 
 
-def _grant(raw: dict, today: dt.date) -> Grant | None:
+def _grant(raw: dict[str, Any], today: dt.date) -> Grant | None:
     gid = raw.get("id")
     if not isinstance(gid, str) or not gid:
         raise PolicyError("grant without an id")
@@ -93,7 +94,7 @@ def _grant(raw: dict, today: dt.date) -> Grant | None:
     return Grant(gid, words, directory, _argv(raw.get("argv"), f"grant {gid}"), expires, until)
 
 
-def _regexes(cfg: dict, key: str) -> tuple[str, ...]:
+def _regexes(cfg: dict[str, Any], key: str) -> tuple[str, ...]:
     pats = cfg.get(key, [])
     if not isinstance(pats, list):
         raise PolicyError(f"{key}: expected a list of regexes")

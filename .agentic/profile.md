@@ -27,6 +27,7 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 | Purpose | Command | When |
 |---|---|---|
 | Lint | `ruff check .` | every code change |
+| Types | `mypy` (pyproject: strict over `agentic_director` and `scripts`) | every code change |
 | Tests | `python3 -m unittest` | every code change |
 | Compile | `python3 -m compileall -q agentic_director` | every code change |
 | Format | none configured, so keep the surrounding style | author only |

@@ -30,7 +30,7 @@ def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
     """
     out: list[str] = []
     pending: list[tuple[str, bool, bool]] = []  # (delimiter, strip tabs, quoted), in order on the line
-    frames: list[list] = []  # open substitutions: [saved quote, depth, "`", "(" or "{"]
+    frames: list[tuple[str, int, str]] = []  # open substitutions: (saved quote, depth, "`", "(" or "{")
     quote = ""
     opaque = False
     word_break = True  # the last unescaped character ended a word, so `#` would start a comment
@@ -57,19 +57,19 @@ def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
                 quote = frames.pop()[0]
                 word_break = False
             else:
-                frames.append([quote, 0, "`"])
+                frames.append((quote, 0, "`"))
                 quote, word_break = "", True
             out.append(c)
             i += 1
             continue
         if quote != "'" and (command.startswith("$(", i) or (not quote and command.startswith(("<(", ">("), i))):
-            frames.append([quote, 0, "("])
+            frames.append((quote, 0, "("))
             quote, word_break = "", True
             out.append(command[i:i + 2])
             i += 2
             continue
         if quote != "'" and command.startswith("${", i):
-            frames.append([quote, 0, "{"])
+            frames.append((quote, 0, "{"))
             quote, word_break = "", False
             out.append("${")
             i += 2
@@ -105,19 +105,19 @@ def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
             continue
         elif c in "()" and frames and frames[-1][2] == "(":
             if c == "(":
-                frames[-1][1] += 1
+                frames[-1] = (frames[-1][0], frames[-1][1] + 1, frames[-1][2])
                 word_break = True
             elif frames[-1][1]:
-                frames[-1][1] -= 1
+                frames[-1] = (frames[-1][0], frames[-1][1] - 1, frames[-1][2])
                 word_break = True
             else:  # the `)` that closes the substitution leaves the word open
                 quote = frames.pop()[0]
                 word_break = False
         elif c in "{}" and frames and frames[-1][2] == "{":
             if c == "{":
-                frames[-1][1] += 1
+                frames[-1] = (frames[-1][0], frames[-1][1] + 1, frames[-1][2])
             elif frames[-1][1]:
-                frames[-1][1] -= 1
+                frames[-1] = (frames[-1][0], frames[-1][1] - 1, frames[-1][2])
             else:
                 quote = frames.pop()[0]
             word_break = False
