@@ -33,6 +33,27 @@ class Segments(unittest.TestCase):
         self.assertEqual(segments(cmd), [["cat", ">>", "notes.md", "<<", "EOF"], ["echo", "done"]])
 
 
+class LineContinuation(unittest.TestCase):
+    def test_continuation_inside_a_word_is_unparsable(self):
+        for cmd in ("git push --for\\\nce origin x", "git push -\\\nf origin x",
+                    "git pu\\\nsh --force origin x", "git push origin ma\\\nin"):
+            self.assertEqual(bash(cmd)[:2], (REJECT, "unparsable"), cmd)
+
+    def test_escaped_backslash_before_newline_is_stopped(self):
+        self.assertEqual(bash("echo \\\\\ngit push --force origin x")[:2], (STOP, "forbidden"))
+
+    def test_comment_after_a_continuation_does_not_hide_the_next_line(self):
+        for cmd in ("echo x \\\n# it's\ngit push --force origin main # '",
+                    'echo x \\\n# say "hi\ngit push --force origin main # "'):
+            self.assertEqual(bash(cmd)[:2], (STOP, "forbidden"), cmd)
+
+    def test_continuation_after_a_blank_or_operator_parses(self):
+        self.assertEqual(segments("cp a b \\\n  build/"), [["cp", "a", "b", "build/"]])
+        self.assertEqual(segments("cp a b\t\\\n  build/"), [["cp", "a", "b", "build/"]])
+        for op in ("&&", ";", "|"):
+            self.assertEqual(segments(f"a {op}\\\nb"), [["a"], ["b"]], op)
+
+
 class HereDocuments(unittest.TestCase):
     def test_quoted_operator_does_not_hide_the_next_line(self):
         self.assertEqual(bash("echo '<<X'\ngit push --force origin main")[0], STOP)

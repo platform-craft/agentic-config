@@ -49,8 +49,8 @@ def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
             if in_tick:
                 raise Unparsable("backslash inside backticks is not read; use $(...) instead")
             out.append(command[i:i + 2])  # an escaped newline joins lines; it never starts a body
+            word_break = word_break if command[i + 1] == "\n" else False
             i += 2
-            word_break = False
             continue
         if c == "`" and (quote != "'" or (frames and frames[-1][2] == "`")):
             if frames and frames[-1][2] == "`":  # the closing backtick
@@ -153,7 +153,10 @@ def segments(command: str, bodies: list[str] | None = None) -> list[list[str]]:
     Splits on `;`, `&&`, `||`, `|`, `&`, and newlines, after dropping here-document bodies (which `bodies` collects).
     Redirection operators stay as tokens. Raises `Unparsable` when quoting does not balance.
     """
-    text = strip_heredocs(command, bodies).replace("\\\n", " ")  # join backslash continuations
+    text = strip_heredocs(command, bodies)
+    if re.search(r"[^ \t\n&|;]\\\n", text):  # bash joins the word; a space would split it
+        raise Unparsable("a line continuation inside a word is not read; put the whole word on one line")
+    text = text.replace("\\\n", " ")  # join backslash continuations after a blank
     lexer = shlex.shlex(text, posix=True, punctuation_chars=OPERATOR_CHARS)
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
