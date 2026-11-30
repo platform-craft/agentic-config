@@ -33,6 +33,28 @@ build time. The Nix package does not.
 - The installed command follows the same rule: install it into an environment that no target can
   write to.
 
+### Nix
+
+The flake in this repository builds the command and gives a dev shell. Its one input is nixpkgs, and
+the build takes `uv_build` from nixpkgs, so it needs no network beyond the Nix store.
+
+```sh
+nix develop <agentic-config>          # agentic-director, python3, git and uv
+nix run <agentic-config> -- --help    # run once without installing
+nix build <agentic-config> --out-link ~/.local/state/agentic-director/current
+```
+
+The `--out-link` is a GC root, so the store path stays until you rebuild or remove the link. Keep it
+outside every worktree and `allowed_dirs` entry. The command it holds puts neither the current
+directory nor the user site folder on `sys.path`, so it needs no `-P` or `-s`. The hook line becomes:
+
+```sh
+AGENTIC_DIRECTOR_CONFIG=… ~/.local/state/agentic-director/current/bin/agentic-director claude-hook || { echo 'agentic-director: hook did not start' >&2; exit 2; }
+```
+
+A consumer that takes agentic-config with `flake = false` (see Consumer dev shell) never reads this
+flake. It keeps the `PYTHONPATH` form above.
+
 ## `agentic-director watch`
 
 Keeps OpenCode principals moving without a human at every permission prompt, and says plainly

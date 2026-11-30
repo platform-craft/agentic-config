@@ -9,3 +9,4 @@ agent-artifacts/
 .claude/*
 !.claude/agents/
 !.claude/settings.json
+result
