@@ -24,8 +24,8 @@ build time. The Nix package does not.
 - `<agentic-config>` is an absolute path outside every target's `worktree` and `allowed_dirs`. Never use
   `.agentic/upstream` itself or a relative path. The agent can repoint that link inside its own
   worktree and so run its own code.
-- The hook does not stop shell redirects, `tee` or `cp` outside the worktree. Only a path that the
-  user's account cannot write fully meets the rule. Prefer these, in order. First, a Nix store path with
+- The hook's shell write check is a best-effort guard with named gaps, not a sandbox. Only a path
+  that the user's account cannot write fully meets the rule. Prefer these, in order. First, a Nix store path with
   its own GC root, for example `nix build --out-link <path outside every worktree>`. Second, a
   root-owned install. Third, a checkout no target writes to.
 - A path taken with `readlink -f .agentic/upstream` has no GC root. It disappears after a lock bump
@@ -75,6 +75,33 @@ when one has stopped.
   Interpreter stdin and script files are not inspected.
   Neither are globs, variables, or git hooks that run a shell string.
   The runner's own hardening covers those.
+- The engine rejects a shell write whose target is outside the worktree and every `allowed_dirs` entry.
+  Scratch space such as `/tmp` needs an `allowed_dirs` entry.
+  Every unquoted `>` names a target, glued to a word or not (`>>`, `>|`, zsh `>!`, fish `>?`, `2>`, `&>`, `>&file`, `<>`).
+  Other targets are `tee`, `truncate`, `touch`, `mkdir`, `rm`, `rmdir`.
+  Also:  `dd of=`, in-place `sed` and `perl`, and the destination of `cp`, `mv` and `install` (also `-t`).
+  Every operand of `ln` counts, so a link to an outside file rejects.
+- A relative target is checked from the working directory and from every directory an earlier `cd` may have reached.
+  After `cd`, use paths that are inside from the starting directory too.
+  `~` expands, symlinks are followed, and a glob must be inside for each file it matches now.
+  `/dev/null`, `/dev/stdout`, `/dev/stderr`, `/dev/tty`, `/dev/fd/N` and fd copies such as `2>&1` pass.
+  Any other target under `/proc/` or `/dev/` cannot be checked and rejects.
+  A target with `$`, backticks, braces, `~user` or a leading `=` cannot be checked, so name a literal path.
+- Some text cannot be read with certainty, so it rejects with the same hint.
+  Examples are a short option cluster holding `t` (`-vt`) or an abbreviated long option on `cp`, `mv`, `install` or `ln`.
+  Another is an `eval` of text with `$`. Removing a symlink that points outside also rejects.
+- The write check does not cover `curl -o`, `wget -O` and `-P`, `tar -C` and `-f`, `unzip -d`, `rsync`,
+  `git clone`, `git worktree add`, `git -C`, `make -C`, `mktemp`, `chmod`, `chown` or `install -d`.
+  It does not read interpreter code or scripts that are sourced or run.
+  It does not see `strace -o`, `time -o` or `flock` files, or operands that `xargs` supplies.
+- Only destinations count, so a `mv` with an outside source passes.
+  The check does not see links made by `cp -l` or `cp -s`, or hard links that already exist in the worktree.
+  A `cd` through `CDPATH` is not followed.
+- The glob check bounds matches, not directories walked, so a deep glob can be slow. The hook timeout then falls back to the normal prompt.
+  `cd` is read as logical, so `set -o physical` or zsh `chase_dots` through an existing outside symlink is not followed.
+  A target ending in `)` or a backtick is read without it.
+  An existing symlink to `/proc/self` in the worktree is not seen.
+  The runner's own hardening covers all of these.
 - Two checks read the raw text, because a clean argv can hide them. One finds secret-looking
   paths and credential variables. The other finds a working directory or `cd` target outside the
   worktree (plus `allowed_dirs`).
@@ -120,7 +147,7 @@ can only add restrictions or record permission the user gave. Nothing removes a 
      mode a simple command that matches none of them is a stop.
    - `deny`: regexes on one simple command that the engine denies outright. Nothing else is denied.
      Anything else that is not approved is a stop.
-   - `allowed_dirs`: absolute directories outside the worktree that a cwd or `cd` may enter.
+   - `allowed_dirs`: absolute directories outside the worktree that a cwd or `cd` may enter and a shell write may target.
    - `max_unpublished_lines` (0 disables), `unpublished_check_seconds` and
      `unpublished_exclude` (fnmatch globs), and `default_branch` (default `main`).
    - `[[target]]`: `label`, `directory`, an optional `worktree` root (default `directory`), an
@@ -138,6 +165,9 @@ can only add restrictions or record permission the user gave. Nothing removes a 
    lists its id in `Policy.dropped`.
    `Policy.grant_for(cwd, argv)` returns the grant that covers one simple command, matched token
    by token on the argv prefix. A grant only lifts a forbidden or unlisted stop for that command.
+
+   It never lifts the outside-write reject for that command's own targets.
+   A granted command's nested shell string (`bash -c '...'`) is not decided at all.
 
 Only the user creates a grant. A director writes one only after the user approved it in words, and
 quotes those words. No grant overrides the raw-text checks (secret-looking paths, a cwd outside

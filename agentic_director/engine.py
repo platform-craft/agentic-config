@@ -9,9 +9,11 @@ outside the unit's worktree.
 
 import os
 import re
-from os.path import abspath, expanduser, join, normpath, realpath
+from glob import iglob
+from itertools import islice
+from os.path import abspath, dirname, expanduser, join, normpath, realpath
 
-from .shell import Unparsable, segments, strip_heredocs
+from .shell import Unparsable, redirect_targets, segments, strip_heredocs
 
 ONCE, STOP, DENY, REJECT = "once", "stop", "deny", "reject"
 
@@ -74,6 +76,16 @@ GIT_GLOBAL_VALUE = {"-C", "-c", "--config-env", "--git-dir", "--work-tree", "--n
                     "--super-prefix"}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "mksh", "fish"}
 WRITERS = {"truncate", "tee"}
+MAKERS = {"touch", "mkdir", "rm", "rmdir"}  # write targets for the outside check only, not the git-dir rule
+OUTSIDE_WRITE_HINT = ("writes outside the worktree are not allowed; "
+                      "write to a path inside the worktree or an allowed_dirs entry")
+UNRESOLVED_WRITE_HINT = "a write target with $, backticks, braces or ~user cannot be checked; name a literal path"
+DEV_TARGET = r"/dev/(null|stdout|stderr|tty|fd/\d+)"
+UNRESOLVED = r"[$`]|\{[^}]*(,|\.\.)[^}]*\}|^~[^/]|^="  # `=cmd` expands to a path in zsh
+VALUE_LONG = ("target-directory", "suffix", "mode", "owner", "group", "strip-program")
+GLOB = r"[*?\[]"
+INPLACE = r"-[^-e]*i|--in-place"
+MAX_BASES, MAX_GLOB = 8, 1000
 # A path naming a git directory, the `.bare` common dir, or the home git config. Obfuscation (globs,
 # variables) is accepted residual risk; the runner's own hardening covers it.
 GITISH = r"\.git(?![\w.-])|(?<![\w.-])(\.bare|\.gitconfig|\.config/git|config\.worktree|info/attributes)(?![\w.-])"
@@ -257,27 +269,155 @@ def _config_rule(args: list[str]) -> str | None:
     return CONFIG_HINT if len(pos) > 1 else None
 
 
-def _writes_git_dir(argv: list[str], cmd: list[str]) -> bool:
-    """Whether a command redirects into, writes to, or enters a git directory or the home git config."""
-    for i, t in enumerate(argv):
-        if (m := re.match(REDIRECT, t)) and (m[3] or argv[i + 1:i + 2]) \
-                and re.search(GITISH, m[3] or argv[i + 1]):
-            return True
+def _args(cmd: list[str]) -> list[str]:
+    """The arguments of a command, without redirect operators and their targets."""
+    out, skip = [], False
+    for t in cmd[1:]:
+        if skip:
+            skip = False
+        elif m := re.match(REDIRECT, t):
+            skip = not m[3]
+        else:
+            out.append(t)
+    return out
+
+
+def _inplace(cmd: list[str]) -> bool:
+    return cmd[0] in ("sed", "perl") and any(re.match(INPLACE, t) for t in cmd[1:])
+
+
+def _operands(rest: list[str]) -> tuple[list[str], list[str], bool]:
+    """The operands, the target directories (`-t DIR`, `--target-directory`) and whether the options were readable,
+    for cp, mv, install or ln. The values of `-S`, `-m`, `-o`, `-g` and the long value options are dropped.
+    A short cluster holding `t`, or an abbreviated long value option, cannot be read with certainty."""
+    ops, tv, skip, ok = [], [], False, True
+    for i, t in enumerate(rest):
+        name, eq, val = t[2:].partition("=")
+        if skip:
+            skip = False
+        elif t == "--":
+            ops += rest[i + 1:]
+            break
+        elif t.startswith("--"):
+            if name == "target-directory":
+                tv += [val] if eq else rest[i + 1:i + 2]
+            skip = name in VALUE_LONG and not eq
+            ok = ok and (name in VALUE_LONG or not any(v.startswith(name) for v in VALUE_LONG))
+        elif t == "-t":
+            tv, skip = tv + rest[i + 1:i + 2], True
+        elif t.startswith("-") and len(t) > 1 and "t" in t:
+            ok = False
+        elif re.fullmatch(r"-[a-zA-Z]*[Smog]", t):
+            skip = True
+        elif not t.startswith("-"):
+            ops.append(t)
+    return ops, tv, ok
+
+
+def _write_targets(cmd: list[str]) -> list[str]:
+    """The paths one simple command writes or links, other than redirect targets: each writer's file operands."""
     if not cmd:
-        return False
-    name, rest = cmd[0], cmd[1:]
-    if name in ("cd", "pushd"):
-        return any(re.search(GITISH, t) for t in rest)
+        return []
+    name, rest = cmd[0], _args(cmd)
+    out, ok = [], True
+    ops, tv = [t for t in rest if not t.startswith("-")], []
+    if name in ("cp", "mv", "install", "ln"):
+        ops, tv, ok = _operands(rest)
+        out = [] if ok else ["$"]  # an unreadable option leaves the destination unknown
     if name == "dd":
-        return any(t.startswith("of=") and re.search(GITISH, t) for t in rest)
-    if name in ("cp", "mv", "install", "ln"):  # only the destination is written, but a link may point anywhere
-        targets = [t for t in rest if not t.startswith("-")][None if name == "ln" else -1:]
-        targets += [rest[i + 1] for i, t in enumerate(rest[:-1]) if t == "-t"]
-        targets += [t.split("=", 1)[1] for t in rest if t.startswith("--target-directory=")]
-        return any(re.search(GITISH, t) for t in targets)
-    inplace = name in ("sed", "perl") and any(re.match(r"-[^-e]*i|--in-place", t) for t in rest)
-    code = re.fullmatch(r"python[\d.]*|perl|node|ruby", name) and any(re.match(r"-[a-zA-Z]*[ceE]", t) for t in rest)
-    return bool(name in WRITERS or inplace or code) and any(re.search(GITISH, t) for t in rest)
+        out += [t[3:] for t in rest if t.startswith("of=")]
+    elif name in ("cp", "mv", "install"):  # only the destination is written
+        out += tv or ops[-1:]
+    elif name == "ln":  # a link may point anywhere, and a hard link cannot be seen later, so every operand counts
+        srcs = ops if tv or len(ops) < 2 else ops[:-1]
+        dest = (tv or ops[-1:]) if len(ops) > 1 else tv
+        out += dest
+        if any(re.fullmatch(r"-[a-zA-Z]*s[a-zA-Z]*|--symbolic", t) for t in rest):  # relative to the link's directory
+            homes = tv or [p for d in dest for p in (dirname(d) or ".", d)] or ["."]
+            srcs = [s for s in srcs if s.startswith(("/", "~"))] + [join(h, s) for s in srcs for h in homes
+                                                                    if not s.startswith(("/", "~"))]
+        out += srcs
+    elif name in WRITERS:
+        out += ops
+    elif _inplace(cmd):  # drop the script: the value of a code option, else the first operand
+        code, skip, ops = False, False, []
+        for t in rest:
+            if skip:
+                skip = False
+            elif t.startswith("-") and len(t) > 1:
+                skip = t in ("--expression", "--file") or bool(re.fullmatch(r"-[a-zA-Z0-9]*[efE]" if name == "perl" else r"-[a-zA-Z]*[ef]", t))
+                code = code or skip or t.startswith(("--expression=", "--file="))
+            else:
+                ops.append(t)
+        out += ops if code else ops[1:]
+    return out
+
+
+def _writes_git_dir(cmd: list[str]) -> bool:
+    """Whether a command writes to, or enters a git directory or the home git config."""
+    targets = _write_targets(cmd)
+    if cmd:
+        code = re.fullmatch(r"python[\d.]*|perl|node|ruby", cmd[0]) and any(re.match(r"-[a-zA-Z]*[ceE]", t) for t in cmd[1:])
+        if cmd[0] in ("cd", "pushd") or cmd[0] in WRITERS or _inplace(cmd) or code:
+            targets += cmd[1:]
+    return any(re.search(GITISH, t) for t in targets)
+
+
+def _cd(cmd: list[str], bases: tuple[str, ...]) -> tuple[str, ...] | None:
+    """The directories the shell may be in after a `cd`, `pushd` or `popd`: the old ones plus the new, or `None` when unknown."""
+    name, rest = cmd[0], _args(cmd)
+    ops = [t for t in rest if not re.fullmatch(r"-[a-zA-Z@]+|--", t)]
+    op = ops[0] if ops else None
+    if name == "popd" or len(ops) > 1 or name == "pushd" and (op is None or any(re.fullmatch(r"-\w*n\w*", t) for t in rest)) \
+            or op and (re.fullmatch(r"[-+]\d*", op) or re.search(f"{UNRESOLVED}|{GLOB}", op)):
+        return None
+    to = realpath if any(re.fullmatch(r"-[a-zA-Z]*P[a-zA-Z]*", t) for t in rest) else normpath
+    try:
+        merged = tuple(dict.fromkeys((*bases, *(to(join(b, expanduser(op or "~"))) for b in bases))))
+    except ValueError:
+        return None
+    return merged if len(merged) <= MAX_BASES else None
+
+
+def _bases(parts: list[list[str]], start: tuple[str, ...] | None) -> list[tuple[str, ...] | None]:
+    """The directories the shell may be in before each command, then after the last. A `cd` that may not run
+    (`false && cd x`, a subshell, a pipeline) still adds its result, so a relative target must pass in all."""
+    sets = [start]
+    for argv in parts:
+        cmd = (_program(argv) or ([],))[0]
+        now = sets[-1]
+        if now and cmd and cmd[0] in ("cd", "pushd", "popd"):
+            now = _cd(cmd, now)
+        elif now and cmd and re.search(r"\b(cd|pushd|popd)\b" + "|[$`]" * (cmd[0] == "eval"), _nested(cmd) or ""):  # `eval` runs in this shell
+            now = None
+        sets.append(now)
+    return sets
+
+
+def _write_rule(targets: list[str], bases: tuple[str, ...] | None, fence: tuple[str, list[str]]) -> str | None:
+    """The hint for the first write target that resolves outside `fence` (worktree, allowed dirs) or cannot be
+    resolved, else `None`. Relative targets must pass from every base; a glob must pass for every current match."""
+    for t in (t.rstrip(")`") for t in targets):  # the text of an unquoted `$(...)` ends its last word
+        if not t or re.fullmatch(DEV_TARGET, t):
+            continue
+        if t.startswith(("/proc/", "/dev/")):  # `/proc/self/cwd` and `/dev/fd/../cwd` reach the working directory
+            return UNRESOLVED_WRITE_HINT
+        relative = not t.startswith(("/", "~"))
+        if re.search(UNRESOLVED, t) or relative and bases is None:
+            return UNRESOLVED_WRITE_HINT
+        star = re.search(GLOB, t)
+        for base in bases if relative else (None,):
+            paths = [t]
+            if star:
+                head, slash, _ = t[:star.start()].rpartition("/")
+                if (real := _resolved(head + slash, base)) is None or _outside(real, *fence):
+                    return OUTSIDE_WRITE_HINT  # an outside prefix is never walked
+                paths = list(islice(iglob(join(base or "", expanduser(t))), MAX_GLOB + 1)) or [t]
+                if len(paths) > MAX_GLOB:
+                    return UNRESOLVED_WRITE_HINT
+            if any((real := _resolved(p, base)) is None or _outside(real, *fence) for p in paths):
+                return OUTSIDE_WRITE_HINT
+    return None
 
 
 def _nested(cmd: list[str]) -> str | None:
@@ -349,7 +489,7 @@ def _reject_rule(argv: list[str]) -> str | None:
     prog = _program(argv)
     if prog is None:
         return WRAPPER_HINT
-    if _writes_git_dir(argv, prog[0]):
+    if _writes_git_dir(prog[0]):
         return GIT_DIR_HINT
     if hint := _git_rule(*prog):
         return hint
@@ -407,6 +547,7 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
     allowed_dirs = list(getattr(policy, "allowed_dirs", []))
     grant_for = getattr(policy, "grant_for", lambda cwd, argv: None)
     root, cwd = request.get("root"), request.get("cwd")
+    fence = (realpath(root), [realpath(d) for d in allowed_dirs]) if root else None
 
     if len(request.get("args") or "") > MAX_TOOL_ARGS:
         return STOP, "forbidden", f"tool arguments over {MAX_TOOL_ARGS} characters"
@@ -435,10 +576,10 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
     granted: list[str] = []
     rejected: tuple[str, str] | None = None
 
-    def nested(inner: str) -> tuple[str, str, str] | None:
+    def nested(inner: str, bases: tuple[str, ...] | None) -> tuple[str, str, str] | None:
         """Decide a shell string as a command of its own; a stop or deny ends the request, a reject is kept."""
         nonlocal rejected
-        verdict, kind, detail = decide({**request, "command": inner, "_depth": depth + 1}, policy)
+        verdict, kind, detail = decide({**request, "command": inner, "_depth": depth + 1, "_bases": bases}, policy)
         if verdict == REJECT:
             rejected = rejected or (kind, detail)
         elif kind == "grant":
@@ -460,8 +601,15 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
         except Unparsable:
             if why := _rough_rule(text, forbidden):
                 return STOP, "forbidden", f"here-document body: {why}"
-    for inner in _substitutions(strip_heredocs(request["command"])):
-        if inner and (verdict := nested(inner)):
+    start = request["_bases"] if "_bases" in request else (cwd or root,) if root else None
+    bases_at = _bases(parts, start)
+    clean = strip_heredocs(request["command"])
+    redirects = redirect_targets(clean.replace("\\\n", " "))  # joined as `segments` joins; every unquoted `>`, glued or not
+    if hint := (_write_rule(redirects, bases_at[-1], fence) if root else None) or (
+            GIT_DIR_HINT if any(re.search(GITISH, t) for t in redirects) else None):
+        rejected = ("rejected", hint)
+    for inner in _substitutions(clean):
+        if inner and (verdict := nested(inner, bases_at[-1])):
             return verdict
     for n, argv in enumerate(parts):
         text = " ".join(argv).translate(NEWLINES)
@@ -469,6 +617,13 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
             return STOP, "outside", f"cd {argv[1]}"
         if why := _first(deny, text):
             return DENY, "denied", why
+        prog = _program(argv)
+        if root and not rejected:  # before the grant check, so a grant never lifts a segment's own write
+            cmd = prog[0] if prog else []
+            targets = _write_targets(cmd)
+            targets += [t for t in _args(cmd) if cmd[0] in MAKERS and not t.startswith("-")] if cmd else []
+            if hint := _write_rule(targets, bases_at[n], fence):
+                rejected = ("rejected", hint)
         why = _segment_rule(argv, forbidden)
         unlisted = mode == "allowlist" and not any(argv[: len(p)] == p for p in allow)
         if why or unlisted:
@@ -477,12 +632,9 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
                                    getattr(grant, "id", grant)))
                 continue
             return STOP, "forbidden" if why else "unlisted", why or text
-        prog = _program(argv)
         inner = _nested(prog[0]) if prog and prog[0] else None
-        if inner is not None and (verdict := nested(inner)):
+        if inner is not None and (verdict := nested(inner, bases_at[n])):
             return verdict
-        if n and parts[n - 1][-1] in (">", ">>") and re.search(GITISH, argv[0]):  # `>|` splits into two segments
-            rejected = rejected or ("rejected", GIT_DIR_HINT)
         if not rejected and (hint := _reject_rule(argv)):  # a later forbidden segment still stops
             rejected = ("rejected", hint)
     if rejected:

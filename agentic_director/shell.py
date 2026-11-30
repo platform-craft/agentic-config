@@ -177,3 +177,68 @@ def segments(command: str, bodies: list[str] | None = None) -> list[list[str]]:
     if current:
         result.append(current)
     return result
+
+
+def _word(text: str, i: int) -> tuple[str, int]:
+    """The shell word at `i` with quotes and escapes removed, and where it ends."""
+    out, quote = [], ""
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and quote != "'" and i + 1 < len(text):
+            out.append(text[i + 1])
+            i += 2
+            continue
+        if quote:
+            if c == quote:
+                quote = ""
+            else:
+                out.append(c)
+        elif c in "'\"":
+            quote = c
+        elif c in " \t\n;&|<>()":
+            break
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out), i
+
+
+def redirect_targets(text: str) -> list[str]:
+    """The word after every unquoted `>` in `text` (here-document bodies and comments already dropped).
+
+    Covers `>`, `>>`, `>|`, `>&file`, `&>` and `n>`, glued to the word before or not. `>&` followed by a number or
+    `-` copies a descriptor and names no file. zsh `>!` and fish `>?` also name the word after the mark. `>(cmd)` is a process substitution, decided as a command of its own.
+    """
+    out, i, quote = [], 0, ""
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and quote != "'":
+            i += 2
+        elif quote:
+            quote = "" if c == quote else quote
+            i += 1
+        elif c in "'\"":
+            quote = c
+            i += 1
+        elif c == ">":
+            while text[i:i + 1] in (">", "|"):
+                i += 1
+            dup = text[i:i + 1] == "&"
+            i += dup
+            clobber = text[i:i + 1] in ("!", "?")  # zsh `>!`, fish `>?` write the next word; bash reads a word `!` or a glob
+            gap = i
+            while text[i:i + 1] in (" ", "\t"):
+                i += 1
+            word, i = _word(text, i)
+            if word and not (dup and re.fullmatch(r"\d+|-", word)):
+                out.append(word)
+            if clobber:
+                while text[i:i + 1] in (" ", "\t"):
+                    i += 1
+                word, i = _word(text, i)
+                out.append(word)
+            elif not word and i > gap and text[i:i + 1] == "(":
+                out.append("$(")  # zsh `> (sub)/..`: not a process substitution, cannot be checked
+        else:
+            i += 1
+    return out

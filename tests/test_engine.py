@@ -5,7 +5,8 @@ import tempfile
 import time
 import unittest
 
-from agentic_director.engine import DENY, MAX_TOOL_ARGS, ONCE, REJECT, STOP, decide
+from agentic_director.engine import (DENY, MAX_TOOL_ARGS, ONCE, OUTSIDE_WRITE_HINT, REJECT, STOP, UNRESOLVED_WRITE_HINT,
+                                     decide)
 from agentic_director.shell import segments
 
 ROOT = "/home/u/dev/proj/impl_x"
@@ -295,6 +296,126 @@ class FilePaths(unittest.TestCase):
 
     def test_relative_path_inside_passes(self):
         self.assertEqual(self.write("src/f")[0], ONCE)
+
+
+class ShellWrites(unittest.TestCase):
+    """A shell write must land in the worktree or an allowed directory; `@` stands for a directory outside both."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = os.path.realpath(self.tmp.name)
+        self.root, self.O, self.A = (os.path.join(base, d) for d in ("wt", "elsewhere", "allowed"))
+        for d in (os.path.join(self.root, "sub", "deep"), self.O, self.A):
+            os.makedirs(d)
+        os.symlink(self.O, os.path.join(self.root, "link"))
+
+    def run_cmd(self, cmd, cwd=None, allowed=(), policy=None, harness="claude"):
+        class P:
+            allowed_dirs = list(allowed)
+            deny = getattr(policy, "deny", [])
+            forbidden = getattr(policy, "forbidden", [])
+            grant_for = getattr(policy, "grant_for", lambda self, cwd, argv: None)
+        cwd = cwd or self.root
+        return decide({"harness": harness, "label": "A", "cwd": cwd, "root": self.root, "tool": "bash",
+                       "command": cmd.replace("@", self.O)}, P())
+
+    def check(self, cmds, expected, **kw):
+        for cmd in cmds:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.run_cmd(cmd, **kw)[0], expected)
+
+    def outside(self, cmds, **kw):
+        for cmd in cmds:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.run_cmd(cmd, **kw)[:3], (REJECT, "rejected", OUTSIDE_WRITE_HINT))
+
+    def unresolved(self, cmds, **kw):
+        for cmd in cmds:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.run_cmd(cmd, **kw)[:3], (REJECT, "rejected", UNRESOLVED_WRITE_HINT))
+
+    def test_each_writer_form_outside_is_rejected(self):
+        self.outside(["echo x > @/f", "echo x >>@/f", "echo x 2> @/f", "echo x &> @/f", "echo x >| @/f",
+                      "echo x >&@/f", "echo x 3>@/f", "exec 3>@/f", "echo x | tee -a @/f", "truncate -s 0 @/f",
+                      "cp a @/f", "mv a @/", "install -m 644 a @/f", "cp -t @ a", "cp --target-directory=@ a",
+                      "cp a @/f 2>/dev/null", "cp a @/f 2> err.log", "ln -s a @/l", "ln ~/.bashrc x",
+                      "ln -s /usr/bin/python3 py", "ln -s ~ h", "dd if=a of=@/f", "sed -i s/a/b/ @/f",
+                      "sed -i '/x/d' @/f", "sed -i -e s/a/b/ @/f", "perl -pi -e 's/a/b/' @/f",
+                      "touch @/f", "mkdir -p @/d", "rm -f @/f", "rmdir @/d", "echo x > ~/.bashrc",
+                      "tee ~/.claude/settings.json", "echo x > ../elsewhere/f", "cp f /elsewhere/agentic_director/__init__.py",
+                      "echo hi>@/f", "echo hi>>@/f", "ls>@/f", "echo hi>~/.bashrc", "cp --target-directory @ a",
+                      "mv a @/x -S bak", "install a @/x -m 644", "ln -s a @/l -f", "install -- a -m @/x",
+                      'echo x"">@/f', "echo ''hi>@/f''", 'echo ""hi>@/f""', "echo 'hi>@/f'; echo h\\i>@/f", "echo done>&@/f",
+                      "echo hi>|@/f", "echo y # 'a'\necho h\\i>@/f", 'echo hi >"@/f"', "echo 3<>@/f",
+                      "exec {fd}>@/f", "bash -c \"echo ''hi>@/f''\""])
+
+    def test_writes_inside_allowed_and_to_dev_pass(self):
+        os.makedirs(os.path.join(self.root, "build"))
+        self.check(["echo x > f", "echo x >> sub/f", "tee f", "cp /etc/hosts sub/x", "ln -s a b", "ln a b",
+                    "sed -i '/^x/d' f", "perl -pi -e 's/a/b/' f", "mkdir -p build/x", "rm -f a.txt",
+                    "dd if=/dev/zero of=f", "ls 2>/dev/null", "echo x >/dev/stdout", "echo x >/dev/stderr",
+                    "echo x >/dev/fd/3", "echo x >/dev/tty", "ls &>/dev/null", "x=$(git rev-parse HEAD 2>/dev/null)",
+                    "x=`ls 2>/dev/null`", "cat > n.md <<'EOF'\nx\nEOF", "echo '> quote' >> notes.md",
+                    "cp *.py sub/", "make 2>&1 | tail", "ln -s ../a sub/b", "ln -s a sub/"], ONCE)
+        self.check([f"echo x > {self.A}/f"], ONCE, allowed=[self.A])
+
+    def test_fd_duplication_is_not_a_file(self):
+        self.check(["make 2>&1", "cmd >&2", "cmd 2>&-", "make 2>&1 | tee build.log", "cd sub && x=$(cmd 2>&1)",
+                    "cd - && x=$(cmd 2>&1)"], ONCE)
+
+    def test_quoted_text_with_a_greater_than_is_not_a_redirect(self):
+        self.check(["echo 'a>b'", 'echo "x>$HOME"', 'git commit -m "fix a->b"', "echo 'a>b' > f", "cp -t sub a",
+                    "mv a sub/x -S bak", "install a sub/x -m 644", "echo hi>f", "echo hi>&2"], ONCE)
+        for cmd in ("echo hi>.git/x", "echo ''hi>.git/x''", "echo x >| .git/x"):
+            self.assertEqual(self.run_cmd(cmd)[:2], (REJECT, "rejected"), cmd)
+
+    def test_symlink_escape_is_rejected(self):
+        self.outside(["echo x > link/f", "cp a link/", "echo x > link/../x", "cd -P link && echo x > f"])
+        self.outside(["ln -s ../elsewhere/x ../h && echo >> ../h"], cwd=os.path.join(self.root, "sub"))
+        self.check(["ln -s ../a sub/b"], ONCE)
+
+    def test_unresolvable_targets_are_rejected(self):
+        self.unresolved(["echo x > $D/f", 'echo x > "$f"', "echo x > `pwd`/f", "echo x > $(pwd)/f",
+                         "tee ~root/x", "tee {@/a,b}", "cd - && echo x > f", 'cd "$D" && echo x > f',
+                         "cd l* && echo x > f", "cp -t@ a", "cp -vt@ a", "ln -vst@ a", "cp --target=@ a", "cp --t=@ a",
+                         "cp --target @ a", "install a @/x --mo 644", 'x="cd .."; eval "$x"; echo y > f', "cd wt @ && echo x > f", "echo x > =claude", "eval cd .. && echo x > f",
+                         "eval 'cd ..'; echo x > f", "bash -c 'cd sub'; echo x > f", "pushd && echo x > f", "pushd -n sub && echo x > f", "popd; echo x > f",
+                         "cd a; cd b; cd c; cd d; cd e; cd f; cd g; cd h; cd i; echo x > f"])
+
+    def test_globs_resolve_against_what_they_match(self):
+        for d in ("sub/a.o", "link/b"):
+            open(os.path.join(self.root, d), "w").close()
+        self.check(["rm -f sub/*.o", "rm -f nomatch*"], ONCE)
+        self.outside(["rm -f link/*", "rm -f link/nomatch*", "rm -f /*/*/*/nomatch", "rm -f @/*"])
+
+    def test_cd_candidates(self):
+        self.check(["cd sub && echo x > f", "cd sub && cd deep && echo x > f"], ONCE)
+        self.outside(["cd .. && echo x > f", "cd ../.. && echo x > .bashrc", "(cd .. && echo x > f)",
+                      "false && cd sub/deep; echo x > ../../f", "cd sub/deep | true; echo x > ../../f",
+                      "(cd sub/deep); echo x > ../../f", "cd sub; cd ..; echo x > f"])
+
+    def test_nested_shells_and_substitutions_reach(self):
+        self.outside(["bash -c 'echo x > @/f'", 'sh -c "tee @/f"', "eval echo x \\> @/f", 'echo "$(echo x > @/f)"',
+                      "cd .. && bash -c 'echo x > f'", 'cd .. && echo "$(echo x > f)"'])
+        self.check(["bash -c 'echo x > f'", "cd sub && bash -c 'echo x > f'"], ONCE)
+
+    def test_grants_deny_and_stops_beside_an_outside_write(self):
+        class P:
+            forbidden = [r"^nohup java\b", r"^nohup bash\b"]
+            deny = [r"^badcmd\b"]
+
+            def grant_for(self, cwd, argv):
+                return {"id": "g1"} if argv[:2] in (["nohup", "java"], ["nohup", "bash"]) else None
+        self.assertEqual(self.run_cmd("nohup java -cp x Main > @/f", policy=P())[:2], (REJECT, "rejected"))
+        self.assertEqual(self.run_cmd("nohup bash -c 'echo x > @/f'", policy=P()), (ONCE, "grant", "g1"))  # known gap
+        self.assertEqual(self.run_cmd("echo x > @/f; git push --force origin x")[0], STOP)
+        self.assertEqual(self.run_cmd("echo x > @/f; badcmd", policy=P())[0], DENY)
+
+    def test_both_harnesses(self):
+        for harness in ("claude", "opencode"):
+            self.assertEqual(self.run_cmd("echo x > @/f", harness=harness)[0], REJECT)
+            self.assertEqual(self.run_cmd("echo x > f", harness=harness)[0], ONCE)
 
 
 class Decide(unittest.TestCase):
@@ -631,7 +752,7 @@ class WrappedCommands(unittest.TestCase):
             self.assertEqual(bash(cmd)[0], ONCE, cmd)
 
     def test_reads_of_git_paths_pass(self):
-        for cmd in ("bash -c 'cat .git/HEAD'", "cp .git/config /tmp/x", "cp -t build src.txt"):
+        for cmd in ("bash -c 'cat .git/HEAD'", "cp .git/config build/x", "cp -t build src.txt"):
             self.assertEqual(bash(cmd)[0], ONCE, cmd)
         self.assertEqual(bash("cp -t .git/hooks x")[:2], (REJECT, "rejected"))
 
@@ -747,6 +868,51 @@ class McpCalls(unittest.TestCase):
             start = time.perf_counter()
             self.assertEqual(mcp("mcp__gitea__create_file", '{"' + key + '":' + " " * 64000 + "1}")[0], ONCE)
             self.assertLess(time.perf_counter() - start, 0.1)
+
+
+class ContinuationsAndContext(unittest.TestCase):
+    OUT = "/home/u/elsewhere"
+
+    def test_continuation_inside_a_word_or_after_a_redirect_rejects(self):
+        for cmd in ("echo x > \\\n%s/f", "echo x >\\\n%s/f", "echo x >\\\n %s/f",
+                    "echo x > \\\n~/.bashrc", "echo x > ..\\\n/elsewhere/f",
+                    "echo x > .\\\n./elsewhere/f", "rm -f .\\\n./elsewhere/f",
+                    "cp a .\\\n./elsewhere/f"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(bash(cmd.replace("%s", self.OUT))[0], "reject")
+
+    def test_context_is_an_optional_value(self):
+        for tool in ("cp", "mv", "install"):
+            with self.subTest(tool=tool):
+                self.assertEqual(bash(f"{tool} a --context {self.OUT}/x")[0], "reject")
+
+    def test_ordinary_forms_still_pass(self):
+        for cmd in ("cp a b \\\n  build/", "cp --context=x a build/"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(bash(cmd)[0], "once")
+
+
+class ClobberAndOddTargets(unittest.TestCase):
+    OUT = "/home/u/elsewhere"
+
+    def test_clobber_redirects_and_odd_targets_reject(self):
+        for cmd in ("echo x >! ~/.zshrc", "echo x >>! %s/f", "echo x >? %s/f", "zsh -c 'echo x >! ~/.zshrc'",
+                    "mkdir '(' && echo x > '(/../../out/f'", "mkdir '(' && echo x | tee '(/../../out/f'",
+                    "mkdir '(' && cp a '(/../../out/f'", "echo x > (sub)/../../f"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(bash(cmd.replace("%s", self.OUT))[0], "reject")
+
+    def test_proc_and_dev_targets_reject_unread(self):
+        # /proc/self resolves in the engine's process, not the shell's, so the target is never read as a path.
+        for cmd in ("cd .. && echo x > /proc/self/cwd/f", "echo x > /dev/fd/../cwd/f"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(bash(cmd)[:3], (REJECT, "rejected", UNRESOLVED_WRITE_HINT))
+
+    def test_ordinary_forms_still_pass(self):
+        for cmd in ("echo x >! out.txt", "cat <(ls) > out.txt", "diff <(a) <(b)", "ls 2>/dev/null",
+                    "echo x >/dev/stderr", "echo x >/dev/fd/3", "ls 2>&1"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(bash(cmd)[0], "once")
 
 
 if __name__ == "__main__":
