@@ -29,7 +29,7 @@
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           # The package as consumers get it, built from this tree on each shell entry.
-          packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default pkgs.python3 pkgs.git pkgs.uv ];
+          packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default pkgs.python3 pkgs.git pkgs.uv pkgs.ruff ];
         };
       });
     };

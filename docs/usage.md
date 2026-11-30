@@ -39,7 +39,7 @@ The flake in this repository builds the command and gives a dev shell. Its one i
 the build takes `uv_build` from nixpkgs, so it needs no network beyond the Nix store.
 
 ```sh
-nix develop <agentic-config>          # agentic-director, python3, git and uv
+nix develop <agentic-config>          # agentic-director, python3, git, uv and ruff
 nix run <agentic-config> -- --help    # run once without installing
 nix build <agentic-config> --out-link ~/.local/state/agentic-director/current
 ```
@@ -51,6 +51,12 @@ directory nor the user site folder on `sys.path`, so it needs no `-P` or `-s`. T
 ```sh
 AGENTIC_DIRECTOR_CONFIG=… ~/.local/state/agentic-director/current/bin/agentic-director claude-hook || { echo 'agentic-director: hook did not start' >&2; exit 2; }
 ```
+
+The dev shell lints the Python sources with `ruff check .`. The dev shell and CI must use the
+same ruff version, from the nixpkgs revision in `flake.lock`. Raise the CI pin when the lock
+moves. The rule baseline lives in `pyproject.toml` and passes with no findings today. A rule
+change must keep it clean, so widening it is a deliberate change. State the reason for each
+added rule.
 
 A consumer that takes agentic-config with `flake = false` (see Consumer dev shell) never reads this
 flake. It keeps the `PYTHONPATH` form above.

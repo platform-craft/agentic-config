@@ -124,7 +124,7 @@ class HookTest(unittest.TestCase):
         for leaked in ("SECRETVALUE123", "MARKERTEXT", "MCPBODY456", "git status"):
             self.assertNotIn(leaked, text)
         lines = [json.loads(line) for line in text.splitlines()]
-        self.assertEqual([l["verdict"] for l in lines], ["stop", "once", "once"])
+        self.assertEqual([entry["verdict"] for entry in lines], ["stop", "once", "once"])
         self.assertEqual(lines[0]["kind"], "forbidden")
 
     def test_new_log_is_private(self):
