@@ -103,6 +103,45 @@ class HereDocumentEvasions(unittest.TestCase):
         self.assertStops(f"echo $'\\''\n{PUSH}\necho \\'")
 
 
+class HereDocumentBodyBackstop(unittest.TestCase):
+    def test_continued_or_unreadable_body_lines_still_stop(self):
+        for body in ("git push \\\n--force origin x", "git push --for\\\nce origin x", "git push origin \\\nmain",
+                     "rm -r \\\n-f /", "git push $'--force' origin x", "echo 'a\n'; git push --force origin x"):
+            shell = "sh" if "origin \\\nmain" in body else "bash"
+            verdict = bash(f"{shell} <<'EOF'\n{body}\nEOF")
+            self.assertEqual(verdict[:2], (STOP, "forbidden"), repr(body))
+
+    def test_security_review_forms_stop(self):
+        for cmd in ("bash <<'EOF'\n# note \\\ngit push --force origin x\nEOF",
+                    "cat <<'A' && bash <<'B'\necho '\nA\ngit push --force origin x\n# '\nB",
+                    "bash <<'EOF'\nbash <<'X'\ngit push --force origin x\nX\nEOF",
+                    "cat <<'A' && bash <<'B'\nhello\nA\ngit push --force origin x\nB",
+                    "bash <<'EOF'\necho don't; git push --force origin x\nEOF"):
+            self.assertEqual(bash(cmd)[:2], (STOP, "forbidden"), repr(cmd))
+
+    def test_deny_pattern_matches_across_a_newline_in_an_argument(self):
+        class P:
+            deny = [r"^git reset .*--hard"]
+        verdict = decide({"cwd": ROOT, "root": ROOT, "command": "git reset 'a\n' --hard"}, P())
+        self.assertEqual(verdict[0], DENY)
+
+    def test_apostrophe_message_is_still_accepted(self):
+        self.assertEqual(bash("git commit -F - <<'EOF'\ndon't panic\nEOF")[0], ONCE)
+
+    def test_harmless_bodies_are_still_accepted(self):
+        self.assertEqual(bash("cat <<'EOF'\nhello \\\nworld\nEOF")[0], ONCE)
+        self.assertEqual(bash("python3 <<'EOF'\nprint(1)\nEOF")[0], ONCE)
+
+
+class NewlineInArgument(unittest.TestCase):
+    def test_newline_in_a_quoted_argument_does_not_hide_a_flag(self):
+        for cmd in ("git push 'a\n' --force origin x", "git push 'a\n--force' origin x"):
+            self.assertEqual(bash(cmd)[:2], (STOP, "forbidden"), repr(cmd))
+
+    def test_multiline_commit_message_is_accepted(self):
+        self.assertEqual(bash("git commit -m 'a\nb'")[0], ONCE)
+
+
 class SecurityRegressions(unittest.TestCase):
     def test_hidden_command_strings_stop(self):
         for cmd in (f"cat <<\"E\"OF\nx\nEOF\n{PUSH}\nE",

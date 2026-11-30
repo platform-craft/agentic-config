@@ -114,6 +114,9 @@ SECRET_TEXT = [
 ]
 
 
+NEWLINES = str.maketrans("\n\r", "  ")
+
+
 def _first(patterns: list[str], text: str, flags: int = 0) -> str | None:
     return next((p for p in patterns if re.search(p, text, flags)), None)
 
@@ -210,7 +213,7 @@ def _git_forms(argv: list[str]) -> list[list[str]]:
 def _segment_rule(argv: list[str], forbidden: list[str]) -> str | None:
     """The forbidden pattern a command matches, read as written and again with wrappers and options stripped."""
     for form in _git_forms(argv):
-        text = " ".join(form)
+        text = " ".join(form).translate(NEWLINES)  # a newline in an argument must not end a `.*` match
         if form[0] in ("sudo", "doas"):
             return "privilege escalation"
         if form[:2] == ["git", "merge"]:
@@ -449,19 +452,19 @@ def decide(request: dict, policy=None) -> tuple[str, str, str]:
         if why := _rough_rule(request["command"], forbidden):  # a forbidden command must not hide in bad syntax
             return STOP, "forbidden", f"in unreadable command: {why}"
         return REJECT, "unparsable", str(e)  # the detail says how to rewrite it
-    for line in bodies:  # backstop: a dropped body that looks like a forbidden command goes to the human
+    for text in ["\n".join(bodies).replace("\\\n", ""), *bodies] if bodies else []:  # backstop: joined as a shell reads it, and line by line
         try:
-            body_parts = segments(line)
+            for argv in segments(text):
+                if why := _segment_rule(argv, forbidden):
+                    return STOP, "forbidden", f"here-document body: {why}"
         except Unparsable:
-            continue
-        for argv in body_parts:
-            if why := _segment_rule(argv, forbidden):
+            if why := _rough_rule(text, forbidden):
                 return STOP, "forbidden", f"here-document body: {why}"
     for inner in _substitutions(strip_heredocs(request["command"])):
         if inner and (verdict := nested(inner)):
             return verdict
     for n, argv in enumerate(parts):
-        text = " ".join(argv)
+        text = " ".join(argv).translate(NEWLINES)
         if argv[0] in {"cd", "pushd"} and len(argv) > 1 and _outside(argv[1], root, allowed_dirs):
             return STOP, "outside", f"cd {argv[1]}"
         if why := _first(deny, text):
