@@ -199,7 +199,8 @@ the worktree). The grants file holds machine paths, so keep it outside the repos
 
 Each harness reads its own permission file. Copied deny lists drift apart, and agents stop at
 prompts for routine checks. The composer writes all three files from the shared templates in
-`core/harness/` and one table in your repository.
+`core/harness/` and one table in your repository. An activated consumer also gets role wrappers (see
+**Run it**).
 
 | Target | File | What the composer owns |
 |---|---|---|
@@ -328,7 +329,8 @@ rules are in the docstring of `scripts/compose_harness.py`.
 
 ### Run it
 
-Run the composer from the repository root after you change `[harness]` or `languages`:
+Run the composer from the repository root after you change `[harness]` or `languages`, or after you
+activate `.agentic/upstream`:
 
 ```
 $ python3 <agentic-config>/scripts/compose_harness.py
@@ -378,9 +380,15 @@ prefix_rule(
 )
 ```
 
+An activated consumer also gets role wrappers. When `.agentic/upstream` is the upstream tree the composer runs
+from, the composer writes one `.claude/agents/<role>.md` per wrapper in the upstream `.claude/agents/` folder.
+It rewrites every backticked `core/` path to `.agentic/upstream/core/`. The wrapper stage runs with or without
+a `[harness]` table.
+
 ### Check for drift
 
-CI runs the composer with `--check`. It writes nothing. It prints each file that differs:
+CI runs the composer with `--check`. It writes nothing. The composer reports wrapper drift like any other
+output. It prints each file that differs:
 
 ```
 $ python3 <agentic-config>/scripts/compose_harness.py --check
@@ -390,7 +398,7 @@ compose_harness: 3 files, 1 drifted
 
 | Exit code | Meaning |
 |---|---|
-| 0 | The composer wrote the files, or they are in sync, or the repository has no `[harness]` table. |
+| 0 | The composer wrote the files, or they are in sync, or the repository has no `[harness]` table and no `.agentic/upstream` activation. |
 | 1 | `--check` found drift. The composer writes nothing. |
 | 2 | An error, such as a bad token or a hand-set OpenCode permission. The composer writes nothing. |
 
@@ -436,6 +444,8 @@ It must name its own selected upstream role in its body, not only a project role
 Every shared role except `principal` and `director` must have a consumer Claude wrapper.
 Partial Claude role installations therefore fail this check.
 The activation boundary can be a symlink. Inner shared role folders, shared role files, and Claude wrapper folders cannot be symlinks.
+
+Run the composer before this check. It writes each consumer wrapper. Hand-write none of them.
 
 Exit code 0 means no problems. Exit code 1 means the checker found missing, unreadable, or invalid inputs.
 

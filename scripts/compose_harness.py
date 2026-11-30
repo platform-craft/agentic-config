@@ -3,7 +3,11 @@
 Usage: python3 <agentic-config>/scripts/compose_harness.py [--root <repo>] [--check]
 
 The consumer's tracked .agentic/agentic.toml holds the [harness] table; the composer reads no local overlay.
-Exit 0: files written or already in sync, or no [harness] table. Exit 1: --check found drift; nothing written.
+Activated consumers also get .claude/agents/<role>.md: one per wrapper in this repository's .claude/agents/ except
+principal and director, every backticked core/ path rewritten to .agentic/upstream/core/. The wrapper stage runs
+with or without a [harness] table.
+Exit 0: files written or already in sync, or nothing to do (no [harness] table and no .agentic/upstream activation).
+Exit 1: --check found drift; nothing written.
 Exit 2: an error; every error is printed. A composing error writes nothing. A failed write can leave some outputs
 replaced; the error lists them, and a rerun reconciles.
 
@@ -80,6 +84,11 @@ LANGUAGES = TEMPLATES.parent / "languages"
 LANGUAGE = re.compile(r"[a-z][a-z0-9-]*")
 FRAGMENT_KEYS = {"shell": ("deny",), "claude": ("deny", "ask"), "opencode": ("reader_deny", "tail")}
 CONFIG = ".agentic/agentic.toml"
+ACTIVATION = ".agentic/upstream"
+AGENTS_DIR = ".claude/agents"
+UPSTREAM_AGENTS = Path(__file__).resolve().parents[1] / AGENTS_DIR
+UNWRAPPED = ("principal", "director")  # same set as UNWRAPPED in scripts/check_references.py (frozen)
+CORE_REF = re.compile(r"`(core/[^`]*)`")
 CLAUDE = ".claude/settings.json"
 OPENCODE = ".opencode/opencode.json"
 CODEX = ".codex/rules/agentic.rules"
@@ -586,6 +595,25 @@ def compose_codex(h: Harness) -> Output:
     return Output(CODEX, header + text.replace("{branches}", ", ".join(json.dumps(b) for b in h.branches)))
 
 
+def compose_wrappers(root: Path) -> list[Output]:
+    """Consumer role wrappers, empty when root is not an activated consumer tree."""
+    activation = root / ACTIVATION
+    # never write into the composer's own tree, and only the upstream tree this script runs from can install wrappers
+    if (not activation.is_dir() or root == UPSTREAM_AGENTS.parents[1]
+            or (activation / AGENTS_DIR).resolve() != UPSTREAM_AGENTS):
+        return []
+    outputs = []
+    for source in sorted(UPSTREAM_AGENTS.glob("*.md")):
+        if source.stem in UNWRAPPED:
+            continue
+        try:
+            text = source.read_text(encoding="utf-8")
+        except (OSError, ValueError) as e:
+            raise ComposeError([f"{source}: {e}"]) from e
+        outputs.append(Output(f"{AGENTS_DIR}/{source.name}", CORE_REF.sub(r"`.agentic/upstream/\1`", text)))
+    return outputs
+
+
 def compose(root: Path, h: Harness) -> list[Output]:
     """Every output for the listed targets, built in memory; any problem raises ComposeError."""
     problems: list[str] = []
@@ -682,13 +710,17 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root.resolve()
     today = date.today()
     try:
+        wrappers = compose_wrappers(root)
         harness = load_harness(root, today)
         if harness is None:
-            print(f"compose_harness: no [harness] table in {CONFIG}; nothing to do")
-            return 0
-        for warning in stale_tiers(harness, today):
-            print(warning, file=sys.stderr)
-        outputs = compose(root, harness)
+            if not wrappers:
+                print(f"compose_harness: no [harness] table in {CONFIG}; nothing to do")
+                return 0
+            outputs = wrappers
+        else:
+            for warning in stale_tiers(harness, today):
+                print(warning, file=sys.stderr)
+            outputs = compose(root, harness) + wrappers
         drift = drifted(root, outputs)
         if not args.check:
             write_all(root, drift)

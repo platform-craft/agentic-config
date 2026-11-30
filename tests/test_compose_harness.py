@@ -2,7 +2,9 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import re
+import shutil
 import tempfile
 import unittest
 import unittest.mock
@@ -10,6 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "compose_harness.py"
+REPO = SCRIPT.parent.parent
 _spec = importlib.util.spec_from_file_location("compose_harness", SCRIPT)
 compose_harness = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(compose_harness)
@@ -674,6 +677,129 @@ class WriteFailureTest(ComposeCase):
             compose_harness.write_all(self.root, [compose_harness.Output(OUTPUTS[2], "x\n")])
         self.assertIn("resolves outside the repository", ctx.exception.args[0][0])
         self.assertEqual(list(Path(outside.name).iterdir()), [])
+
+
+class ConsumerWrappersTest(ComposeCase):
+    """The plan's T1..T8 plus the own-tree and fake-activation guards: wrapper composing for a consumer
+    activated through .agentic/upstream."""
+
+    WRAPPERS = sorted(p.name for p in (REPO / ".claude" / "agents").glob("*.md"))
+    MINIMAL = {"CLAUDE.md": "# Claude\n", "AGENTS.md": "# Agents\n", "README.md": "# Consumer\n",
+               ".agentic/profile.md": "# Profile\n"}
+
+    def activate(self):
+        (self.root / ".agentic").mkdir(parents=True, exist_ok=True)
+        os.symlink(REPO, self.root / ".agentic" / "upstream")
+
+    def compose_run(self, *args, harness="", publication="", languages='["python"]'):
+        self.write(".agentic/agentic.toml", f'languages = {languages}\n{publication}\n{harness}')
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = compose_harness.main(["--root", str(self.root), *args])
+        self.out, self.err = out.getvalue(), err.getvalue()
+        return code
+
+    def written(self, *args):
+        self.activate()
+        self.assertEqual(self.compose_run(*args), 0, self.err)
+
+    def test_t1_write_without_harness_table(self):
+        self.written()
+        self.assertEqual(len(self.WRAPPERS), 12)
+        for name in self.WRAPPERS:
+            stem = Path(name).stem
+            rendered = (self.root / ".claude" / "agents" / name).read_text(encoding="utf-8")
+            self.assertIsNone(re.search(r"`core/", rendered), name)
+            self.assertIn(f"`.agentic/upstream/core/roles/{stem}.md`", rendered, name)
+            expected = re.sub(r"`(core/[^`]*)`", r"`.agentic/upstream/\1`",
+                              (REPO / ".claude" / "agents" / name).read_text(encoding="utf-8"))
+            self.assertEqual(rendered, expected, name)
+        self.assertEqual([p.name for p in (self.root / ".claude").iterdir()], ["agents"])
+        self.assertEqual(sorted(p.name for p in (self.root / ".claude" / "agents").iterdir()), self.WRAPPERS)
+
+    def test_t2_missing_wrappers_are_drift(self):
+        self.activate()
+        self.assertEqual(self.compose_run("--check"), 1)
+        self.assertIn("drift: .claude/agents/reviewer.md", self.err)
+        self.assertFalse((self.root / ".claude").exists())
+
+    def test_t3_hand_edited_wrapper_is_the_only_drift(self):
+        self.written()
+        edited = self.root / ".claude" / "agents" / "reviewer.md"
+        edited.write_text(edited.read_text(encoding="utf-8") + "hand edit\n", encoding="utf-8")
+        self.assertEqual(self.compose_run("--check"), 1)
+        self.assertEqual([line for line in self.err.splitlines() if line.startswith("drift:")],
+                         ["drift: .claude/agents/reviewer.md; run scripts/compose_harness.py"])
+        self.assertTrue(edited.read_text(encoding="utf-8").endswith("hand edit\n"))
+
+    def test_t4_written_tree_is_in_sync(self):
+        self.written()
+        self.assertEqual(self.compose_run("--check"), 0, self.err)
+        self.assertIn("in sync", self.out)
+
+    def test_t5_consumer_owned_wrapper_survives(self):
+        self.written()
+        extra = self.root / ".claude" / "agents" / "own-agent.md"
+        extra.write_bytes(b"mine\n")
+        self.assertEqual([self.compose_run("--check"), self.compose_run()], [0, 0], self.err)
+        self.assertEqual(extra.read_bytes(), b"mine\n")
+
+    def test_t6_no_activation_writes_nothing(self):
+        self.write(".claude/agents/custom.md", "keep me\n")
+        self.assertEqual(self.compose_run(), 0, self.err)
+        self.assertIn("nothing to do", self.out)
+        self.assertEqual([p.name for p in (self.root / ".claude" / "agents").iterdir()], ["custom.md"])
+
+    def test_t7_harness_and_wrappers_in_one_run(self):
+        self.activate()
+        claude_only = HARNESS.replace('"claude", "opencode", "codex"', '"claude"')
+        self.assertEqual(self.compose_run(harness=claude_only), 0, self.err)
+        self.assertTrue((self.root / OUTPUTS[0]).is_file())
+        self.assertEqual(sorted(p.name for p in (self.root / ".claude" / "agents").iterdir()), self.WRAPPERS)
+        self.assertEqual(self.compose_run("--check", harness=claude_only), 0, self.err)
+
+    def test_t8_reference_check_passes_on_composed_tree(self):
+        self.activate()
+        for name, text in self.MINIMAL.items():
+            self.write(name, text)
+        self.assertEqual(self.compose_run(), 0, self.err)
+        spec = importlib.util.spec_from_file_location("check_references", REPO / "scripts" / "check_references.py")
+        check_references = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(check_references)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = check_references.main(["--root", str(self.root),
+                                          "--upstream-root", str(self.root / ".agentic" / "upstream")])
+        self.assertEqual(code, 0, out.getvalue() + err.getvalue())
+
+    def test_t9_own_repo_copy_with_copy_activation_writes_no_wrappers(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        own = Path(d.name) / "own"
+        shutil.copytree(REPO / ".claude", own / ".claude")
+        shutil.copytree(REPO / "scripts", own / "scripts")
+        shutil.copytree(REPO / ".claude", own / ".agentic" / "upstream" / ".claude")
+        (own / ".agentic" / "agentic.toml").write_text('languages = ["python"]\n', encoding="utf-8")
+        spec = importlib.util.spec_from_file_location("own_compose_harness", own / "scripts" / "compose_harness.py")
+        own_compose = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(own_compose)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = own_compose.main(["--root", str(own)])
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("nothing to do", out.getvalue())
+        for name in self.WRAPPERS:
+            text = (own / ".claude" / "agents" / name).read_text(encoding="utf-8")
+            self.assertNotIn(".agentic/upstream/core/", text, name)
+            self.assertEqual(text, (REPO / ".claude" / "agents" / name).read_text(encoding="utf-8"), name)
+
+    def test_t10_plain_directory_activation_writes_no_wrappers(self):
+        fake = self.root / ".agentic" / "upstream" / "core" / "roles"
+        fake.mkdir(parents=True)
+        (fake / "reviewer.md").write_text("ATTACK\n", encoding="utf-8")
+        self.assertEqual(self.compose_run(), 0, self.err)
+        self.assertIn("nothing to do", self.out)
+        self.assertFalse((self.root / ".claude").exists())
 
 
 if __name__ == "__main__":
