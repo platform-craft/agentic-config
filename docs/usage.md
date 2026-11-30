@@ -404,6 +404,47 @@ publish deny. Branch protection on the host and the watchdog are the real limits
 Answer OpenCode prompts with "once". An "always" reply overrides a deny for the rest of the
 session.
 
+## Reference check (`scripts/check_references.py`)
+
+The reference check finds missing backticked paths, unknown FLOW headings, and invalid Claude role wrappers.
+Run it from this repository with:
+
+```sh
+python3 scripts/check_references.py
+```
+
+A consumer can keep shared files outside its own tree. After shell activation, run this command from the consumer root:
+
+```sh
+python3 .agentic/upstream/scripts/check_references.py \
+  --root . --upstream-root .agentic/upstream
+```
+
+Both path arguments use the command's working directory.
+Without `--upstream-root`, the checker uses only `--root`, which defaults to the checker's repository.
+With `--upstream-root`, `.agentic/upstream` must resolve to that selected tree.
+Missing, broken, or mismatched activation fails the check. The checker neither repairs activation nor searches for another checkout.
+
+Shared FLOW, role, and language documents come from the upstream tree.
+Their backticked paths use that tree's root.
+Consumer documents and Claude wrappers come from the consumer tree.
+Their backticked paths use the consumer root, with no fallback for missing local `core/` paths.
+FLOW section references use the selected upstream FLOW.
+
+Every Claude wrapper must be a regular file with exactly one matching frontmatter `name`.
+It must name its own selected upstream role in its body, not only a project role.
+Every shared role except `principal` and `director` must have a consumer Claude wrapper.
+Partial Claude role installations therefore fail this check.
+The activation boundary can be a symlink. Inner shared role folders, shared role files, and Claude wrapper folders cannot be symlinks.
+
+Exit code 0 means no problems. Exit code 1 means the checker found missing, unreadable, or invalid inputs.
+
+The scanner reads fixed root documents, `.agentic/profile.md`, shared roles and languages, and `.claude/agents/*.md`.
+It does not scan `docs/`, parse general Markdown links, or validate OpenCode or Codex agent discovery.
+Check relative Markdown links and changed documentation examples manually.
+Use each native harness to check its own agent discovery.
+Passing this checker does not prove complete consumer adoption or permission correctness.
+
 ## Claude Code hook (`agentic_director/adapters/claude_hook.py`)
 
 A synchronous PreToolUse hook for Claude Code principals. For each tool call it builds a request

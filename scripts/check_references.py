@@ -40,21 +40,44 @@ class Problem:
         return f"MISSING {self.kind} {self.source} {self.ref}"
 
 
-def documents(root: Path) -> list[str]:
+def documents(root: Path, upstream_root: Path | None = None) -> list[str]:
     """Relative paths of every document the check scans, fixed list first."""
-    found = [p.relative_to(root).as_posix() for g in GLOBS for p in sorted(root.glob(g))]
+    found = []
+    for pattern in GLOBS:
+        owner = upstream_root if upstream_root is not None and pattern.startswith("core/") else root
+        found.extend(p.relative_to(owner).as_posix() for p in sorted(owner.glob(pattern)))
     return [*FIXED, *found]
 
 
-def find_problems(root: Path) -> list[Problem]:
+def find_problems(root: Path, upstream_root: Path | None = None) -> list[Problem]:
     """Every broken reference under root; a missing fixed-list file is a problem, never skipped."""
-    problems = [Problem("file", "", f) for f in FIXED if not (root / f).is_file()]
-    flow = root / "core/FLOW.md"
+    shared = root
+    if upstream_root is not None:
+        activation = root / ".agentic/upstream"
+        try:
+            shared = upstream_root.resolve(strict=True)
+            if not shared.is_dir() or activation.resolve(strict=True) != shared:
+                return [Problem("role", ".agentic/upstream", "activation does not match --upstream-root")]
+        except (OSError, RuntimeError) as exc:
+            return [Problem("role", ".agentic/upstream", f"invalid activation or upstream root: {exc.__class__.__name__}")]
+        if (root / ".agentic").is_symlink():
+            return [Problem("role", ".agentic", "folder is a symlink")]
+    problems = [
+        Problem("file", "", f) for f in FIXED
+        if not ((shared if f.startswith("core/") else root) / f).is_file()
+    ]
+    flow = shared / "core/FLOW.md"
     if not flow.is_file():
         return problems
-    heads = {h.strip() for h in HEADING.findall(flow.read_text(encoding="utf-8"))}
-    for doc in documents(root):
-        path = root / doc
+    try:
+        heads = {h.strip() for h in HEADING.findall(flow.read_text(encoding="utf-8"))}
+    except (OSError, UnicodeError) as exc:
+        return [*problems, Problem("role", "core/FLOW.md", f"unreadable document: {exc.__class__.__name__}")]
+    if upstream_root is not None and not (shared / "core/roles").is_dir():
+        problems.append(Problem("file", "", "core/roles"))
+    for doc in documents(root, shared if upstream_root is not None else None):
+        owner = shared if doc.startswith("core/") else root
+        path = owner / doc
         if not path.is_file():
             continue
         try:
@@ -63,28 +86,29 @@ def find_problems(root: Path) -> list[Problem]:
             problems.append(Problem("role", doc, f"unreadable document: {exc.__class__.__name__}"))
             continue
         for ref in PATH_REF.findall(text):
-            if "/" in ref and not OPTIONAL.search(ref) and not (root / ref).exists():
+            if "/" in ref and not OPTIONAL.search(ref) and not (owner / ref).exists():
                 problems.append(Problem("path", doc, ref))
         for name in SECTION_REF.findall(text):
             if name not in heads:
                 problems.append(Problem("section", doc, repr(name)))
     for folder in (".claude", ".claude/agents", "core", "core/roles"):
-        if (root / folder).is_symlink():
+        owner = shared if folder.startswith("core") else root
+        if (owner / folder).is_symlink():
             problems.append(Problem("role", folder, "folder is a symlink"))
     for wrapper in sorted(root.glob(".claude/agents/*.md")):
-        if not (root / "core/roles" / wrapper.name).exists():
+        if not (shared / "core/roles" / wrapper.name).exists():
             problems.append(Problem("wrapper", wrapper.relative_to(root).as_posix(), ""))
         else:
-            problems += wrapper_problems(root, wrapper)
-    for role in sorted(root.glob("core/roles/*.md")):
+            problems += wrapper_problems(root, wrapper, shared if upstream_root is not None else None)
+    for role in sorted(shared.glob("core/roles/*.md")):
         if role.is_symlink():
-            problems.append(Problem("role", role.relative_to(root).as_posix(), "role file is a symlink"))
+            problems.append(Problem("role", role.relative_to(shared).as_posix(), "role file is a symlink"))
         if role.stem not in UNWRAPPED and not (root / ".claude/agents" / role.name).is_file():
-            problems.append(Problem("role", role.relative_to(root).as_posix(), "no wrapper in .claude/agents"))
+            problems.append(Problem("role", role.relative_to(shared).as_posix(), "no wrapper in .claude/agents"))
     return problems
 
 
-def wrapper_problems(root: Path, wrapper: Path) -> list[Problem]:
+def wrapper_problems(root: Path, wrapper: Path, upstream_root: Path | None = None) -> list[Problem]:
     """A wrapper is a regular file whose frontmatter `name:` and every role reference name its own role.
 
     A role reference is any `roles/<x>.md` path in the file (extra slashes, `./`, any case, `.local`), backticked or
@@ -107,6 +131,17 @@ def wrapper_problems(root: Path, wrapper: Path) -> list[Problem]:
     own = re.compile(rf"(?:\.agentic/upstream/)?core/roles/{re.escape(stem)}\.md")
     if refs != {stem} or not own.search(text, front.end()):
         problems.append(Problem("role", rel, f"does not name core/roles/{stem}.md alone (names {sorted(refs)})"))
+    if upstream_root is not None:
+        shared_path = re.compile(
+            rf"(?<![\w./-])[\w./-]*core/+(?:\./+)*{ROLE_REF.pattern}", ROLE_REF.flags,
+        )
+        shared_refs = [match.group(0) for match in shared_path.finditer(text[front.end():])]
+        try:
+            expected = (upstream_root / "core/roles" / wrapper.name).resolve(strict=True)
+            if not shared_refs or any((root / ref).resolve(strict=True) != expected for ref in shared_refs):
+                problems.append(Problem("role", rel, "shared role reference does not resolve to selected upstream role"))
+        except (OSError, RuntimeError) as exc:
+            problems.append(Problem("role", rel, f"invalid shared role reference: {exc.__class__.__name__}"))
     if len(NAME_KEY.findall(front.group(1))) != 1 or NAME_FIELD.findall(front.group(1)) != [stem]:
         problems.append(Problem("role", rel, f"name field is not {stem}"))
     return problems
@@ -116,13 +151,16 @@ def main(argv: list[str] | None = None) -> int:
     """Run the check; exit 0 when clean, 1 on any problem."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
-    root = parser.parse_args(argv).root
-    problems = find_problems(root)
+    parser.add_argument("--upstream-root", type=Path, help="activated upstream tree at <root>/.agentic/upstream")
+    args = parser.parse_args(argv)
+    root = args.root
+    problems = find_problems(root, args.upstream_root)
     for p in problems:
         print(p, file=sys.stderr if p.kind == "file" else sys.stdout)
-    if not (root / "core/FLOW.md").is_file():
+    shared = args.upstream_root if args.upstream_root is not None else root
+    if not (shared / "core/FLOW.md").is_file():
         return 1
-    count = len(documents(root))
+    count = len(documents(root, args.upstream_root))
     print(f"reference check: {count} files,", f"{len(problems)} problems" if problems else "ok")
     return 1 if problems else 0
 
