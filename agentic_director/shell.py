@@ -9,9 +9,25 @@ OPERATOR_CHARS = ";&|\n"
 HEREDOC = re.compile(
     r"(-?)[ \t]*(?:(['\"])([A-Za-z_][A-Za-z0-9_]*)\2|\\?([A-Za-z_][A-Za-z0-9_]*))(?=[\s;&|<>()]|$)")
 
+HEREDOC_OP_LEN = 2  # exactly two `<` characters form the here-document operator
+
 # Constructs whose quoting or context this scanner does not model; a `<<` after one is unparsable.
 # `$(`, backticks and `<(` are read with a frame stack instead.
 OPAQUE = ("$'", "${", "$[", "$((", "((", "[[", "=(")
+
+# Unparsable messages as module constants: raised outside their class, and reused verbatim.
+ANSI_C_QUOTING_MSG = "ANSI-C quoting $'...' is not read; use plain quotes or printf"
+CASE_IN_SUBSTITUTION_MSG = "`case` inside $(...) is not read; split the command"
+BACKTICK_BACKSLASH_MSG = "backslash inside backticks is not read; use $(...) instead"
+QUOTE_IN_SUBSTITUTION_MSG = "quote inside a quoted $(...) is not read; assign to a variable first"
+BACKTICK_COMMENT_MSG = "comment inside backticks is not read; use $(...) instead"
+HEREDOC_OPAQUE_MSG = ("this here-document is not read; run the here-document as a separate tool call, "
+                      "with <<'EOF' and a plain word")
+NO_TERMINATOR_MSG = "here-document has no terminator; end it with a line holding only the delimiter"
+HEREDOC_BODY_MSG = ("$(, backtick or trailing backslash in an unquoted here-document body; "
+                    "use a quoted here-document (<<'EOF')")
+UNCLOSED_SUBSTITUTION_MSG = "substitution is not closed; check the parentheses and backticks"
+LINE_CONTINUATION_MSG = "a line continuation inside a word is not read; put the whole word on one line"
 
 
 class Unparsable(ValueError):
@@ -38,16 +54,16 @@ def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
     while i < n:
         c = command[i]
         if command.startswith("$'", i) and not quote:
-            raise Unparsable("ANSI-C quoting $'...' is not read; use plain quotes or printf")
+            raise Unparsable(ANSI_C_QUOTING_MSG)
         if not opaque and command.startswith(OPAQUE, i):
             opaque = True
         in_tick = any(f[2] == "`" for f in frames)
         if (word_break and not quote and command.startswith("case", i) and
                 not command[i + 4:i + 5].isalnum() and any(f[2] == "(" for f in frames)):
-            raise Unparsable("`case` inside $(...) is not read; split the command")
+            raise Unparsable(CASE_IN_SUBSTITUTION_MSG)
         if c == "\\" and quote != "'" and i + 1 < n:
             if in_tick:
-                raise Unparsable("backslash inside backticks is not read; use $(...) instead")
+                raise Unparsable(BACKTICK_BACKSLASH_MSG)
             out.append(command[i:i + 2])  # an escaped newline joins lines; it never starts a body
             word_break = word_break if command[i + 1] == "\n" else False
             i += 2
@@ -80,12 +96,12 @@ def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
             word_break = False
         elif c in "'\"":
             if any(f[0] for f in frames):  # the later split reads quotes without frames and would disagree
-                raise Unparsable("quote inside a quoted $(...) is not read; assign to a variable first")
+                raise Unparsable(QUOTE_IN_SUBSTITUTION_MSG)
             quote = c
             word_break = False
         elif c == "#" and word_break:
             if in_tick:
-                raise Unparsable("comment inside backticks is not read; use $(...) instead")
+                raise Unparsable(BACKTICK_COMMENT_MSG)
             while i < n and command[i] != "\n":  # a comment runs to the end of the line; drop it
                 i += 1
             continue
@@ -95,10 +111,10 @@ def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
                 i += 1
             out.append(command[start:i])
             word_break = True
-            if i - start == 2:  # `<<<` is a here-string
+            if i - start == HEREDOC_OP_LEN:  # `<<<` is a here-string
                 m = HEREDOC.match(command, i)
                 if opaque or in_tick or not m:
-                    raise Unparsable("this here-document is not read; run the here-document as a separate tool call, with <<'EOF' and a plain word")
+                    raise Unparsable(HEREDOC_OPAQUE_MSG)
                 pending.append((m.group(3) or m.group(4), m.group(1) == "-", "\\" in m.group(0) or bool(m.group(2))))
                 out.append(m.group(0))
                 i = m.end()
@@ -129,21 +145,21 @@ def strip_heredocs(command: str, bodies: list[str] | None = None) -> str:
             for word, dash, quoted in pending:
                 while True:
                     if i >= n:
-                        raise Unparsable("here-document has no terminator; end it with a line holding only the delimiter")
+                        raise Unparsable(NO_TERMINATOR_MSG)
                     j = command.find("\n", i)
                     j = n if j < 0 else j
                     line, i = command[i:j], j + 1
                     if (line.lstrip("\t") if dash else line) == word:
                         break
                     if not quoted and ("$(" in line or "`" in line or line.endswith("\\")):
-                        raise Unparsable("$(, backtick or trailing backslash in an unquoted here-document body; use a quoted here-document (<<'EOF')")
+                        raise Unparsable(HEREDOC_BODY_MSG)
                     if bodies is not None:
                         bodies.append(line)
             pending = []
     if frames:
-        raise Unparsable("substitution is not closed; check the parentheses and backticks")
+        raise Unparsable(UNCLOSED_SUBSTITUTION_MSG)
     if pending:
-        raise Unparsable("here-document has no terminator; end it with a line holding only the delimiter")
+        raise Unparsable(NO_TERMINATOR_MSG)
     return "".join(out)
 
 
@@ -155,7 +171,7 @@ def segments(command: str, bodies: list[str] | None = None) -> list[list[str]]:
     """
     text = strip_heredocs(command, bodies)
     if re.search(r"[^ \t\n&|;]\\\n", text):  # bash joins the word; a space would split it
-        raise Unparsable("a line continuation inside a word is not read; put the whole word on one line")
+        raise Unparsable(LINE_CONTINUATION_MSG)
     text = text.replace("\\\n", " ")  # join backslash continuations after a blank
     lexer = shlex.shlex(text, posix=True, punctuation_chars=OPERATOR_CHARS)
     lexer.whitespace = " \t\r"

@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agentic_director.policy import PolicyError, load_policy
 from agentic_director.engine import ONCE, STOP, decide
+from agentic_director.policy import PolicyError, load_policy
 
 TODAY = dt.date(2026, 11, 27)
 GRANT = """
@@ -49,7 +49,7 @@ class PolicyTest(unittest.TestCase):
                          ("/w/a", "/w/b", None))
 
     def test_rejects_bad_project(self):
-        for text in ('mode = "yolo"', 'extra_forbidden = ["("]', 'allow = [[]]', 'deny = ["("]', 'allowed_dirs = ["rel"]',
+        for text in ('mode = "yolo"', 'extra_forbidden = ["("]', "allow = [[]]", 'deny = ["("]', 'allowed_dirs = ["rel"]',
                      '[[grant]]\nid = "x"', '[[target]]\nlabel = "A"',
                      '[[target]]\nlabel = "A"\ndirectory = "rel"',
                      '[[target]]\nlabel = "A"\ndirectory = "/w/a"\nworktree = ""'):

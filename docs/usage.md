@@ -54,9 +54,12 @@ AGENTIC_DIRECTOR_CONFIG=… ~/.local/state/agentic-director/current/bin/agentic-
 
 The dev shell lints the Python sources with `ruff check .`. The dev shell and CI must use the
 same ruff version, from the nixpkgs revision in `flake.lock`. Raise the CI pin when the lock
-moves. The rule baseline lives in `pyproject.toml` and passes with no findings today. A rule
-change must keep it clean, so widening it is a deliberate change. State the reason for each
-added rule.
+moves. The rule baseline lives in `pyproject.toml`: it selects every ruff rule family, and the
+`ignore` list plus `per-file-ignores` state each exception and its reason. It passes with no
+findings, so a rule change must keep it clean. Widening it stays a deliberate act.
+
+The `"C901"` ignore is temporary: the follow-up PR splits the functions it names and removes the
+line.
 
 The dev shell type-checks the package and the scripts with `mypy`. The command reads its strict
 settings from `pyproject.toml`. `tests/` is not type-checked. The dev shell and CI must use the

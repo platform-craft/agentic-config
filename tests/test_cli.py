@@ -31,7 +31,7 @@ class Dispatch(unittest.TestCase):
 
     def test_each_word_reaches_only_its_module_with_the_rest_unchanged(self):
         modules = {"watch": opencode, "herdr": herdr, "claude-hook": claude_hook}
-        for word, module in modules.items():
+        for word in modules:
             with self.subTest(word=word):
                 mocks = {w: mock.patch.object(m, "main", return_value=7) for w, m in modules.items()}
                 started = {w: p.start() for w, p in mocks.items()}
@@ -55,7 +55,7 @@ class Dispatch(unittest.TestCase):
     def test_module_form_runs_without_install(self):
         env = {**os.environ, "PYTHONPATH": str(ROOT)}
         run = subprocess.run([sys.executable, "-P", "-s", "-m", "agentic_director", "--help"],
-                             capture_output=True, text=True, env=env, cwd=tempfile.gettempdir())
+                             capture_output=True, text=True, env=env, cwd=tempfile.gettempdir(), check=False)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("claude-hook", run.stdout)
 

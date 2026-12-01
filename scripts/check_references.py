@@ -10,15 +10,15 @@ FIXED = ("core/FLOW.md", "CLAUDE.md", "AGENTS.md", "README.md", ".agentic/profil
 GLOBS = ("core/languages/*.md", "core/roles/*.md", ".claude/agents/*.md")
 PATH_REF = re.compile(r"`([\w./-]+\.(?:md|py|toml))`")
 SECTION_REF = re.compile(r"(?:FLOW(?:'s)?|under|see|follow) \*\*([^*]+)\*\*")
-NAME_FIELD = re.compile(r"^name: *(\S+) *$", re.M)
-FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
-ROLE_REF = re.compile(r"roles/+(?:\./+)*([\w.-]+?)(?:\.local)?\.md\b", re.I)
-NAME_KEY = re.compile(r"^[ \t]*[\"']?name[\"']?[ \t]*:", re.M | re.I)
+NAME_FIELD = re.compile(r"^name: *(\S+) *$", re.MULTILINE)
+FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+ROLE_REF = re.compile(r"roles/+(?:\./+)*([\w.-]+?)(?:\.local)?\.md\b", re.IGNORECASE)
+NAME_KEY = re.compile(r"^[ \t]*[\"']?name[\"']?[ \t]*:", re.MULTILINE | re.IGNORECASE)
 UNWRAPPED = frozenset({"principal", "director"})
-HEADING = re.compile(r"^#+ (.+)$", re.M)
+HEADING = re.compile(r"^#+ (.+)$", re.MULTILINE)
 OPTIONAL = re.compile(
     r"(local|coding-style|\.agentic/roles/|<|\{|\*|docs/adr|docs/usage/|docs/internal-design"
-    r"|opencode|\.codex|agent-artifacts|principal-plan|-todo|-report|-plan|-summary)"
+    r"|opencode|\.codex|agent-artifacts|principal-plan|-todo|-report|-plan|-summary)",
 )
 
 
@@ -85,12 +85,10 @@ def find_problems(root: Path, upstream_root: Path | None = None) -> list[Problem
         except (OSError, UnicodeError) as exc:
             problems.append(Problem("role", doc, f"unreadable document: {exc.__class__.__name__}"))
             continue
-        for ref in PATH_REF.findall(text):
-            if "/" in ref and not OPTIONAL.search(ref) and not (owner / ref).exists():
-                problems.append(Problem("path", doc, ref))
-        for name in SECTION_REF.findall(text):
-            if name not in heads:
-                problems.append(Problem("section", doc, repr(name)))
+        problems.extend(Problem("path", doc, ref) for ref in PATH_REF.findall(text)
+                        if "/" in ref and not OPTIONAL.search(ref) and not (owner / ref).exists())
+        problems.extend(Problem("section", doc, repr(name)) for name in SECTION_REF.findall(text)
+                        if name not in heads)
     for folder in (".claude", ".claude/agents", "core", "core/roles"):
         owner = shared if folder.startswith("core") else root
         if (owner / folder).is_symlink():

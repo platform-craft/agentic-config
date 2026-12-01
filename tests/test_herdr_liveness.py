@@ -5,7 +5,13 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from agentic_director.liveness.herdr import Target, check, herdr_agents, main, targets_from
+from agentic_director.liveness.herdr import (
+    Target,
+    check,
+    herdr_agents,
+    main,
+    targets_from,
+)
 
 REVIEW = Target("A-review", "w2Z:p2", "codex")
 LEAD = Target("B-lead", "lead", "claude")
@@ -59,9 +65,8 @@ class HerdrLivenessTest(unittest.TestCase):
                        [{"name": "lead", "agent_status": "blocked"}], [agent("", "idle")],
                        [{"pane_id": "p", "name": 3}]):
             out = json.dumps({"result": {"agents": agents}})
-            with self.subTest(agents=agents):
-                with self.assertRaises(ValueError):
-                    herdr_agents(lambda: out)
+            with self.subTest(agents=agents), self.assertRaises(ValueError):
+                herdr_agents(lambda _out=out: _out)
         with tempfile.TemporaryDirectory() as d:
             cfg = Path(d) / "c.toml"
             cfg.write_text('idle_stop_seconds = 1\n[[target]]\nlabel = "R"\npane = "p"\nharness = "codex"\n')

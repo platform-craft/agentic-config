@@ -45,20 +45,20 @@ TERMS = (
     ("work order", r"\bwork orders?\b", "an order to change code"),
     ("canonical", r"\bcanonical\b", "example to follow"),
 )
-TERM_PATTERNS = tuple((key, re.compile(pattern, re.I), plain) for key, pattern, plain in TERMS)
+TERM_PATTERNS = tuple((key, re.compile(pattern, re.IGNORECASE), plain) for key, pattern, plain in TERMS)
 
-DASH = re.compile(r"[–—]|\s--\s")
+DASH = re.compile(r"[–—]|\s--\s")  # noqa: RUF001 - the en dash and em dash literals are the voice rule's data
 SEMICOLON = re.compile(";")
 PASSIVE = re.compile(
     r"\b(is|are|was|were|be|been|being)\s+(\w+ly\s+)?(\w+ed|\w+en|built|done|found|given|held|kept|known"
     r"|left|made|put|read|run|said|seen|sent|set|shown|taken|told|written)\s+by\b",
-    re.I,
+    re.IGNORECASE,
 )
 CODE_SPAN = re.compile(r"(`+).+?\1")
 LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 EMPHASIS = re.compile(r"\*+|(?<!\w)_+|_+(?!\w)")
 SPLIT = re.compile(r"[.!?][)\"']?\s+(?=[A-Z0-9(\"'])")
-NO_SPLIT = re.compile(r"\b(e\.g|i\.e|etc|vs|cf)$", re.I)
+NO_SPLIT = re.compile(r"\b(e\.g|i\.e|etc|vs|cf)$", re.IGNORECASE)
 WORD = re.compile(r"[A-Za-z0-9]")
 
 FENCE = re.compile(r"^\s*(```|~~~)")
@@ -133,14 +133,14 @@ def prose_units(text: str) -> list[Unit]:
         if stripped.startswith("|"):
             close()
             if not TABLE_DELIMITER.match(raw):
-                for cell in clean(stripped).strip("|").split("|"):
-                    if cell.strip():
-                        units.append(Unit(((number, cell.strip()),)))
+                units.extend(Unit(((number, cell.strip()),)) for cell in clean(stripped).strip("|").split("|")
+                             if cell.strip())
             continue
+        body = raw
         if marker := LIST_MARKER.match(raw):
             close()
-            raw = raw[marker.end():]
-        current.append((number, clean(raw.strip())))
+            body = raw[marker.end():]
+        current.append((number, clean(body.strip())))
     close()
     return units
 
@@ -214,19 +214,28 @@ def read_text(root: Path, path: str) -> str:
     """A file's text, or an InputError when it is outside root, missing, not a regular file, too large, or not UTF-8."""
     resolved = (root / path).resolve()
     if not resolved.is_relative_to(root):
-        raise InputError(f"ERROR {path}: outside the repository")
+        msg = f"ERROR {path}: outside the repository"
+        raise InputError(msg)
     try:
         if not resolved.exists():
-            raise InputError(f"ERROR {path}: no such file")
+            msg = f"ERROR {path}: no such file"
+            raise InputError(msg)
         if not resolved.is_file():
-            raise InputError(f"ERROR {path}: not a regular file")
+            msg = f"ERROR {path}: not a regular file"
+            raise InputError(msg)
         if resolved.stat().st_size > MAX_BYTES:
-            raise InputError(f"ERROR {path}: larger than {MAX_BYTES} bytes")
+            msg = f"ERROR {path}: larger than {MAX_BYTES} bytes"
+            raise InputError(msg)
         return resolved.read_text(encoding="utf-8")
     except UnicodeDecodeError:
-        raise InputError(f"ERROR {path}: not UTF-8") from None
+        msg = f"ERROR {path}: not UTF-8"
+        raise InputError(msg) from None
     except OSError as error:
-        raise InputError(f"ERROR {path}: {error.strerror}") from None
+        msg = f"ERROR {path}: {error.strerror}"
+        raise InputError(msg) from None
+
+
+MIN_TABLE_COLUMNS = 2  # a glossary row must hold a term column and a meaning column
 
 
 def load_glossary(root: Path) -> frozenset[str]:
@@ -254,10 +263,12 @@ def load_glossary(root: Path) -> frozenset[str]:
             continue
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
         term = " ".join(cells[0].replace("`", "").replace("*", "").casefold().split())
-        if not term or len(cells) < 2 or not cells[1]:
-            raise InputError(f"ERROR {GLOSSARY}: row {number} needs a term and a meaning")
+        if not term or len(cells) < MIN_TABLE_COLUMNS or not cells[1]:
+            msg = f"ERROR {GLOSSARY}: row {number} needs a term and a meaning"
+            raise InputError(msg)
         if term in terms:
-            raise InputError(f"ERROR {GLOSSARY}: row {number} lists {term!r} twice")
+            msg = f"ERROR {GLOSSARY}: row {number} lists {term!r} twice"
+            raise InputError(msg)
         terms.add(term)
     return frozenset(terms)
 
@@ -270,12 +281,14 @@ def relative(root: Path, path: str) -> str:
 
 def full_scope(root: Path) -> list[str]:
     """Every file in the Gate 9 scope, relative to root."""
-    found = {p for p in root.glob("core/**/*.md")}
+    found = set(root.glob("core/**/*.md"))
     shared = (root / ".agentic/upstream").resolve()
     if (root / ".agentic").resolve().is_relative_to(shared):
-        raise InputError(f"ERROR .agentic/upstream: points at {shared}, which holds this repository's .agentic")
+        msg = f"ERROR .agentic/upstream: points at {shared}, which holds this repository's .agentic"
+        raise InputError(msg)
     if (root / ".agentic/upstream").is_symlink() and shared.is_relative_to(root):
-        raise InputError(f"ERROR .agentic/upstream: points at {shared}, inside this repository")
+        msg = f"ERROR .agentic/upstream: points at {shared}, inside this repository"
+        raise InputError(msg)
     found |= {
         p for p in root.glob(".agentic/**/*.md")
         if not p.name.endswith(".local.md") and not p.resolve().is_relative_to(shared)

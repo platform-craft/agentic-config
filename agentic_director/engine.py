@@ -43,15 +43,16 @@ BASE_FORBIDDEN = [
     # find actions that run or delete
     r"^find\b.*\s-(delete|exec|execdir|ok|okdir)\b",
     # host merges, repository deletes, and direct host API calls
-    r"^(gh|tea)\s+((pr|pulls?)\s+merge|repos?\s+delete)\b|^(gh|tea)\s+api\b.*/merges?\b"
-    r"|^gh\s+api\b(?=.*\s(-X\s*|--method[\s=])(?i:delete|patch|put)\b).*\brepos/"
-    r"|^(curl|wget)\b.*(/api/v\d+/repos/|api\.github\.com/)",
+    (r"^(gh|tea)\s+((pr|pulls?)\s+merge|repos?\s+delete)\b|^(gh|tea)\s+api\b.*/merges?\b"
+     r"|^gh\s+api\b(?=.*\s(-X\s*|--method[\s=])(?i:delete|patch|put)\b).*\brepos/"
+     r"|^(curl|wget)\b.*(/api/v\d+/repos/|api\.github\.com/)"),
 ]
 # Persistent git config can make the runner's own git run a command (filters, fsmonitor, sshCommand,
 # ext:: remotes), so these bounce back with a hint instead of reaching a human.
 CONFIG_WRITE = ("add", "unset", "unset-all", "replace-all", "rename-section", "remove-section", "edit")
 CONFIG_READ = ("get", "get-all", "get-regexp", "get-urlmatch", "list", "get-color", "get-colorbool")
 CONFIG_VALUE = ("file", "blob", "default", "type")  # long options that take the next word as a value
+LONG_OPTION_MIN = 3  # a `--…` token names an option only when it is longer than the bare `--`
 CONFIG_SUB = {"set", "unset", "rename-section", "remove-section", "edit"}
 CONFIG_HINT = "persistent git config is not allowed; use `git -c key=value <cmd>` for one command"
 REMOTE_HINT = "adding or changing remotes is not allowed"
@@ -115,11 +116,11 @@ SAFE_RM_TARGET = r"^(\./)?([\w.-]+/)*build/\S+"
 # Raw text: secret-looking paths and credential variables, wherever they appear.
 SECRET_TEXT = [
     # secret file and directory names
-    r"(^|[\s/\"'=<:(])([\w.-]*\.env(rc)?(\.\w+)?|\.netrc|\.pgpass|\.git-credentials"
-    r"|\.?credentials(\.\w+)?|auth\.json|\.mcp\.json|\.(ssh|gnupg|aws|direnv))(?![\w-])",
+    (r"(^|[\s/\"'=<:(])([\w.-]*\.env(rc)?(\.\w+)?|\.netrc|\.pgpass|\.git-credentials"
+     r"|\.?credentials(\.\w+)?|auth\.json|\.mcp\.json|\.(ssh|gnupg|aws|direnv))(?![\w-])"),
     # harness, host CLI, and system config directories
-    r"(~|\$\{?HOME\}?|/home/[^/\s]+|/root)/\.(codex|config/(opencode|gh|tea)|local/share/opencode)\b"
-    r"|(^|/)(ssh|gnupg)/",
+    (r"(~|\$\{?HOME\}?|/home/[^/\s]+|/root)/\.(codex|config/(opencode|gh|tea)|local/share/opencode)\b"
+     r"|(^|/)(ssh|gnupg)/"),
     # key material and tools
     r"\.(pem|key|p12|hprof)\b|\bid_(rsa|ed25519|ecdsa)\b|settings\.local\.json|\bdirenv\b",
     # credential variable names, bare or expanded
@@ -183,7 +184,7 @@ def _program(argv: list[str]) -> tuple[list[str], list[str], bool] | None:
                 break
             words = words[at + 1:]
             continue
-        if name not in WRAPPERS or name == "command" and any(re.fullmatch(r"-[a-zA-Z]*[vV]", t) for t in words[1:2]):
+        if name not in WRAPPERS or (name == "command" and any(re.fullmatch(r"-[a-zA-Z]*[vV]", t) for t in words[1:2])):
             break  # `command -v x` looks a program up, it runs nothing
         values, operands = WRAPPERS[name]
         xargs = xargs or name == "xargs"
@@ -250,12 +251,12 @@ def _config_rule(args: list[str]) -> str | None:
     for t in args:
         if skip:
             skip = False
-        elif t.startswith("--") and len(t) > 2:
+        elif t.startswith("--") and len(t) >= LONG_OPTION_MIN:
             name = t[2:].split("=")[0]
             if any(w.startswith(name) for w in CONFIG_WRITE) and name not in CONFIG_READ:
                 return CONFIG_HINT
             read = read or any(r.startswith(name) for r in CONFIG_READ)
-            skip = "=" not in t and len(name) > 2 and any(v.startswith(name) for v in CONFIG_VALUE)
+            skip = "=" not in t and len(name) >= LONG_OPTION_MIN and any(v.startswith(name) for v in CONFIG_VALUE)
         elif t.startswith("-") and len(t) > 1:
             if "e" in t:
                 return CONFIG_HINT
@@ -315,6 +316,9 @@ def _operands(rest: list[str]) -> tuple[list[str], list[str], bool]:
     return ops, tv, ok
 
 
+MIN_LINK_OPERANDS = 2  # `ln` counts every operand as a write target until it has source and destination
+
+
 def _write_targets(cmd: list[str]) -> list[str]:
     """The paths one simple command writes or links, other than redirect targets: each writer's file operands."""
     if not cmd:
@@ -331,7 +335,7 @@ def _write_targets(cmd: list[str]) -> list[str]:
     elif name in ("cp", "mv", "install"):  # only the destination is written
         out += tv or ops[-1:]
     elif name == "ln":  # a link may point anywhere, and a hard link cannot be seen later, so every operand counts
-        srcs = ops if tv or len(ops) < 2 else ops[:-1]
+        srcs = ops if tv or len(ops) < MIN_LINK_OPERANDS else ops[:-1]
         dest = (tv or ops[-1:]) if len(ops) > 1 else tv
         out += dest
         if any(re.fullmatch(r"-[a-zA-Z]*s[a-zA-Z]*|--symbolic", t) for t in rest):  # relative to the link's directory
@@ -370,8 +374,8 @@ def _cd(cmd: list[str], bases: tuple[str, ...]) -> tuple[str, ...] | None:
     name, rest = cmd[0], _args(cmd)
     ops = [t for t in rest if not re.fullmatch(r"-[a-zA-Z@]+|--", t)]
     op = ops[0] if ops else None
-    if name == "popd" or len(ops) > 1 or name == "pushd" and (op is None or any(re.fullmatch(r"-\w*n\w*", t) for t in rest)) \
-            or op and (re.fullmatch(r"[-+]\d*", op) or re.search(f"{UNRESOLVED}|{GLOB}", op)):
+    if name == "popd" or len(ops) > 1 or (name == "pushd" and (op is None or any(re.fullmatch(r"-\w*n\w*", t) for t in rest))) \
+            or (op and (re.fullmatch(r"[-+]\d*", op) or re.search(f"{UNRESOLVED}|{GLOB}", op))):
         return None
     to = realpath if any(re.fullmatch(r"-[a-zA-Z]*P[a-zA-Z]*", t) for t in rest) else normpath
     try:
@@ -405,7 +409,7 @@ def _write_rule(targets: list[str], bases: tuple[str, ...] | None, fence: tuple[
         if t.startswith(("/proc/", "/dev/")):  # `/proc/self/cwd` and `/dev/fd/../cwd` reach the working directory
             return UNRESOLVED_WRITE_HINT
         relative = not t.startswith(("/", "~"))
-        if re.search(UNRESOLVED, t) or relative and bases is None:
+        if re.search(UNRESOLVED, t) or (relative and bases is None):
             return UNRESOLVED_WRITE_HINT
         star = re.search(GLOB, t)
         for base in bases if relative and bases is not None else (None,):
@@ -473,13 +477,13 @@ def _substitutions(text: str) -> list[str]:
 
 def _git_rule(cmd: list[str], opts: list[str], xargs: bool) -> str | None:
     """The hint for a git alias, config write, or remote change; xargs supplies unseen arguments, so it counts as a write."""
-    if any(re.match(r"(--config-env=)?alias\.", o, re.I) for o in opts):
+    if any(re.match(r"(--config-env=)?alias\.", o, re.IGNORECASE) for o in opts):
         return ALIAS_HINT
     if cmd[:2] == ["git", "config"]:
         return CONFIG_HINT if xargs else _config_rule(cmd[2:])
     if cmd[:2] == ["git", "remote"]:
         pos = [t for t in cmd[2:] if not t.startswith("-")]
-        return REMOTE_HINT if xargs or pos[:1] and pos[0] in ("add", "set-url", "rename") else None
+        return REMOTE_HINT if xargs or (pos[:1] and pos[0] in ("add", "set-url", "rename")) else None
     return None
 
 
@@ -507,7 +511,7 @@ def _git_dir_path(real: str, root: str) -> bool:
     here = base
     for part in real[len(base):].split("/")[1:]:
         here = f"{here}/{part}"
-        if part in (".git", ".bare") or part.endswith(".git") and _is_git_dir(here):
+        if part in (".git", ".bare") or (part.endswith(".git") and _is_git_dir(here)):
             return True
     parent, name = os.path.split(real)
     return name in {"config", "config.worktree"} and _is_git_dir(parent)
@@ -520,11 +524,11 @@ def _is_git_dir(path: str) -> bool:
 def _tool_rule(tool: str, args: str, mode: str, forbidden: list[str], deny: list[str],
                allow: list[list[str]]) -> tuple[str, str, str] | None:
     """Verdict for an MCP call by its full tool name and arguments; `None` lets it pass."""
-    if why := _first(deny, tool, re.I):
+    if why := _first(deny, tool, re.IGNORECASE):
         return DENY, "denied", why
     write = not re.search(TOOL_READ, tool)
-    if _first([TOOL_FORBIDDEN, *forbidden], tool, re.I) or re.search(TOOL_ARGS_FORBIDDEN, args, re.I) \
-            or write and (re.search(TOOL_WRITE_FORBIDDEN, tool) or re.search(TOOL_ARGS_MAIN, args, re.I)):
+    if _first([TOOL_FORBIDDEN, *forbidden], tool, re.IGNORECASE) or re.search(TOOL_ARGS_FORBIDDEN, args, re.IGNORECASE) \
+            or (write and (re.search(TOOL_WRITE_FORBIDDEN, tool) or re.search(TOOL_ARGS_MAIN, args, re.IGNORECASE))):
         return STOP, "forbidden", f"tool {tool}"
     if mode == "allowlist" and [tool] not in allow:
         return STOP, "unlisted", f"tool {tool}"
@@ -603,7 +607,7 @@ def decide(request: dict[str, Any], policy: object | None = None) -> tuple[str, 
         except Unparsable:
             if why := _rough_rule(text, forbidden):
                 return STOP, "forbidden", f"here-document body: {why}"
-    start = request["_bases"] if "_bases" in request else (cwd or root,) if root else None
+    start = request.get("_bases", (cwd or root,) if root else None)
     bases_at = _bases(parts, start)
     clean = strip_heredocs(request["command"])
     redirects = redirect_targets(clean.replace("\\\n", " "))  # joined as `segments` joins; every unquoted `>`, glued or not

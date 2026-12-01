@@ -2,11 +2,11 @@ import contextlib
 import io
 import os
 import subprocess
-import time
-from types import SimpleNamespace
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from agentic_director.adapters import opencode as watchdog
@@ -110,7 +110,7 @@ class WatchdogRun(unittest.TestCase):
         reply = mock.Mock()
         bad = {**prompt("p1", "echo 'x"), "sessionID": "s1"}
         push = {**prompt("p2", "git push --force origin main"), "sessionID": "s1"}
-        code, out = self.run_watchdog("", [bad, push], reply)
+        _code, out = self.run_watchdog("", [bad, push], reply)
         self.assertIn("STOP forbidden", out)
         self.assertIn("already rejected by the session cascade", out)
 
@@ -125,7 +125,7 @@ class WatchdogRun(unittest.TestCase):
 
     def test_forbidden_command_still_stops_without_a_reply(self):
         reply = mock.Mock()
-        code, out = self.run_watchdog("", [prompt("p1", "git push --force origin main")], reply)
+        _code, out = self.run_watchdog("", [prompt("p1", "git push --force origin main")], reply)
         self.assertIn("STOP forbidden", out)
         reply.assert_not_called()
 
@@ -163,7 +163,7 @@ class WatchdogRun(unittest.TestCase):
     def test_non_opencode_targets_are_not_polled(self):
         reply = mock.Mock()
         toml = ('[[target]]\nlabel = "C"\ndirectory = "/tmp/c"\nharness = "claude"\npane = "p"\n')
-        code, out = self.run_watchdog(toml, [], reply)
+        _code, out = self.run_watchdog(toml, [], reply)
         self.assertNotIn("label=C", out)
         self.assertIn("approvals={'A': 0}", out)
 
@@ -190,7 +190,7 @@ class WatchdogRun(unittest.TestCase):
                 toml = (f'poll_seconds = 1\nidle_stop_seconds = {idle}\nmin_free_gb = 0\n'
                         'max_unpublished_lines = 0\ndisk_paths = ["/tmp"]\n'
                         '[[target]]\nlabel = "A"\ndirectory = "/tmp"\n')
-                code, out = self.run_watchdog(toml, [], mock.Mock(), raw=True)
+                _code, out = self.run_watchdog(toml, [], mock.Mock(), raw=True)
                 self.assertIn(expected, out)
 
     def test_idle_stop_must_be_below_the_slice(self):
@@ -231,7 +231,7 @@ class WatchdogRun(unittest.TestCase):
             self.assertIn("STOP server-unreachable", out)
 
     def test_bad_list_settings_are_policy_stops(self):
-        for line in ('disk_paths = "x"', 'unpublished_exclude = [1]', 'disk_paths = [1]'):
+        for line in ('disk_paths = "x"', "unpublished_exclude = [1]", "disk_paths = [1]"):
             code, out = self.run_watchdog(f'{line}\n[[target]]\nlabel = "A"\ndirectory = "/tmp"\n',
                                           [], mock.Mock(), raw=True)
             self.assertEqual(code, watchdog.STOP_EXIT, line)
@@ -239,10 +239,10 @@ class WatchdogRun(unittest.TestCase):
 
     def test_bare_string_and_negative_settings_are_policy_stops(self):
         tail = '\n[[target]]\nlabel = "A"\ndirectory = "/tmp"\n'
-        for line in ('unpublished_exclude = "*.lock"', 'disk_paths = "/x"', 'poll_seconds = -1',
-                     'idle_stop_seconds = -1', 'min_free_gb = -1', 'max_unpublished_lines = -1',
-                     'unpublished_check_seconds = -1', 'poll_seconds = true',
-                     'min_free_gb = nan', 'poll_seconds = inf'):
+        for line in ('unpublished_exclude = "*.lock"', 'disk_paths = "/x"', "poll_seconds = -1",
+                     "idle_stop_seconds = -1", "min_free_gb = -1", "max_unpublished_lines = -1",
+                     "unpublished_check_seconds = -1", "poll_seconds = true",
+                     "min_free_gb = nan", "poll_seconds = inf"):
             code, out = self.run_watchdog(line + tail, [], mock.Mock(), raw=True)
             self.assertEqual(code, watchdog.STOP_EXIT, line)
             self.assertIn("STOP policy", out, line)
@@ -250,19 +250,19 @@ class WatchdogRun(unittest.TestCase):
     def test_idle_principal_beside_a_busy_session(self):
         busy = {"other": {"type": "busy"}}
         idle_cfg = ""
-        code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status=busy, target_extra='session = "me"\n')
+        _code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status=busy, target_extra='session = "me"\n')
         self.assertIn("STOP idle", out)
-        code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status={"me": {"type": "idle"}},
+        _code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status={"me": {"type": "idle"}},
                                       target_extra='session = "me"\n')
         self.assertIn("STOP idle", out)
-        code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status={"me": {"type": "busy"}},
+        _code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status={"me": {"type": "busy"}},
                                       target_extra='session = "me"\n')
         self.assertIn("SLICE END", out)
-        code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status=busy)  # no session: old rule
+        _code, out = self.run_watchdog(idle_cfg, [], mock.Mock(), status=busy)  # no session: old rule
         self.assertIn("SLICE END", out)
 
     def test_bad_session_and_default_branch_are_policy_stops(self):
-        for extra, line in (('session = 5\n', ""), ('session = ""\n', ""), ("", 'default_branch = 5'),
+        for extra, line in (("session = 5\n", ""), ('session = ""\n', ""), ("", "default_branch = 5"),
                             ("", 'default_branch = ""')):
             code, out = self.run_watchdog(line, [], mock.Mock(), target_extra=extra)
             self.assertEqual(code, watchdog.STOP_EXIT, (extra, line))
@@ -372,7 +372,7 @@ class WatchdogRun(unittest.TestCase):
         for vector in ("clean_attr", "clean_info", "process", "external", "textconv"):
             with self.subTest(vector):
                 repo = self.repo()
-                git = lambda *a: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",  # noqa: E731
+                git = lambda *a, repo=repo: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",  # noqa: E731
                                                  *a], check=True, capture_output=True)
                 (repo / "f").write_text("a\n")
                 git("add", "f")
@@ -403,7 +403,7 @@ class WatchdogRun(unittest.TestCase):
             self.assertGreater(watchdog.unpublished_lines(str(repo), [], "main", 700), 700)
 
     def test_retry_status_is_not_idle(self):
-        code, out = self.run_watchdog("", [], mock.Mock(), status={"me": {"type": "retry"}},
+        _code, out = self.run_watchdog("", [], mock.Mock(), status={"me": {"type": "retry"}},
                                       target_extra='session = "me"\n')
         self.assertIn("SLICE END", out)
 
@@ -452,10 +452,8 @@ class WatchdogRun(unittest.TestCase):
         self.git_in(repo, "update-ref", "refs/heads/up", commit)
         self.git_in(repo, "config", "branch.work.remote", ".")
         self.git_in(repo, "config", "branch.work.merge", "refs/heads/up")
-        try:
+        with contextlib.suppress(subprocess.SubprocessError):
             watchdog.unpublished_lines(str(repo), [])
-        except subprocess.SubprocessError:
-            pass
         self.assertFalse(mark.exists())
 
     def test_one_failed_check_stops_at_once(self):
@@ -502,13 +500,13 @@ class WatchdogRun(unittest.TestCase):
         self.assertIn("STOP unpublished-check-failed label=A", out.getvalue())
 
     def test_zero_idle_stop_disables_the_per_session_rule(self):
-        code, out = self.run_watchdog("", [], mock.Mock(), status={"other": {"type": "busy"}},
+        _code, out = self.run_watchdog("", [], mock.Mock(), status={"other": {"type": "busy"}},
                                       target_extra='session = "me"\n')
         self.assertIn("STOP idle", out)
         cfg = ('poll_seconds = 1\nidle_stop_seconds = 0\nmin_free_gb = 0\ndisk_paths = ["/tmp"]\n'
                'max_unpublished_lines = 0\nlog = "/tmp/impl-u5-r5-log"\n'
                '[[target]]\nlabel = "A"\ndirectory = "/tmp"\nsession = "me"\n')
-        code, out = self.run_watchdog(cfg, [], mock.Mock(), raw=True, status={"other": {"type": "busy"}})
+        _code, out = self.run_watchdog(cfg, [], mock.Mock(), raw=True, status={"other": {"type": "busy"}})
         self.assertIn("SLICE END", out)
 
     def test_global_excludes_file_still_applies(self):

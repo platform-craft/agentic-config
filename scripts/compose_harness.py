@@ -76,7 +76,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Literal, overload
+from typing import Any, Literal, cast, overload
 
 UMASK = os.umask(0)  # read once; os.umask can only be read by setting it
 os.umask(UMASK)
@@ -99,7 +99,7 @@ TOKEN = re.compile(r"[A-Za-z0-9._/:=@+-]+")
 RUNNERS = ("sh", "bash", "zsh", "dash", "fish", "env", "xargs", "eval", "sudo", "node")  # run any command given
 HOST = re.compile(r"[A-Za-z0-9.-]+")
 PATH = re.compile(r"[A-Za-z0-9._/*-]+")
-JSONC_COMMENT = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.S)
+JSONC_COMMENT = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.DOTALL)
 JSONC_TRAILING_COMMA = re.compile(r'("(?:[^"\\]|\\.)*")|,(\s*[}\]])')
 SCHEMA = "https://opencode.ai/config.json"
 TIER_KEYS = ("as_of", "allowed_models", "max_price", "limit")
@@ -209,10 +209,11 @@ def read_json(root: Path, name: str, problems: list[str], jsonc: bool = False) -
     try:
         text = path.read_text(encoding="utf-8")
         data: object = json.loads(strip_jsonc(text) if jsonc else text)
-        return data
     except (OSError, ValueError) as e:
         problems.append(f"{name}: cannot read: {e}")
         return None
+    else:
+        return data
 
 
 def load_toml(path: Path) -> dict[str, Any]:
@@ -230,10 +231,12 @@ def _strings(table: dict[str, Any], key: str, pattern: re.Pattern[str], required
         return ()
     if required and not value:
         problems.append(f"[harness] {key}: missing or empty")
-    for v in value:
-        if not pattern.fullmatch(v):
-            problems.append(f"[harness] {key}: bad value {v!r}")
+    problems.extend(f"[harness] {key}: bad value {v!r}" for v in value if not pattern.fullmatch(v))
     return tuple(value)
+
+
+GRANT_MIN_TOKENS = 2  # a grant needs a program token and at least one argument token
+MODULE_GRANT_MIN_TOKENS = 3  # `python -m` needs the module name after the flag
 
 
 def _grants(table: dict[str, Any], key: str, problems: list[str]) -> tuple[tuple[str, ...], ...]:
@@ -242,12 +245,11 @@ def _grants(table: dict[str, Any], key: str, problems: list[str]) -> tuple[tuple
         problems.append(f"[harness] {key}: must be a list of non-empty token lists")
         return ()
     for grant in value:
-        for token in grant:
-            if not isinstance(token, str) or not TOKEN.fullmatch(token):
-                problems.append(f"[harness] {key}: bad token {token!r}")
+        problems.extend(f"[harness] {key}: bad token {token!r}" for token in grant
+                        if not isinstance(token, str) or not TOKEN.fullmatch(token))
         python = len(grant) > 1 and re.fullmatch(r"python[0-9.]*", str(grant[0]))
-        inline = python and str(grant[1]).startswith("-") and (grant[1] != "-m" or len(grant) < 3)
-        if len(grant) < 2 or grant[0] in RUNNERS or inline:
+        inline = python and str(grant[1]).startswith("-") and (grant[1] != "-m" or len(grant) < MODULE_GRANT_MIN_TOKENS)
+        if len(grant) < GRANT_MIN_TOKENS or grant[0] in RUNNERS or inline:
             problems.append(f"[harness] {key}: {grant} needs two tokens, no shell or wrapper, and no inline code")
     return tuple(tuple(g) for g in value)
 
@@ -336,8 +338,9 @@ def load_tier(name: str, spec: object, names: list[str], today: date, problems: 
     context, output = _positive(spec, "limit", ("context", "output"), True, where, problems)
     if len(problems) > before:
         return None
-    assert type(as_of) is date  # any other type was already reported, so this return is unreachable without it
-    return Tier(name, as_of, tuple(models), prompt, completion, context, output)
+    # the guard above reported every non-date `as_of` and returned, so the value is a date here;
+    # `cast` states that for mypy and changes nothing at runtime (it returns its second argument)
+    return Tier(name, cast("date", as_of), tuple(models), prompt, completion, context, output)
 
 
 def load_tiers(table: dict[str, Any], targets: tuple[str, ...], today: date, problems: list[str]) -> Tiers | None:
@@ -515,14 +518,13 @@ def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str])
                 problems.append(f"{path.relative_to(root)}: cannot read: {e}")
                 continue
             front = text.split("\n---", 1)[0] if text.startswith("---") else ""
-            if re.search(r"^permission\s*:", front, re.M):
+            if re.search(r"^permission\s*:", front, re.MULTILINE):
                 problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
-            if path.stem in mapped and re.search(r"^model\s*:", front, re.M):
+            if path.stem in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
                 problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
                                 f' set {path.stem} = "none" in [harness.tier_roles] to keep it')
-    if (root / OPENCODE).exists():
-        if not _owned(read_json(root, OPENCODE, problems)):
-            problems.append(f"{OPENCODE}: holds content the composer does not own; move it to opencode.jsonc")
+    if (root / OPENCODE).exists() and not _owned(read_json(root, OPENCODE, problems)):
+        problems.append(f"{OPENCODE}: holds content the composer does not own; move it to opencode.jsonc")
 
 
 def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
@@ -564,7 +566,7 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
                 for lang in h.languages:
                     bash.add(f"{lang.source} [opencode] reader_deny", ((g, "deny") for g in lang.opencode_reader_deny))
             permission["bash"] = bash.rules
-        permission["read"] = {p: "deny" for p in secrets}
+        permission["read"] = dict.fromkeys(secrets, "deny")
         agents[role] = {"model": f"openrouter/tier-{mapped[role]}"} if role in mapped else {}
         agents[role]["permission"] = permission
     config: dict[str, object] = {"$schema": SCHEMA}

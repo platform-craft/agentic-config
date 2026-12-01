@@ -53,7 +53,11 @@ from pathlib import Path
 from typing import Any, NoReturn, overload
 
 from agentic_director.engine import ONCE, REJECT, decide
-from agentic_director.liveness import harness_of, non_negative, require_idle_within_slice
+from agentic_director.liveness import (
+    harness_of,
+    non_negative,
+    require_idle_within_slice,
+)
 from agentic_director.policy import load_policy
 
 STOP_EXIT = 10
@@ -73,10 +77,10 @@ def get(server: str, path: str, directory: str, attempts: int = 3) -> object | N
     query = urllib.parse.urlencode({"directory": directory})
     for attempt in range(attempts):
         try:
-            with urllib.request.urlopen(f"{server}{path}?{query}", timeout=30) as r:
+            with urllib.request.urlopen(f"{server}{path}?{query}", timeout=30) as r:  # noqa: S310 - the URL is the configured local herdr server; this adapter fails closed
                 data: object = json.load(r)
                 return data
-        except Exception:  # noqa: BLE001 - one slow answer is not an outage
+        except Exception:
             if attempt == attempts - 1:
                 raise
             time.sleep(5)
@@ -87,13 +91,13 @@ def reply_once(server: str, directory: str, pid: str, reply: str = "once", messa
     """Answer a prompt `once`, or `reject` it with a message the model reads as feedback."""
     query = urllib.parse.urlencode({"directory": directory})
     body = {"reply": reply, **({"message": message} if message else {})}
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310 - the URL is the configured local herdr server; this adapter fails closed
         f"{server}/permission/{pid}/reply?{query}",
         data=json.dumps(body).encode(),
         headers={"content-type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=10):
+    with urllib.request.urlopen(req, timeout=10):  # noqa: S310 - the URL is the configured local herdr server; this adapter fails closed
         pass
 
 
@@ -123,7 +127,7 @@ def count_lines(path: Path, root: Path, budget: int) -> int:
     """
     try:
         resolved = Path(os.path.realpath(path))
-        if resolved.parent != root and root not in resolved.parents or resolved.is_symlink():
+        if (resolved.parent != root and root not in resolved.parents) or resolved.is_symlink():
             return 0
         fd = os.open(resolved, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
@@ -160,7 +164,8 @@ def _git_env(directory: str) -> dict[str, str]:
     env = {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0",
            "GIT_CONFIG_COUNT": "0"}
     r = subprocess.run(["git", "-C", directory, "config", "-z", "--get-regexp", r"^filter\."],
-                       capture_output=True, text=True, errors="surrogateescape", timeout=60, env=env)
+                       capture_output=True, text=True, errors="surrogateescape", timeout=60, env=env,
+                       check=False)
     overrides = dict(_GIT_OVERRIDES)
     for rec in filter(None, r.stdout.split("\0")):
         key = rec.split("\n", 1)[0]
@@ -192,7 +197,7 @@ def unpublished_lines(directory: str, exclude: list[str], default_branch: str = 
     def git(*args: str, ok: tuple[int, ...] = ()) -> str | None:
         r = subprocess.run(["git", "-C", directory, *args], capture_output=True, text=True,
                            errors="surrogateescape", timeout=60,
-                           env=_git_env(directory))
+                           env=_git_env(directory), check=False)
         if r.returncode in ok:
             return None
         if r.returncode:
@@ -206,7 +211,8 @@ def unpublished_lines(directory: str, exclude: list[str], default_branch: str = 
                 base = git("merge-base", "HEAD", ref)
                 break
         else:
-            raise NoBase(f"no upstream, origin/HEAD or origin/{default_branch}")
+            msg = f"no upstream, origin/HEAD or origin/{default_branch}"
+            raise NoBase(msg)
     base = base.strip()
     total = 0
     for line in git("diff", "--numstat", "--no-ext-diff", "--no-textconv", base).splitlines():
@@ -227,7 +233,8 @@ def _str_list(cfg: dict[str, Any], key: str, default: list[str]) -> list[str]:
     """A setting that must be a list of strings."""
     value = cfg.get(key, default)
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ValueError(f"{key}: expected a list of strings")
+        msg = f"{key}: expected a list of strings"
+        raise ValueError(msg)
     return value
 
 
@@ -239,16 +246,19 @@ def _name(table: dict[str, Any], key: str, default: str | None = None) -> str | 
     """A setting that must be a non-empty string with no leading or trailing whitespace."""
     value = table.get(key, default)
     if value is not None and (not isinstance(value, str) or not value or value != value.strip()):
-        raise ValueError(f"{key}: expected a non-empty string")
+        msg = f"{key}: expected a non-empty string"
+        raise ValueError(msg)
     return value
 
 
 def require_git() -> None:
     """Refuse to run on a git too old to honour GIT_NO_LAZY_FETCH."""
-    out = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=60).stdout
+    out = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=60,
+                         check=False).stdout
     m = re.search(r"(\d+)\.(\d+)", out)
     if not m or (int(m[1]), int(m[2])) < MIN_GIT:
-        raise ValueError(f"git {MIN_GIT[0]}.{MIN_GIT[1]} or later is required")
+        msg = f"git {MIN_GIT[0]}.{MIN_GIT[1]} or later is required"
+        raise ValueError(msg)
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -5,8 +5,16 @@ import tempfile
 import time
 import unittest
 
-from agentic_director.engine import (DENY, MAX_TOOL_ARGS, ONCE, OUTSIDE_WRITE_HINT, REJECT, STOP, UNRESOLVED_WRITE_HINT,
-                                     decide)
+from agentic_director.engine import (
+    DENY,
+    MAX_TOOL_ARGS,
+    ONCE,
+    OUTSIDE_WRITE_HINT,
+    REJECT,
+    STOP,
+    UNRESOLVED_WRITE_HINT,
+    decide,
+)
 from agentic_director.shell import segments
 
 ROOT = "/home/u/dev/proj/impl_x"
@@ -83,7 +91,7 @@ class HereDocumentEvasions(unittest.TestCase):
         self.assertStops(f"cat <<-EOF\n  EOF\ncat <<Z\nEOF\n{PUSH}\nZ\n")
 
     def test_delimiter_is_the_whole_word(self):
-        self.assertStops(f"cat <<E\"OF\"\nx\nEOF\n{PUSH}\nE\n")
+        self.assertStops(f'cat <<E"OF"\nx\nEOF\n{PUSH}\nE\n')
         self.assertStops(f"cat <<'EOF'x\nEOFx\n{PUSH}\nEOF\n")
         self.assertStops(f"cat <<a-b\nx\na-b\n{PUSH}\na\n")
         self.assertStops(f"cat <<EOF.txt\nEOF.txt\n{PUSH}\nEOF\n")
@@ -145,7 +153,7 @@ class NewlineInArgument(unittest.TestCase):
 
 class SecurityRegressions(unittest.TestCase):
     def test_hidden_command_strings_stop(self):
-        for cmd in (f"cat <<\"E\"OF\nx\nEOF\n{PUSH}\nE",
+        for cmd in (f'cat <<"E"OF\nx\nEOF\n{PUSH}\nE',
                     f"cat <<END-OF\nx\nEND-OF\n{PUSH}\nEND",
                     f"cat <<\\EOF\n'\nEOF\n{PUSH}\n'",
                     f"cat <<EOF\n EOF\ncat <<Y\nEOF\n{PUSH}\nY",
@@ -183,8 +191,8 @@ class RecheckEvasions(unittest.TestCase):
 
     def test_here_document_in_a_quoted_substitution_keeps_quote_state(self):
         self.assertStops(f"git commit -m \"$(cat <<'EOF'\nit\"s\nEOF\n)\"\n{PUSH}\necho \"")
-        self.assertStops(f"echo \"`cat <<EOF\n\"\nEOF\n`\"\n{PUSH}\necho \"")
-        self.assertStops(f"echo \"$(echo \")\"\n{PUSH}\necho \"x\")\"")
+        self.assertStops(f'echo "`cat <<EOF\n"\nEOF\n`"\n{PUSH}\necho "')
+        self.assertStops(f'echo "$(echo ")"\n{PUSH}\necho "x")"')
 
     def test_hash_after_an_escape_or_substitution_is_not_a_comment(self):
         self.assertStops(f"echo \\ #; {PUSH}")
@@ -223,18 +231,18 @@ class RecheckTwoEvasions(unittest.TestCase):
         self.assertStops(f"echo `echo #`; {PUSH}\n`")
 
     def test_backticks_follow_their_own_rules(self):
-        self.assertStops(f"echo `cat <<EOF\n`\n{PUSH} \"$(\n)\"\nEOF\n`")
+        self.assertStops(f'echo `cat <<EOF\n`\n{PUSH} "$(\n)"\nEOF\n`')
         self.assertStops(f"echo `echo \\\\'`\n{PUSH}\necho \\'")
 
     def test_unquoted_here_document_body_runs_substitutions(self):
-        self.assertStops(f"cat <<EOF\n$({PUSH} \"$(\n)\")\nEOF")
+        self.assertStops(f'cat <<EOF\n$({PUSH} "$(\n)")\nEOF')
         self.assertStops(f"cat <<EOF\n`{PUSH}`\nEOF")
 
     def test_continued_line_in_an_unquoted_body_cannot_split_a_substitution(self):
         for cmd in (f"cat <<EOF\n$\\\n({PUSH})\nEOF",
                     f"cat <<EOF\nx $\\\n({PUSH}) y\nEOF",
                     f"cat <<EOF\n${{x:-$\\\n({PUSH})}}\nEOF",
-                    f"git commit -m \"$(cat <<EOF\nmsg $\\\n({PUSH})\nEOF\n)\"",
+                    f'git commit -m "$(cat <<EOF\nmsg $\\\n({PUSH})\nEOF\n)"',
                     f"cat <<EOF\nx\\\nEOF\ncat <<'Y'\nEOF\n{PUSH} \"$(\n)\"\nY"):
             self.assertIn(bash(cmd)[0], (STOP, REJECT), repr(cmd))
 
@@ -639,8 +647,8 @@ class GitConfigWrites(unittest.TestCase):
         self.assertEqual(bash("echo x >> notes.md")[0], ONCE)
 
     def test_file_tool_writes_into_git_directories_are_rejected(self):
-        with tempfile.TemporaryDirectory() as root:
-            root = os.path.realpath(root)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.realpath(tmp)
             os.makedirs(f"{root}/.git")
             os.makedirs(f"{root}/bare/objects")
             open(f"{root}/bare/HEAD", "w").close()
@@ -670,7 +678,7 @@ class WrappedCommands(unittest.TestCase):
         for cmd in (f"FOO=1 {self.PUSH}", f"/usr/bin/{self.PUSH}", f"command {self.PUSH}", f"exec {self.PUSH}",
                     f"nice -n 5 {self.PUSH}", f"timeout -s KILL 5 {self.PUSH}", f"env -i A=b {self.PUSH}",
                     f"xargs -n 1 {self.PUSH}", f"nohup {self.PUSH}", f"stdbuf -oL {self.PUSH}",
-                    f"bash -c '{self.PUSH}'", f"sh -lc \"{self.PUSH}\"", f"eval {self.PUSH}",
+                    f"bash -c '{self.PUSH}'", f'sh -lc "{self.PUSH}"', f"eval {self.PUSH}",
                     "git --config-env x=HOME push --force origin main",
                     "git --attr-source HEAD -C d push --force origin main",
                     "bash -c \"bash -c 'bash -c \\\"" + self.PUSH + "\\\"'\""):
@@ -709,7 +717,7 @@ class WrappedCommands(unittest.TestCase):
     def test_shell_grammar_does_not_hide_the_program(self):
         for cmd in (f"( {self.PUSH} )", f"({self.PUSH})", f"{{ {self.PUSH}; }}", f"! {self.PUSH}",
                     f"if true; then {self.PUSH}; fi", f"while true; do {self.PUSH}; done",
-                    f"echo $({self.PUSH})", f"echo `{self.PUSH}`", f"echo \"$(echo $({self.PUSH}))\""):
+                    f"echo $({self.PUSH})", f"echo `{self.PUSH}`", f'echo "$(echo $({self.PUSH}))"'):
             self.assertEqual(bash(cmd)[0], STOP, cmd)
         for cmd in ("(git config a b)", "{ git config a b; }", "echo $(git config a b)", "echo `git remote add o u`"):
             self.assertEqual(bash(cmd)[:2], (REJECT, "rejected"), cmd)

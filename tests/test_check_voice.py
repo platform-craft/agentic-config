@@ -37,6 +37,7 @@ class CheckVoiceTest(unittest.TestCase):
             text=True,
             timeout=30,
             cwd=self.root,
+            check=False,
         )
 
     def assert_clean(self, *paths):
@@ -100,7 +101,7 @@ class CheckVoiceTest(unittest.TestCase):
         self.assertNotIn("V3", r.stdout)
 
     def test_dashes_fail(self):
-        for dash in ("—", "–", " -- "):
+        for dash in ("—", "–", " -- "):  # noqa: RUF001 - the en dash literal is the voice rule's data
             with self.subTest(dash=dash):
                 self.write("docs/x.md", f"One side{dash}other side.\n")
                 self.assert_problem("docs/x.md:1: V3 dash", "docs/x.md")
@@ -116,7 +117,7 @@ class CheckVoiceTest(unittest.TestCase):
     def test_passive_with_agent_fails(self):
         self.write("docs/x.md", "The brief is read by the principal.\n")
         self.assert_problem(
-            'docs/x.md:1: V5 passive voice with an agent "is read by": make the agent the subject', "docs/x.md"
+            'docs/x.md:1: V5 passive voice with an agent "is read by": make the agent the subject', "docs/x.md",
         )
         self.write("docs/x.md", "A check is required. The brief, read by the principal, is short.\n")
         self.assert_clean("docs/x.md")
@@ -124,7 +125,7 @@ class CheckVoiceTest(unittest.TestCase):
     def test_made_up_term_fails(self):
         self.write("core/roles/x.md", "The circuit breaker stops the work.\n")
         r = self.assert_problem(
-            'core/roles/x.md:1: V6 made-up term "circuit breaker": write "growth limit"', "core/roles/x.md"
+            'core/roles/x.md:1: V6 made-up term "circuit breaker": write "growth limit"', "core/roles/x.md",
         )
         self.assertNotIn("glossary", r.stdout)
         self.write("core/roles/x.md", "Name `circuit breaker` once. Add a unit test. Ask review-defender.\n")
@@ -183,7 +184,8 @@ class CheckVoiceTest(unittest.TestCase):
 
     def test_root_defaults_to_the_current_folder(self):
         self.write("docs/x.md", "One; two.\n")
-        r = subprocess.run([sys.executable, str(self.script)], capture_output=True, text=True, timeout=30, cwd=self.root)
+        r = subprocess.run([sys.executable, str(self.script)], capture_output=True, text=True, timeout=30, cwd=self.root,
+                           check=False)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("docs/x.md:1: V4", r.stdout)
 
@@ -248,7 +250,7 @@ class CheckVoiceTest(unittest.TestCase):
         self.assert_clean()
         self.write("tools/README.md", "One; two.\n")
         self.write("AGENTS.md", "Three — four.\n")
-        r = self.assert_problem("tools/README.md:1: V4", )
+        r = self.assert_problem("tools/README.md:1: V4" )
         self.assertIn("AGENTS.md:1: V3", r.stdout)
         self.assertIn("voice check: 3 files, 2 problems", r.stdout)
 

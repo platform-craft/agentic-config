@@ -79,13 +79,15 @@ def append_log(log: Path, entry: dict[str, Any]) -> None:
     log.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     st = os.lstat(log.parent)
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
-        raise PermissionError(f"unsafe log folder {log.parent}")
+        msg = f"unsafe log folder {log.parent}"
+        raise PermissionError(msg)
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
     fd = os.open(log, flags, 0o600)  # O_NONBLOCK: a FIFO with no reader fails instead of hanging
     with os.fdopen(fd, "a") as f:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid():
-            raise PermissionError(f"unsafe log file {log}")
+            msg = f"unsafe log file {log}"
+            raise PermissionError(msg)
         os.fchmod(fd, 0o600)  # an older log may be world-readable
         f.write(json.dumps(entry) + "\n")
 

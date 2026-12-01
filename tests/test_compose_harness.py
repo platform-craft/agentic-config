@@ -29,6 +29,7 @@ build = [["just", "build"]]
 decision_records = ["docs/adr/*"]
 """
 OUTPUTS = (".claude/settings.json", ".opencode/opencode.json", ".codex/rules/agentic.rules")
+FAIL_ON_CALL = 2  # the second mkstemp call fails
 SHELL_ROLES = ("principal", "implementer", "bug-squasher", "documenter", "reviewer", "security-reviewer",
                "performance-reviewer", "architect-reviewer")
 READERS = ("reviewer", "security-reviewer", "performance-reviewer", "architect-reviewer")
@@ -107,7 +108,7 @@ def wildcard(pattern: str) -> re.Pattern:
         if pattern.startswith(prefix):
             pattern = HOME + "/" + pattern[len(prefix):]
     body, tail = (pattern[:-2], "( .*)?") if pattern.endswith(" *") else (pattern, "")
-    return re.compile("".join(".*" if c == "*" else re.escape(c) for c in body) + tail, re.S)
+    return re.compile("".join(".*" if c == "*" else re.escape(c) for c in body) + tail, re.DOTALL)
 
 
 def opencode(rules, subject):
@@ -157,7 +158,7 @@ class ComposeCase(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def run_main(self, *args, harness=HARNESS, publication="", languages='["python"]'):
-        self.write(".agentic/agentic.toml", f'languages = {languages}\n{publication}\n{harness}')
+        self.write(".agentic/agentic.toml", f"languages = {languages}\n{publication}\n{harness}")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = compose_harness.main(["--root", str(self.root), *args])
@@ -451,7 +452,7 @@ class LanguageFragmentTest(ComposeCase):
 
     def test_bad_fragment_shapes_fail_closed(self):
         languages = self.bad_language()
-        for fragment in ('[opencode]\ntail = "x"', '[opencode.tail]\nx = 1', '[claude]\nask = "cargo"',
+        for fragment in ('[opencode]\ntail = "x"', "[opencode.tail]\nx = 1", '[claude]\nask = "cargo"',
                          "[shell]\ndeny = [1]", '[shell]\ndeny = [""]', '[opencode.tail]\n"x *" = "allow"',
                          '[opencode.tail]\n"" = "deny"', '[foo]\ndeny = ["x"]', '[shell]\nallow = ["x"]',
                          'deny = ["x"]', "[shell\n"):
@@ -622,11 +623,11 @@ class WriteFailureTest(ComposeCase):
         real = Path.replace
         def flaky(self_, target):
             if str(target).endswith(OUTPUTS[1]):
-                raise PermissionError("denied")
+                msg = "denied"
+                raise PermissionError(msg)
             return real(self_, target)
-        with unittest.mock.patch.object(Path, "replace", flaky):
-            with self.assertRaises(compose_harness.ComposeError) as ctx:
-                compose_harness.write_all(self.root, outputs)
+        with unittest.mock.patch.object(Path, "replace", flaky), self.assertRaises(compose_harness.ComposeError) as ctx:
+            compose_harness.write_all(self.root, outputs)
         message = ctx.exception.args[0][0]
         self.assertTrue(message.startswith(OUTPUTS[1]), message)
         self.assertIn(f"already replaced: {OUTPUTS[0]}", message)
@@ -649,12 +650,12 @@ class WriteFailureTest(ComposeCase):
         real, calls = tempfile.mkstemp, []
         def flaky(*a, **k):
             calls.append(1)
-            if len(calls) == 2:
-                raise OSError("no space")
+            if len(calls) == FAIL_ON_CALL:
+                msg = "no space"
+                raise OSError(msg)
             return real(*a, **k)
-        with unittest.mock.patch.object(tempfile, "mkstemp", flaky):
-            with self.assertRaises(compose_harness.ComposeError) as ctx:
-                compose_harness.write_all(self.root, outputs)
+        with unittest.mock.patch.object(tempfile, "mkstemp", flaky), self.assertRaises(compose_harness.ComposeError) as ctx:
+            compose_harness.write_all(self.root, outputs)
         self.assertTrue(ctx.exception.args[0][0].startswith(OUTPUTS[1]), ctx.exception.args)
         self.assertEqual([p for p in self.root.rglob("*") if p.name.endswith(".compose-tmp")], [])
         self.assertFalse((self.root / OUTPUTS[0]).exists())
@@ -692,7 +693,7 @@ class ConsumerWrappersTest(ComposeCase):
         os.symlink(REPO, self.root / ".agentic" / "upstream")
 
     def compose_run(self, *args, harness="", publication="", languages='["python"]'):
-        self.write(".agentic/agentic.toml", f'languages = {languages}\n{publication}\n{harness}')
+        self.write(".agentic/agentic.toml", f"languages = {languages}\n{publication}\n{harness}")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = compose_harness.main(["--root", str(self.root), *args])

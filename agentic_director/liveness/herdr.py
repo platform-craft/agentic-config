@@ -26,10 +26,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from agentic_director.liveness import harness_of, non_negative, require_idle_within_slice
+from agentic_director.liveness import (
+    harness_of,
+    non_negative,
+    require_idle_within_slice,
+)
 
 WAITING = ("idle", "done")
-STATUSES = ("working", "blocked") + WAITING
+STATUSES = ("working", "blocked", *WAITING)
 STOP_EXIT = 10
 
 
@@ -47,7 +51,8 @@ def targets_from(cfg: dict[str, Any]) -> list[Target]:
         if harness == "opencode":
             continue  # the `watch` command polls the OpenCode server for it
         if not t.get("pane") or not t.get("label"):
-            raise ValueError(f"target {t.get('label')}: a {harness} target needs label and pane")
+            msg = f"target {t.get('label')}: a {harness} target needs label and pane"
+            raise ValueError(msg)
         out.append(Target(t["label"], t["pane"], harness))
     return out
 
@@ -57,12 +62,15 @@ def herdr_agents(runner: Callable[[], str] | None = None) -> list[dict[str, Any]
                                             text=True, check=True, timeout=30).stdout)
     agents = json.loads(run())["result"]["agents"]
     if not isinstance(agents, list) or not all(isinstance(a, dict) for a in agents):
-        raise ValueError("herdr agent list: expected a list of objects")
+        msg = "herdr agent list: expected a list of objects"
+        raise ValueError(msg)
     for a in agents:
         if not isinstance(a.get("pane_id"), str) or not a["pane_id"]:
-            raise ValueError("herdr agent list: pane_id must be a non-empty string")
+            msg = "herdr agent list: pane_id must be a non-empty string"
+            raise ValueError(msg)
         if not isinstance(a.get("name"), (str, type(None))):  # Herdr omits `name` for unnamed agents
-            raise ValueError("herdr agent list: name must be a string or null")
+            msg = "herdr agent list: name must be a string or null"
+            raise ValueError(msg)  # noqa: TRY004 - ValueError is this module's invalid-input contract; TypeError would change it
     return agents
 
 

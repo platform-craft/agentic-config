@@ -61,34 +61,43 @@ class Policy:
 
 def _argv(value: object, where: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not value or not all(isinstance(t, str) and t for t in value):
-        raise PolicyError(f"{where}: expected a non-empty list of command tokens")
+        msg = f"{where}: expected a non-empty list of command tokens"
+        raise PolicyError(msg)
     return tuple(value)
 
 
 def _grant(raw: dict[str, Any], today: dt.date) -> Grant | None:
     gid = raw.get("id")
     if not isinstance(gid, str) or not gid:
-        raise PolicyError("grant without an id")
+        msg = "grant without an id"
+        raise PolicyError(msg)
     if raw.get("approved_by") != "user":
-        raise PolicyError(f"grant {gid}: approved_by must be \"user\"; only the user creates grants")
+        msg = f'grant {gid}: approved_by must be "user"; only the user creates grants'
+        raise PolicyError(msg)
     words = raw.get("user_words")
     if not isinstance(words, str) or not words.strip():
-        raise PolicyError(f"grant {gid}: user_words must quote what the user said")
+        msg = f"grant {gid}: user_words must quote what the user said"
+        raise PolicyError(msg)
     directory = raw.get("directory")
     if not isinstance(directory, str) or not directory:
-        raise PolicyError(f"grant {gid}: directory glob required")
+        msg = f"grant {gid}: directory glob required"
+        raise PolicyError(msg)
     expires, until = raw.get("expires"), raw.get("until")
     if (expires is None) == (until is None):
-        raise PolicyError(f"grant {gid}: set exactly one of expires (a date) or until = \"{TASK_CLOSE}\"")
+        msg = f'grant {gid}: set exactly one of expires (a date) or until = "{TASK_CLOSE}"'
+        raise PolicyError(msg)
     if until is not None and until != TASK_CLOSE:
-        raise PolicyError(f"grant {gid}: until must be \"{TASK_CLOSE}\"")
+        msg = f'grant {gid}: until must be "{TASK_CLOSE}"'
+        raise PolicyError(msg)
     if isinstance(expires, str):
         try:
             expires = dt.date.fromisoformat(expires)
         except ValueError as e:
-            raise PolicyError(f"grant {gid}: expires is not YYYY-MM-DD") from e
+            msg = f"grant {gid}: expires is not YYYY-MM-DD"
+            raise PolicyError(msg) from e
     elif expires is not None and not isinstance(expires, dt.date):
-        raise PolicyError(f"grant {gid}: expires is not a date")
+        msg = f"grant {gid}: expires is not a date"
+        raise PolicyError(msg)
     if expires is not None and expires < today:
         return None
     return Grant(gid, words, directory, _argv(raw.get("argv"), f"grant {gid}"), expires, until)
@@ -97,12 +106,14 @@ def _grant(raw: dict[str, Any], today: dt.date) -> Grant | None:
 def _regexes(cfg: dict[str, Any], key: str) -> tuple[str, ...]:
     pats = cfg.get(key, [])
     if not isinstance(pats, list):
-        raise PolicyError(f"{key}: expected a list of regexes")
+        msg = f"{key}: expected a list of regexes"
+        raise PolicyError(msg)
     for pat in pats:
         try:
             re.compile(pat)
         except (re.error, TypeError) as e:
-            raise PolicyError(f"{key}: bad pattern {pat!r}") from e
+            msg = f"{key}: bad pattern {pat!r}"
+            raise PolicyError(msg) from e
     return tuple(pats)
 
 
@@ -111,24 +122,29 @@ def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
     today = today or dt.date.today()
     cfg = tomllib.loads(Path(project_toml).read_text())
     if "grant" in cfg:
-        raise PolicyError("grants belong in the grants file, not the project file")
+        msg = "grants belong in the grants file, not the project file"
+        raise PolicyError(msg)
     mode = cfg.get("mode", "denylist")
     if mode not in MODES:
-        raise PolicyError(f"mode must be one of {MODES}")
+        msg = f"mode must be one of {MODES}"
+        raise PolicyError(msg)
     extra = _regexes(cfg, "extra_forbidden")
     deny = _regexes(cfg, "deny")
     allow = tuple(_argv(a, "allow") for a in cfg.get("allow", []))
     allowed_dirs = cfg.get("allowed_dirs", [])
     if not isinstance(allowed_dirs, list) or not all(isinstance(d, str) and d.startswith("/") for d in allowed_dirs):
-        raise PolicyError("allowed_dirs: expected a list of absolute paths")
+        msg = "allowed_dirs: expected a list of absolute paths"
+        raise PolicyError(msg)
     worktrees = {}
     for t in cfg.get("target", []):
         if not isinstance(t.get("label"), str) or not isinstance(t.get("directory"), str):
-            raise PolicyError("target: label and directory required")
+            msg = "target: label and directory required"
+            raise PolicyError(msg)
         worktrees[t["label"]] = t.get("worktree", t["directory"])
         for key in ("directory", "worktree"):
             if key in t and not (isinstance(t[key], str) and t[key].startswith("/")):
-                raise PolicyError(f"target {t['label']}: {key} must be an absolute path")
+                msg = f"target {t['label']}: {key} must be an absolute path"
+                raise PolicyError(msg)
 
     grants: list[Grant] = []
     dropped: list[str] = []
@@ -138,7 +154,8 @@ def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
             g = _grant(raw, today)
             gid = raw["id"]
             if gid in seen:
-                raise PolicyError(f"grant {gid}: duplicate id")
+                msg = f"grant {gid}: duplicate id"
+                raise PolicyError(msg)
             seen.add(gid)
             if g is None:
                 dropped.append(gid)

@@ -25,7 +25,7 @@ class LinkUpstreamTests(unittest.TestCase):
     def run_script(self, *args, cwd=None, env=None):
         argv = list(args) if args else [str(self.target)]
         return subprocess.run(["sh", str(SCRIPT), *argv], cwd=cwd or self.root, env=env or self.env,
-                              capture_output=True, text=True, timeout=30)
+                              capture_output=True, text=True, timeout=30, check=False)
 
     def test_creates_link_in_fresh_repository(self):
         result = self.run_script()
@@ -104,7 +104,7 @@ class LinkUpstreamTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2, bad)
             self.assertIn("usage", result.stderr)
         result = subprocess.run(["sh", str(SCRIPT)], cwd=self.root, env=self.env,
-                                capture_output=True, text=True, timeout=30)
+                                capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 2)
         self.assertFalse((self.root / ".agentic").exists())
 

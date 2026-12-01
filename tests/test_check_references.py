@@ -35,7 +35,8 @@ class CheckReferencesTest(unittest.TestCase):
 
     def run_check(self):
         return subprocess.run(
-            [sys.executable, str(SCRIPT), "--root", str(self.root)], capture_output=True, text=True, timeout=30
+            [sys.executable, str(SCRIPT), "--root", str(self.root)], capture_output=True, text=True, timeout=30,
+            check=False,
         )
 
     def test_clean_tree_passes(self):
@@ -224,7 +225,7 @@ class ConsumerReferencesTest(unittest.TestCase):
     def run_check(self, upstream="upstream"):
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--root", "consumer", "--upstream-root", upstream],
-            cwd=self.base, capture_output=True, text=True, timeout=30,
+            cwd=self.base, capture_output=True, text=True, timeout=30, check=False,
         )
 
     def assert_failure(self, message):
