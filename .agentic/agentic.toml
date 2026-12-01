@@ -22,10 +22,10 @@ remotes = ["origin"]
 
 [harness]
 # Harness files that scripts/compose_harness.py writes from core/harness/. Run it after editing this table.
-targets = ["claude"]
+targets = ["claude", "opencode"]
 # Pushes to these branches are denied in every harness.
 protected_branches = ["main"]
-# Every role denies curl, wget and WebFetch to these hosts; host work goes through the integration.
+# Every role denies curl and wget to these hosts. Claude Code also denies WebFetch. Host work goes through the integration.
 host_api = ["git.infra.lan.animus.design"]
 # Command prefixes, as tokens, that every shell role may run without a prompt.
 check = [

@@ -351,6 +351,18 @@ $ python3 <agentic-config>/scripts/compose_harness.py
 compose_harness: 3 files, 3 written
 ```
 
+This repository composes both harnesses. Its `[harness]` table lists
+`targets = ["claude", "opencode"]`. A director runs this repository's principal
+against a local OpenCode server. The server URL is machine-local, so the
+command writes it as `<server>`:
+
+```
+$ opencode attach <server> --dir <worktree>
+```
+
+The root `opencode.jsonc` sets `default_agent`, so a new session starts as the
+`principal` agent.
+
 The composer writes each file to a temporary file in the same folder, then replaces the outputs one
 by one. If a replace fails, the error names the path that failed and lists the outputs already
 replaced, and the composer removes its temporary files. The set is not atomic, so a failure can leave
@@ -459,7 +471,7 @@ Every shared role except `principal` and `director` must have a consumer Claude 
 Partial Claude role installations therefore fail this check.
 The activation boundary can be a symlink. Inner shared role folders, shared role files, and Claude wrapper folders cannot be symlinks.
 
-Run the composer before this check. It writes each consumer wrapper. Hand-write none of them.
+Run the composer before this check. It writes each consumer Claude wrapper. Hand-write none of them.
 
 Exit code 0 means no problems. Exit code 1 means the checker found missing, unreadable, or invalid inputs.
 

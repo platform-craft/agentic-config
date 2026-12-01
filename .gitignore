@@ -9,4 +9,9 @@ agent-artifacts/
 .claude/*
 !.claude/agents/
 !.claude/settings.json
+# Some machines' global gitignore hides .opencode/; track the wrappers and the composed opencode.json.
+!.opencode/
+.opencode/*
+!.opencode/agents/
+!.opencode/opencode.json
 result
