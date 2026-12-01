@@ -66,7 +66,30 @@ def _argv(value: object, where: str) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _text(value: object, message: str, blank: bool = False) -> str:
+    """A value that must be a string with content; `blank` also rejects a string of only whitespace."""
+    if not isinstance(value, str) or not (value.strip() if blank else value):
+        raise PolicyError(message)
+    return value
+
+
+def _expiry(raw: dict[str, Any], gid: str) -> dt.date | None:
+    """The grant's expiry date: a `date`, a YYYY-MM-DD string, or None for a grant that runs until the task closes."""
+    expires = raw.get("expires")
+    if isinstance(expires, str):
+        try:
+            return dt.date.fromisoformat(expires)
+        except ValueError as e:
+            msg = f"grant {gid}: expires is not YYYY-MM-DD"
+            raise PolicyError(msg) from e
+    if expires is not None and not isinstance(expires, dt.date):
+        msg = f"grant {gid}: expires is not a date"
+        raise PolicyError(msg)
+    return expires
+
+
 def _grant(raw: dict[str, Any], today: dt.date) -> Grant | None:
+    """One validated [grant] table; None when its expiry date has passed."""
     gid = raw.get("id")
     if not isinstance(gid, str) or not gid:
         msg = "grant without an id"
@@ -74,14 +97,8 @@ def _grant(raw: dict[str, Any], today: dt.date) -> Grant | None:
     if raw.get("approved_by") != "user":
         msg = f'grant {gid}: approved_by must be "user"; only the user creates grants'
         raise PolicyError(msg)
-    words = raw.get("user_words")
-    if not isinstance(words, str) or not words.strip():
-        msg = f"grant {gid}: user_words must quote what the user said"
-        raise PolicyError(msg)
-    directory = raw.get("directory")
-    if not isinstance(directory, str) or not directory:
-        msg = f"grant {gid}: directory glob required"
-        raise PolicyError(msg)
+    words = _text(raw.get("user_words"), f"grant {gid}: user_words must quote what the user said", True)
+    directory = _text(raw.get("directory"), f"grant {gid}: directory glob required")
     expires, until = raw.get("expires"), raw.get("until")
     if (expires is None) == (until is None):
         msg = f'grant {gid}: set exactly one of expires (a date) or until = "{TASK_CLOSE}"'
@@ -89,15 +106,7 @@ def _grant(raw: dict[str, Any], today: dt.date) -> Grant | None:
     if until is not None and until != TASK_CLOSE:
         msg = f'grant {gid}: until must be "{TASK_CLOSE}"'
         raise PolicyError(msg)
-    if isinstance(expires, str):
-        try:
-            expires = dt.date.fromisoformat(expires)
-        except ValueError as e:
-            msg = f"grant {gid}: expires is not YYYY-MM-DD"
-            raise PolicyError(msg) from e
-    elif expires is not None and not isinstance(expires, dt.date):
-        msg = f"grant {gid}: expires is not a date"
-        raise PolicyError(msg)
+    expires = _expiry(raw, gid)
     if expires is not None and expires < today:
         return None
     return Grant(gid, words, directory, _argv(raw.get("argv"), f"grant {gid}"), expires, until)
@@ -117,6 +126,51 @@ def _regexes(cfg: dict[str, Any], key: str) -> tuple[str, ...]:
     return tuple(pats)
 
 
+def _allowed_dirs(cfg: dict[str, Any]) -> tuple[str, ...]:
+    """The `allowed_dirs` setting: a list of absolute paths."""
+    value = cfg.get("allowed_dirs", [])
+    if not isinstance(value, list) or not all(isinstance(d, str) and d.startswith("/") for d in value):
+        msg = "allowed_dirs: expected a list of absolute paths"
+        raise PolicyError(msg)
+    return tuple(value)
+
+
+def _worktrees(cfg: dict[str, Any]) -> dict[str, str]:
+    """Every target's worktree root: its `worktree` when it sets one, else its `directory`; both must be absolute."""
+    worktrees: dict[str, str] = {}
+    for t in cfg.get("target", []):
+        if not isinstance(t.get("label"), str) or not isinstance(t.get("directory"), str):
+            msg = "target: label and directory required"
+            raise PolicyError(msg)
+        worktrees[t["label"]] = t.get("worktree", t["directory"])
+        for key in ("directory", "worktree"):
+            if key in t and not (isinstance(t[key], str) and t[key].startswith("/")):
+                msg = f"target {t['label']}: {key} must be an absolute path"
+                raise PolicyError(msg)
+    return worktrees
+
+
+def _load_grants(grants_toml: str | Path | None, today: dt.date) -> tuple[tuple[Grant, ...], tuple[str, ...]]:
+    """The live grants of the grants file, and the ids of the expired ones it holds."""
+    grants: list[Grant] = []
+    dropped: list[str] = []
+    if grants_toml is None:
+        return (), ()
+    seen: set[str] = set()
+    for raw in tomllib.loads(Path(grants_toml).read_text()).get("grant", []):
+        g = _grant(raw, today)
+        gid = raw["id"]
+        if gid in seen:
+            msg = f"grant {gid}: duplicate id"
+            raise PolicyError(msg)
+        seen.add(gid)
+        if g is None:
+            dropped.append(gid)
+        else:
+            grants.append(g)
+    return tuple(grants), tuple(dropped)
+
+
 def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
                 today: dt.date | None = None) -> Policy:
     today = today or dt.date.today()
@@ -131,44 +185,17 @@ def load_policy(project_toml: str | Path, grants_toml: str | Path | None = None,
     extra = _regexes(cfg, "extra_forbidden")
     deny = _regexes(cfg, "deny")
     allow = tuple(_argv(a, "allow") for a in cfg.get("allow", []))
-    allowed_dirs = cfg.get("allowed_dirs", [])
-    if not isinstance(allowed_dirs, list) or not all(isinstance(d, str) and d.startswith("/") for d in allowed_dirs):
-        msg = "allowed_dirs: expected a list of absolute paths"
-        raise PolicyError(msg)
-    worktrees = {}
-    for t in cfg.get("target", []):
-        if not isinstance(t.get("label"), str) or not isinstance(t.get("directory"), str):
-            msg = "target: label and directory required"
-            raise PolicyError(msg)
-        worktrees[t["label"]] = t.get("worktree", t["directory"])
-        for key in ("directory", "worktree"):
-            if key in t and not (isinstance(t[key], str) and t[key].startswith("/")):
-                msg = f"target {t['label']}: {key} must be an absolute path"
-                raise PolicyError(msg)
-
-    grants: list[Grant] = []
-    dropped: list[str] = []
-    if grants_toml is not None:
-        seen: set[str] = set()
-        for raw in tomllib.loads(Path(grants_toml).read_text()).get("grant", []):
-            g = _grant(raw, today)
-            gid = raw["id"]
-            if gid in seen:
-                msg = f"grant {gid}: duplicate id"
-                raise PolicyError(msg)
-            seen.add(gid)
-            if g is None:
-                dropped.append(gid)
-            else:
-                grants.append(g)
+    allowed_dirs = _allowed_dirs(cfg)
+    worktrees = _worktrees(cfg)
+    grants, dropped = _load_grants(grants_toml, today)
 
     return Policy(
         mode=mode,
         forbidden=extra,
         allow=allow,
         deny=deny,
-        allowed_dirs=tuple(allowed_dirs),
+        allowed_dirs=allowed_dirs,
         worktrees=worktrees,
-        grants=tuple(grants),
-        dropped=tuple(dropped),
+        grants=grants,
+        dropped=dropped,
     )

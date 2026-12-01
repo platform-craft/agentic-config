@@ -58,7 +58,7 @@ from agentic_director.liveness import (
     non_negative,
     require_idle_within_slice,
 )
-from agentic_director.policy import load_policy
+from agentic_director.policy import Policy, load_policy
 
 STOP_EXIT = 10
 MAX_FILE_BYTES = 64 << 20  # an untracked file larger than this counts as over the line limit
@@ -178,6 +178,60 @@ def _git_env(directory: str) -> dict[str, str]:
     return env
 
 
+@overload
+def _git(directory: str, *args: str, ok: tuple[int, ...]) -> str | None: ...
+@overload
+def _git(directory: str, *args: str) -> str: ...
+def _git(directory: str, *args: str, ok: tuple[int, ...] = ()) -> str | None:
+    """One read-only git call in `directory`: its stdout, None for an allowed exit code, an error for any other."""
+    r = subprocess.run(["git", "-C", directory, *args], capture_output=True, text=True,
+                       errors="surrogateescape", timeout=60,
+                       env=_git_env(directory), check=False)
+    if r.returncode in ok:
+        return None
+    if r.returncode:
+        raise subprocess.CalledProcessError(r.returncode, r.args, r.stdout, r.stderr)
+    return r.stdout
+
+
+def _excluded(name: str, exclude: list[str]) -> bool:
+    """Whether a changed path matches one of the exclude globs."""
+    return any(fnmatch.fnmatch(name, g) for g in exclude)
+
+
+def _base_commit(directory: str, default_branch: str) -> str:
+    """The commit to compare the worktree against: its upstream, else its merge base with origin/HEAD or origin/<default>."""
+    base = _git(directory, "rev-parse", "--verify", "--quiet", "@{upstream}^{commit}", ok=(1,))
+    if base is None:  # exit 1 means the ref is absent; any other failure is a real error
+        for ref in ("origin/HEAD", f"origin/{default_branch}"):
+            if _git(directory, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", ok=(1,)) is not None:
+                return _git(directory, "merge-base", "HEAD", ref).strip()
+        msg = f"no upstream, origin/HEAD or origin/{default_branch}"
+        raise NoBase(msg)
+    return base.strip()
+
+
+def _tracked_lines(directory: str, base: str, exclude: list[str]) -> int:
+    """Changed lines of tracked files against the base; a binary diff and an excluded path add nothing."""
+    total = 0
+    for line in _git(directory, "diff", "--numstat", "--no-ext-diff", "--no-textconv", base).splitlines():
+        added, deleted, name = line.split("\t", 2)
+        if added != "-" and not _excluded(name, exclude):
+            total += int(added) + int(deleted)
+    return total
+
+
+def _untracked_lines(directory: str, root: Path, total: int, exclude: list[str], limit: int) -> int:
+    """Lines of untracked files added to the running total; counting stops once the total passes the limit."""
+    for name in _git(directory, "ls-files", "--others", "--exclude-standard", "-z").split("\0"):
+        if total > limit:
+            break
+        path = root / name
+        if name and not path.is_symlink() and not _excluded(name, exclude):
+            total += count_lines(path, root, limit - total)
+    return total
+
+
 def unpublished_lines(directory: str, exclude: list[str], default_branch: str = "main",
                       limit: int = 700) -> int:
     """Changed lines in the worktree that are not on its pushed branch, untracked files included.
@@ -189,44 +243,9 @@ def unpublished_lines(directory: str, exclude: list[str], default_branch: str = 
     origin/<default_branch>, when it has none; with no base at all it raises NoBase. Read-only:
     never touches the index. Symlinks are skipped and never opened.
     """
-
-    @overload
-    def git(*args: str, ok: tuple[int, ...]) -> str | None: ...
-    @overload
-    def git(*args: str) -> str: ...
-    def git(*args: str, ok: tuple[int, ...] = ()) -> str | None:
-        r = subprocess.run(["git", "-C", directory, *args], capture_output=True, text=True,
-                           errors="surrogateescape", timeout=60,
-                           env=_git_env(directory), check=False)
-        if r.returncode in ok:
-            return None
-        if r.returncode:
-            raise subprocess.CalledProcessError(r.returncode, r.args, r.stdout, r.stderr)
-        return r.stdout
-
-    base = git("rev-parse", "--verify", "--quiet", "@{upstream}^{commit}", ok=(1,))
-    if base is None:  # exit 1 means the ref is absent; any other failure is a real error
-        for ref in ("origin/HEAD", f"origin/{default_branch}"):
-            if git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", ok=(1,)) is not None:
-                base = git("merge-base", "HEAD", ref)
-                break
-        else:
-            msg = f"no upstream, origin/HEAD or origin/{default_branch}"
-            raise NoBase(msg)
-    base = base.strip()
-    total = 0
-    for line in git("diff", "--numstat", "--no-ext-diff", "--no-textconv", base).splitlines():
-        added, deleted, name = line.split("\t", 2)
-        if added != "-" and not any(fnmatch.fnmatch(name, g) for g in exclude):
-            total += int(added) + int(deleted)
+    base = _base_commit(directory, default_branch)
     root = Path(directory).resolve()
-    for name in git("ls-files", "--others", "--exclude-standard", "-z").split("\0"):
-        if total > limit:
-            break
-        path = root / name
-        if name and not path.is_symlink() and not any(fnmatch.fnmatch(name, g) for g in exclude):
-            total += count_lines(path, root, limit - total)
-    return total
+    return _untracked_lines(directory, root, _tracked_lines(directory, base, exclude), exclude, limit)
 
 
 def _str_list(cfg: dict[str, Any], key: str, default: list[str]) -> list[str]:
@@ -259,6 +278,138 @@ def require_git() -> None:
     if not m or (int(m[1]), int(m[2])) < MIN_GIT:
         msg = f"git {MIN_GIT[0]}.{MIN_GIT[1]} or later is required"
         raise ValueError(msg)
+
+
+def _permission_list(prompts: list[Any]) -> bool:
+    """Whether every entry of the list is a permission prompt with a string id."""
+    return all(isinstance(p, dict) and isinstance(p.get("id"), str) for p in prompts)
+
+
+def _session_status(status: dict[Any, Any]) -> bool:
+    """Whether every entry of the map is a session state with a string type."""
+    return all(isinstance(v, dict) and isinstance(v.get("type"), str) for v in status.values())
+
+
+def check_disk(disk_paths: list[str], min_free: float) -> None:
+    """Stop when free space under a watched path fell below min_free_gb."""
+    for path in disk_paths:
+        free_gb = shutil.disk_usage(path).free / 2**30
+        if free_gb < min_free:
+            stop("disk", f"path={path} free={free_gb:.1f}G min={min_free}G")
+
+
+def check_unpublished(targets: list[Any], exclude: list[str], default_branch: str, max_unpublished: int) -> None:
+    """Stop when a target worktree holds too many unpublished changed lines, or when the check itself failed."""
+    for t in targets:
+        try:
+            lines = unpublished_lines(t["directory"], exclude, default_branch, max_unpublished)
+        except NoBase as e:
+            stop("unpublished-no-base", f"label={t['label']} {e}")
+        except Exception as e:  # noqa: BLE001 - any failed check is a stop, never a skip
+            stop("unpublished-check-failed", f"label={t['label']} error={e!r}")
+        if lines > max_unpublished:
+            stop("unpublished", f"label={t['label']} lines={lines} max={max_unpublished}")
+
+
+def forget_finished(reply_failures: dict[tuple[str, str], int], label: str, pending: set[tuple[str, str]]) -> None:
+    """Drop the reply-failure counts whose prompt is gone: a count means something only while its prompt waits."""
+    for key in [k for k in reply_failures if k[0] == label and k not in pending]:
+        del reply_failures[key]
+
+
+def answer(server: str, policy: Policy, log: Path, approvals: dict[str, int],
+           reply_failures: dict[tuple[str, str], int], rejects: dict[tuple[str, str], int],
+           reject_total: dict[tuple[str, str], int], label: str, directory: str, p: dict[str, Any],
+           rejected_now: set[tuple[str, str]]) -> None:
+    """Reply to one prompt, or stop when its verdict says a human must act."""
+    pats = p.get("patterns") or []
+    skey = (label, str(p.get("sessionID") or ""))
+    verdict, kind, why = decide(opencode_request(p, label, directory, policy.worktree_for(label)), policy)
+    if verdict not in (ONCE, REJECT):
+        note = " (already rejected by the session cascade)" if skey in rejected_now else ""
+        stop(kind or "forbidden", f"label={label} id={p['id']} patterns={pats} matched={why}{note}")
+    if skey in rejected_now:  # the session's reject already answered this prompt
+        return
+    try:
+        if verdict == REJECT:
+            reply_once(server, directory, p["id"], "reject", why)
+        else:
+            reply_once(server, directory, p["id"])
+    except Exception as e:  # noqa: BLE001 - a still-pending prompt reappears next poll
+        key = (label, p["id"])
+        n = reply_failures[key] = reply_failures.get(key, 0) + 1
+        print(f"reply-failed {label} {p['id']} {e}", flush=True)
+        if n >= REPLY_FAIL_BUDGET:
+            stop("reply-failed", f"label={label} id={p['id']} failures={n} error={e}")
+        return
+    reply_failures.pop((label, p["id"]), None)
+    if verdict == REJECT:
+        rejected_now.add(skey)
+        n = rejects[skey] = rejects.get(skey, 0) + 1
+        total = reject_total[skey] = reject_total.get(skey, 0) + 1
+        print(f"rejected {label} {p['id']} {why}", flush=True)
+        if n >= REJECT_BUDGET or total > REJECT_CAP:
+            stop(kind, f"label={label} session={skey[1]} rejects={total} matched={why}")
+        return
+    rejects.pop(skey, None)
+    approvals[label] += 1
+    first = (pats or [""])[0]
+    with log.open("a") as f:
+        f.write(f"{time.strftime('%F %T')} {label} once {p['id']} {first}\n")
+    print(f"approved {label} {p['id']} {first}", flush=True)
+
+
+def idle_check(sessions: dict[str, str | None], idle_since: dict[str, float], idle_stop: float,
+               label: str, status: dict[Any, Any]) -> None:
+    """Stop when the server shows the watched session idle past idle_stop_seconds."""
+    # Only the server's status is evidence; a TUI spinner can outlive a dead session.
+    session = sessions[label]
+    if session is None:
+        is_idle = status == {}
+    else:  # another session in the same worktree can be busy while the principal is idle
+        is_idle = session not in status or status[session]["type"] == "idle"
+    if is_idle:
+        since = idle_since.setdefault(label, time.time())
+        if idle_stop and time.time() - since >= idle_stop:
+            stop("idle", f"label={label} idle_for={int(time.time() - since)}s")
+    else:
+        idle_since.pop(label, None)
+
+
+def ask_server(server: str, policy: Policy, log: Path, sessions: dict[str, str | None], approvals: dict[str, int],
+               reply_failures: dict[tuple[str, str], int], rejects: dict[tuple[str, str], int],
+               reject_total: dict[tuple[str, str], int], idle_since: dict[str, float], idle_stop: float,
+               target: dict[str, Any]) -> None:
+    """One server round for one target: questions, permission prompts, then the idle clock."""
+    label, directory = target["label"], target["directory"]
+    try:
+        questions = get(server, "/question", directory)
+        prompts = get(server, "/permission", directory)
+        status = get(server, "/session/status", directory)
+    except Exception as e:  # noqa: BLE001 - any failure means the server is not usable
+        stop("server-unreachable", f"label={label} error={e}")
+    if not isinstance(prompts, list) or not _permission_list(prompts):
+        stop("server-unreachable", f"label={label} error=malformed permission list")
+    if not isinstance(status, dict) or not _session_status(status):
+        stop("server-unreachable", f"label={label} error=malformed session status")
+
+    if questions:
+        stop("question", f"label={label} {json.dumps(questions)[:1500]}")
+
+    # A count only means something while its prompt stays pending.
+    pending = {(label, p["id"]) for p in prompts}
+    forget_finished(reply_failures, label, pending)
+    rejected_now: set[tuple[str, str]] = set()  # sessions OpenCode already cascaded a reject to
+    for p in prompts:
+        answer(server, policy, log, approvals, reply_failures, rejects, reject_total, label, directory, p,
+               rejected_now)
+    idle_check(sessions, idle_since, idle_stop, label, status)
+
+
+def report_reply_failures(reply_failures: dict[tuple[str, str], int]) -> None:
+    """Stop when a prompt whose replies kept failing is still pending at the end of the slice."""
+    if reply_failures:
+        stop("reply-failed", f"pending={sorted(reply_failures)} failures={reply_failures}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -298,101 +449,16 @@ def main(argv: list[str] | None = None) -> None:
     deadline = time.time() + slice_s
 
     while time.time() < deadline:
-        for path in disk_paths:
-            free_gb = shutil.disk_usage(path).free / 2**30
-            if free_gb < min_free:
-                stop("disk", f"path={path} free={free_gb:.1f}G min={min_free}G")
-
+        check_disk(disk_paths, min_free)
         if max_unpublished and time.time() >= next_unpublished:
             next_unpublished = time.time() + unpublished_every
-            for t in targets:
-                try:
-                    lines = unpublished_lines(t["directory"], unpublished_exclude, default_branch,
-                                              max_unpublished)
-                except NoBase as e:
-                    stop("unpublished-no-base", f"label={t['label']} {e}")
-                except Exception as e:  # noqa: BLE001 - any failed check is a stop, never a skip
-                    stop("unpublished-check-failed", f"label={t['label']} error={e!r}")
-                if lines > max_unpublished:
-                    stop("unpublished", f"label={t['label']} lines={lines} max={max_unpublished}")
-
+            check_unpublished(targets, unpublished_exclude, default_branch, max_unpublished)
         for t in polled:
-            label, directory = t["label"], t["directory"]
-            try:
-                questions = get(server, "/question", directory)
-                prompts = get(server, "/permission", directory)
-                status = get(server, "/session/status", directory)
-            except Exception as e:  # noqa: BLE001 - any failure means the server is not usable
-                stop("server-unreachable", f"label={label} error={e}")
-            if not (isinstance(prompts, list) and all(isinstance(p, dict) and isinstance(p.get("id"), str)
-                                                      for p in prompts)):
-                stop("server-unreachable", f"label={label} error=malformed permission list")
-            if not (isinstance(status, dict) and all(isinstance(v, dict) and isinstance(v.get("type"), str)
-                                                     for v in status.values())):
-                stop("server-unreachable", f"label={label} error=malformed session status")
-
-            if questions:
-                stop("question", f"label={label} {json.dumps(questions)[:1500]}")
-
-            # A count only means something while its prompt stays pending.
-            pending = {(label, p["id"]) for p in prompts}
-            for key in [k for k in reply_failures if k[0] == label and k not in pending]:
-                del reply_failures[key]
-            rejected_now: set[tuple[str, str]] = set()  # sessions OpenCode already cascaded a reject to
-            for p in prompts:
-                pats = p.get("patterns") or []
-                skey = (label, str(p.get("sessionID") or ""))
-                verdict, kind, why = decide(opencode_request(p, label, directory, policy.worktree_for(label)), policy)
-                if verdict not in (ONCE, REJECT):
-                    note = " (already rejected by the session cascade)" if skey in rejected_now else ""
-                    stop(kind or "forbidden", f"label={label} id={p['id']} patterns={pats} matched={why}{note}")
-                if skey in rejected_now:  # the session's reject already answered this prompt
-                    continue
-                try:
-                    if verdict == REJECT:
-                        reply_once(server, directory, p["id"], "reject", why)
-                    else:
-                        reply_once(server, directory, p["id"])
-                except Exception as e:  # noqa: BLE001 - a still-pending prompt reappears next poll
-                    key = (label, p["id"])
-                    n = reply_failures[key] = reply_failures.get(key, 0) + 1
-                    print(f"reply-failed {label} {p['id']} {e}", flush=True)
-                    if n >= REPLY_FAIL_BUDGET:
-                        stop("reply-failed", f"label={label} id={p['id']} failures={n} error={e}")
-                    continue
-                reply_failures.pop((label, p["id"]), None)
-                if verdict == REJECT:
-                    rejected_now.add(skey)
-                    n = rejects[skey] = rejects.get(skey, 0) + 1
-                    total = reject_total[skey] = reject_total.get(skey, 0) + 1
-                    print(f"rejected {label} {p['id']} {why}", flush=True)
-                    if n >= REJECT_BUDGET or total > REJECT_CAP:
-                        stop(kind, f"label={label} session={skey[1]} rejects={total} matched={why}")
-                    continue
-                rejects.pop(skey, None)
-                approvals[label] += 1
-                first = (pats or [""])[0]
-                with log.open("a") as f:
-                    f.write(f"{time.strftime('%F %T')} {label} once {p['id']} {first}\n")
-                print(f"approved {label} {p['id']} {first}", flush=True)
-
-            # Only the server's status is evidence; a TUI spinner can outlive a dead session.
-            session = sessions[label]
-            if session is None:
-                is_idle = status == {}
-            else:  # another session in the same worktree can be busy while the principal is idle
-                is_idle = session not in status or status[session]["type"] == "idle"
-            if is_idle:
-                since = idle_since.setdefault(label, time.time())
-                if idle_stop and time.time() - since >= idle_stop:
-                    stop("idle", f"label={label} idle_for={int(time.time() - since)}s")
-            else:
-                idle_since.pop(label, None)
-
+            ask_server(server, policy, log, sessions, approvals, reply_failures, rejects, reject_total,
+                       idle_since, idle_stop, t)
         time.sleep(poll)
 
-    if reply_failures:
-        stop("reply-failed", f"pending={sorted(reply_failures)} failures={reply_failures}")
+    report_reply_failures(reply_failures)
     print(f"SLICE END approvals={approvals}", flush=True)
 
 

@@ -58,8 +58,8 @@ moves. The rule baseline lives in `pyproject.toml`: it selects every ruff rule f
 `ignore` list plus `per-file-ignores` state each exception and its reason. It passes with no
 findings, so a rule change must keep it clean. Widening it stays a deliberate act.
 
-The `"C901"` ignore is temporary: the follow-up PR splits the functions it names and removes the
-line.
+The one complexity rule in force is `C901`: it rejects a function of more than ten branches,
+counting each `and` and `or`. The fix it asks for is a split that leaves behaviour as it was.
 
 The dev shell type-checks the package and the scripts with `mypy`. The command reads its strict
 settings from `pyproject.toml`. `tests/` is not type-checked. The dev shell and CI must use the

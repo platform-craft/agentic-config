@@ -343,6 +343,56 @@ def load_tier(name: str, spec: object, names: list[str], today: date, problems: 
     return Tier(name, cast("date", as_of), tuple(models), prompt, completion, context, output)
 
 
+def _tier_template(problems: list[str]) -> tuple[list[str], dict[str, Any], dict[str, Any], tuple[Any, ...]] | None:
+    """The shared tier template: tier names, default role tiers, known roles, and the router shape to export."""
+    shared = load_toml(TEMPLATES / "tiers.toml")
+    try:
+        roles = load_toml(TEMPLATES / "roles.toml")["roles"]
+        names, defaults, router = shared["tiers"]["names"], shared["roles"], shared["router"]
+        shape = (router["id"], router["plugin"], shared["max_age_days"])
+    except KeyError as e:
+        problems.append(f"core/harness template: missing entry {e}")
+        return None
+    return names, defaults, roles, shape
+
+
+def _role_tiers(overrides: dict[str, Any], defaults: dict[str, Any], roles: dict[str, Any],
+                names: list[str], problems: list[str]) -> dict[str, str]:
+    """The tier of every role: the template default, replaced by each valid [harness.tier_roles] entry."""
+    effective = dict(defaults)
+    for role, name in overrides.items():
+        if role not in roles:
+            problems.append(f"[harness.tier_roles] {role}: not a role in core/harness/roles.toml")
+        elif name != "none" and name not in names:
+            problems.append(f'[harness.tier_roles] {role}: {name!r} is not a tier or "none"')
+        else:
+            effective[role] = name
+    return effective
+
+
+def _mapped_roles(roles: dict[str, Any], effective: dict[str, str], tiers: dict[str, Any],
+                  problems: list[str]) -> list[tuple[str, str]]:
+    """(role, tier) for every role mapped to a tier; a role mapped to an undefined tier is a problem."""
+    mapped = []
+    for role in roles:
+        name = effective.get(role, "none")
+        if name == "none":
+            continue
+        if name not in tiers:
+            problems.append(f"[harness.tier_roles] {role}: tier {name!r} is not defined in [harness.tiers]")
+        mapped.append((role, name))
+    return mapped
+
+
+def _gate_role_problems(tiered: dict[str, str], names: list[str], problems: list[str]) -> None:
+    """The [harness.tier_roles] rules the review gates and the paired reviewers must keep."""
+    problems.extend(f"[harness.tier_roles] {g}: a review gate cannot use the cheapest tier {names[0]!r}"
+                    for g in GATES if names and tiered.get(g) == names[0])
+    role, other = SAME_TIER
+    if role in tiered and other in tiered and tiered[role] != tiered[other]:
+        problems.append(f"[harness.tier_roles] {role}: must use the tier of {other}, {tiered[other]!r}")
+
+
 def load_tiers(table: dict[str, Any], targets: tuple[str, ...], today: date, problems: list[str]) -> Tiers | None:
     """Validate [harness.tiers] and [harness.tier_roles] against core/harness/tiers.toml; None when neither is set."""
     if "tiers" not in table and "tier_roles" not in table:
@@ -353,40 +403,17 @@ def load_tiers(table: dict[str, Any], targets: tuple[str, ...], today: date, pro
     if not isinstance(tiers, dict) or not isinstance(overrides, dict):
         problems.append("[harness] tiers and tier_roles must be tables")
         return None
-    shared = load_toml(TEMPLATES / "tiers.toml")
-    try:
-        roles = load_toml(TEMPLATES / "roles.toml")["roles"]
-        names, defaults, router = shared["tiers"]["names"], shared["roles"], shared["router"]
-        shape = (router["id"], router["plugin"], shared["max_age_days"])
-    except KeyError as e:
-        problems.append(f"core/harness template: missing entry {e}")
+    template = _tier_template(problems)
+    if template is None:
         return None
+    names, defaults, roles, shape = template
     if set(defaults) != set(roles):
         problems.append("core/harness/tiers.toml: [roles] must list the roles of core/harness/roles.toml")
     found = (load_tier(name, spec, names, today, problems) for name, spec in tiers.items())
     defined = sorted((t for t in found if t), key=lambda t: names.index(t.name))
-    effective = dict(defaults)
-    for role, name in overrides.items():
-        if role not in roles:
-            problems.append(f"[harness.tier_roles] {role}: not a role in core/harness/roles.toml")
-        elif name != "none" and name not in names:
-            problems.append(f'[harness.tier_roles] {role}: {name!r} is not a tier or "none"')
-        else:
-            effective[role] = name
-    mapped = []
-    for role in roles:
-        name = effective.get(role, "none")
-        if name == "none":
-            continue
-        if name not in tiers:
-            problems.append(f"[harness.tier_roles] {role}: tier {name!r} is not defined in [harness.tiers]")
-        mapped.append((role, name))
-    tiered = dict(mapped)
-    problems.extend(f"[harness.tier_roles] {g}: a review gate cannot use the cheapest tier {names[0]!r}"
-                    for g in GATES if names and tiered.get(g) == names[0])
-    role, other = SAME_TIER
-    if role in tiered and other in tiered and tiered[role] != tiered[other]:
-        problems.append(f"[harness.tier_roles] {role}: must use the tier of {other}, {tiered[other]!r}")
+    effective = _role_tiers(overrides, defaults, roles, names, problems)
+    mapped = _mapped_roles(roles, effective, tiers, problems)
+    _gate_role_problems(dict(mapped), names, problems)
     return Tiers(tuple(defined), tuple(mapped), *shape)
 
 
@@ -490,6 +517,35 @@ def _owned(config: object) -> bool:
         and str(v.get("model", "openrouter/tier-")).startswith("openrouter/tier-") for v in agents.values())
 
 
+def _config_agent_problems(name: str, config: object, mapped: dict[str, str], problems: list[str]) -> None:
+    """Report a hand-set permission or tier role model in the agent table of one OpenCode config file."""
+    agents = config.get("agent", {}) if isinstance(config, dict) else None
+    if not isinstance(agents, dict):
+        problems.append(f"{name}: must be an object whose agent is an object")
+        return
+    for role, spec in agents.items():
+        if isinstance(spec, dict) and "permission" in spec:
+            problems.append(f"{name}: agent.{role}.permission is hand-set; grant through [harness] in {CONFIG}")
+        if isinstance(spec, dict) and "model" in spec and role in mapped:
+            problems.append(f'{name}: agent.{role}.model is hand-set over tier {mapped[role]!r};'
+                            f' set {role} = "none" in [harness.tier_roles] to keep it')
+
+
+def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], problems: list[str]) -> None:
+    """Report a hand-set permission or tier role model in the front matter of one OpenCode agent file."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError) as e:
+        problems.append(f"{path.relative_to(root)}: cannot read: {e}")
+        return
+    front = text.split("\n---", 1)[0] if text.startswith("---") else ""
+    if re.search(r"^permission\s*:", front, re.MULTILINE):
+        problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
+    if path.stem in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
+        problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
+                        f' set {path.stem} = "none" in [harness.tier_roles] to keep it')
+
+
 def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str]) -> None:
     """Refuse a hand-set permission, tier or tier role model, an unparseable config, or a foreign owned-file key."""
     mapped = dict(tiers.roles) if tiers else {}
@@ -500,29 +556,10 @@ def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str])
         if tiers:
             problems.extend(f"{name}: provider.openrouter.models.{k} is hand-set; define it in [harness.tiers]"
                             for k in _tier_keys(config))
-        agents = config.get("agent", {}) if isinstance(config, dict) else None
-        if not isinstance(agents, dict):
-            problems.append(f"{name}: must be an object whose agent is an object")
-            continue
-        for role, spec in agents.items():
-            if isinstance(spec, dict) and "permission" in spec:
-                problems.append(f"{name}: agent.{role}.permission is hand-set; grant through [harness] in {CONFIG}")
-            if isinstance(spec, dict) and "model" in spec and role in mapped:
-                problems.append(f'{name}: agent.{role}.model is hand-set over tier {mapped[role]!r};'
-                                f' set {role} = "none" in [harness.tier_roles] to keep it')
+        _config_agent_problems(name, config, mapped, problems)
     for folder in (".opencode/agents", ".opencode/agent"):
         for path in sorted((root / folder).glob("*.md")):
-            try:
-                text = path.read_text(encoding="utf-8")
-            except (OSError, ValueError) as e:
-                problems.append(f"{path.relative_to(root)}: cannot read: {e}")
-                continue
-            front = text.split("\n---", 1)[0] if text.startswith("---") else ""
-            if re.search(r"^permission\s*:", front, re.MULTILINE):
-                problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
-            if path.stem in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
-                problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
-                                f' set {path.stem} = "none" in [harness.tier_roles] to keep it')
+            _agent_file_problems(root, path, mapped, problems)
     if (root / OPENCODE).exists() and not _owned(read_json(root, OPENCODE, problems)):
         problems.append(f"{OPENCODE}: holds content the composer does not own; move it to opencode.jsonc")
 
@@ -652,16 +689,8 @@ def drifted(root: Path, outputs: list[Output]) -> list[Output]:
         raise ComposeError([f"cannot read an output: {e}"]) from e
 
 
-def write_all(root: Path, outputs: list[Output]) -> None:
-    """Write every output to a unique temp file beside it, then replace them one by one.
-
-    Each temp file takes the mode of the output it replaces, or the umask default for a new file. An output
-    folder with a symlink in its path, or that resolves outside the repository, is refused before anything
-    is written. An OSError is a ComposeError naming the path that failed and the outputs already replaced.
-    The replaces are not atomic as a set, so a failure after the first leaves a partial update; a rerun
-    reconciles it. Unreplaced temp files are always removed.
-    """
-    real_root = root.resolve()
+def _check_folders(root: Path, real_root: Path, outputs: list[Output]) -> None:
+    """Refuse any output whose folder holds a symlink in its path or resolves outside the repository."""
     for o in outputs:
         folder = (root / o.path).parent
         escape = ComposeError([f"{o.path}: output folder resolves outside the repository; refusing to write"])
@@ -677,27 +706,45 @@ def write_all(root: Path, outputs: list[Output]) -> None:
             raise ComposeError([f"{o.path}: cannot write: {e}"]) from e
         if not inside:
             raise escape
+
+
+def _write_temp(root: Path, o: Output, pending: list[tuple[Path, Path, str]]) -> None:
+    """Write one output to a fresh temp file beside it, keeping the mode of the file it replaces."""
+    path = root / o.path
+    try:
+        mode = path.stat().st_mode & 0o777
+    except FileNotFoundError:
+        mode = 0o666 & ~UMASK
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".compose-tmp")
+    pending.append((Path(name), path, o.path))
+    try:
+        os.fchmod(fd, mode)
+        f = os.fdopen(fd, "w", encoding="utf-8")
+    except BaseException:
+        os.close(fd)
+        raise
+    with f:
+        f.write(o.text)
+
+
+def write_all(root: Path, outputs: list[Output]) -> None:
+    """Write every output to a unique temp file beside it, then replace them one by one.
+
+    Each temp file takes the mode of the output it replaces, or the umask default for a new file. An output
+    folder with a symlink in its path, or that resolves outside the repository, is refused before anything
+    is written. An OSError is a ComposeError naming the path that failed and the outputs already replaced.
+    The replaces are not atomic as a set, so a failure after the first leaves a partial update; a rerun
+    reconciles it. Unreplaced temp files are always removed.
+    """
+    real_root = root.resolve()
+    _check_folders(root, real_root, outputs)
     pending: list[tuple[Path, Path, str]] = []
     replaced: list[str] = []
     current = outputs[0].path if outputs else ""
     try:
         for o in outputs:
             current = o.path
-            path = root / o.path
-            try:
-                mode = path.stat().st_mode & 0o777
-            except FileNotFoundError:
-                mode = 0o666 & ~UMASK
-            fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".compose-tmp")
-            pending.append((Path(name), path, o.path))
-            try:
-                os.fchmod(fd, mode)
-                f = os.fdopen(fd, "w", encoding="utf-8")
-            except BaseException:
-                os.close(fd)
-                raise
-            with f:
-                f.write(o.text)
+            _write_temp(root, o, pending)
         while pending:
             temp, path, current = pending[0]
             temp.replace(path)

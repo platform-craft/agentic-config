@@ -159,6 +159,66 @@ def _rough_rule(command: str, forbidden: list[str]) -> str | None:
     return None
 
 
+def _skip_words(words: list[str]) -> tuple[bool, list[str]]:
+    """Drop the leading `NAME=value` words, grammar words and a `(` or `{` group opener; say whether a group opened."""
+    group = False
+    while words:
+        if re.match(r"[A-Za-z_]\w*=", words[0]) or words[0] in SHELL_WORDS:
+            words.pop(0)
+        elif words[0][:1] in ("(", "{"):
+            group, words[0] = True, words[0].lstrip("({")
+            words = words if words[0] else words[1:]
+        else:
+            break
+    return group, words
+
+
+def _nix_command(words: list[str]) -> list[str] | None:
+    """The command `nix develop` or `nix shell` runs, or `None` when it names none."""
+    at = next((i for i, t in enumerate(words) if t in ("-c", "--command")), None)
+    return None if at is None else words[at + 1:]
+
+
+def _runs(name: str, words: list[str]) -> bool:
+    """Whether `name` is a wrapper that runs the words after it; `command -v x` looks a program up, it runs nothing."""
+    return name in WRAPPERS and not (name == "command" and any(re.fullmatch(r"-[a-zA-Z]*[vV]", t) for t in words[1:2]))
+
+
+def _wrapper_words(words: list[str], name: str) -> list[str] | None:
+    """The words a wrapper runs, its options and operands dropped; `None` for `env -S`, which packs them."""
+    values, operands = WRAPPERS[name]
+    i = 1
+    while i < len(words) and words[i].startswith("-") and words[i] != "-":
+        if words[i] == "--":
+            i += 1
+            break
+        if name == "env" and words[i].startswith(("-S", "--split")):
+            return None
+        i += 2 if words[i] in values else 1
+    return words[i + operands:]
+
+
+def _git_globals(words: list[str]) -> tuple[list[str], list[str]]:
+    """The global options of a git command, and the words that are left: `git` and its subcommand."""
+    flags: list[str] = []
+    i = 1
+    while i < len(words) and words[i].startswith("-"):
+        n = 2 if words[i] in GIT_GLOBAL_VALUE else 1
+        flags += words[i:i + n]
+        i += n
+    return flags, ["git", *words[i:]]
+
+
+def _split_git(words: list[str], group: bool) -> tuple[list[str], list[str]]:
+    """The command with a group's closing `)` and any git global options dropped: `(words, flags)`."""
+    if group and words[-1].endswith(")") and "(" not in words[-1]:
+        words[-1] = words[-1].rstrip(")")
+    flags: list[str] = []
+    if words[0] == "git":
+        flags, words = _git_globals(words)
+    return words, flags
+
+
 def _program(argv: list[str]) -> tuple[list[str], list[str], bool] | None:
     """The command `argv` runs: grammar words, wrappers, `NAME=value` words and a program path stripped.
 
@@ -167,49 +227,26 @@ def _program(argv: list[str]) -> tuple[list[str], list[str], bool] | None:
     """
     words, xargs, group = list(argv), False, False
     for _ in range(8):
-        while words:
-            if re.match(r"[A-Za-z_]\w*=", words[0]) or words[0] in SHELL_WORDS:
-                words.pop(0)
-            elif words[0][:1] in ("(", "{"):
-                group, words[0] = True, words[0].lstrip("({")
-                words = words if words[0] else words[1:]
-            else:
-                break
+        opened, words = _skip_words(words)
+        group = group or opened
         if not words:
             return [], [], xargs
         name = words[0].rsplit("/", 1)[-1]
         if name == "nix" and words[1:2] in (["develop"], ["shell"]):
-            at = next((i for i, t in enumerate(words) if t in ("-c", "--command")), None)
-            if at is None:
+            if (inner := _nix_command(words)) is None:
                 break
-            words = words[at + 1:]
+            words = inner
             continue
-        if name not in WRAPPERS or (name == "command" and any(re.fullmatch(r"-[a-zA-Z]*[vV]", t) for t in words[1:2])):
-            break  # `command -v x` looks a program up, it runs nothing
-        values, operands = WRAPPERS[name]
+        if not _runs(name, words):
+            break
         xargs = xargs or name == "xargs"
-        i = 1
-        while i < len(words) and words[i].startswith("-") and words[i] != "-":
-            if words[i] == "--":
-                i += 1
-                break
-            if name == "env" and words[i].startswith(("-S", "--split")):
-                return None
-            i += 2 if words[i] in values else 1
-        words = words[i + operands:]
+        if (rest := _wrapper_words(words, name)) is None:
+            return None
+        words = rest
     else:
         return None
     words[0] = words[0].rsplit("/", 1)[-1]
-    if group and words[-1].endswith(")") and "(" not in words[-1]:
-        words[-1] = words[-1].rstrip(")")
-    flags: list[str] = []
-    if words[0] == "git":
-        i = 1
-        while i < len(words) and words[i].startswith("-"):
-            n = 2 if words[i] in GIT_GLOBAL_VALUE else 1
-            flags += words[i:i + n]
-            i += n
-        words = ["git", *words[i:]]
+    words, flags = _split_git(words, group)
     return words, flags, xargs
 
 
@@ -319,6 +356,36 @@ def _operands(rest: list[str]) -> tuple[list[str], list[str], bool]:
 MIN_LINK_OPERANDS = 2  # `ln` counts every operand as a write target until it has source and destination
 
 
+def _link_sources(srcs: list[str], dest: list[str], tv: list[str]) -> list[str]:
+    """The sources of a symbolic link, each relative one joined to every directory a link lands in."""
+    homes = tv or [p for d in dest for p in (dirname(d) or ".", d)] or ["."]
+    return [s for s in srcs if s.startswith(("/", "~"))] + [join(h, s) for s in srcs for h in homes
+                                                            if not s.startswith(("/", "~"))]
+
+
+def _link_targets(rest: list[str], ops: list[str], tv: list[str]) -> list[str]:
+    """The paths `ln` writes: a link may point anywhere, and a hard link cannot be seen later, so every operand counts."""
+    srcs = ops if tv or len(ops) < MIN_LINK_OPERANDS else ops[:-1]
+    dest = (tv or ops[-1:]) if len(ops) > 1 else tv
+    if any(re.fullmatch(r"-[a-zA-Z]*s[a-zA-Z]*|--symbolic", t) for t in rest):  # relative to the link's directory
+        srcs = _link_sources(srcs, dest, tv)
+    return dest + srcs
+
+
+def _inplace_targets(name: str, rest: list[str]) -> list[str]:
+    """The files `sed -i` or `perl -i` rewrites: every operand but the script, unless a code option carried the script."""
+    code, skip, ops = False, False, []
+    for t in rest:
+        if skip:
+            skip = False
+        elif t.startswith("-") and len(t) > 1:
+            skip = t in ("--expression", "--file") or bool(re.fullmatch(r"-[a-zA-Z0-9]*[efE]" if name == "perl" else r"-[a-zA-Z]*[ef]", t))
+            code = code or skip or t.startswith(("--expression=", "--file="))
+        else:
+            ops.append(t)
+    return ops if code else ops[1:]
+
+
 def _write_targets(cmd: list[str]) -> list[str]:
     """The paths one simple command writes or links, other than redirect targets: each writer's file operands."""
     if not cmd:
@@ -334,28 +401,12 @@ def _write_targets(cmd: list[str]) -> list[str]:
         out += [t[3:] for t in rest if t.startswith("of=")]
     elif name in ("cp", "mv", "install"):  # only the destination is written
         out += tv or ops[-1:]
-    elif name == "ln":  # a link may point anywhere, and a hard link cannot be seen later, so every operand counts
-        srcs = ops if tv or len(ops) < MIN_LINK_OPERANDS else ops[:-1]
-        dest = (tv or ops[-1:]) if len(ops) > 1 else tv
-        out += dest
-        if any(re.fullmatch(r"-[a-zA-Z]*s[a-zA-Z]*|--symbolic", t) for t in rest):  # relative to the link's directory
-            homes = tv or [p for d in dest for p in (dirname(d) or ".", d)] or ["."]
-            srcs = [s for s in srcs if s.startswith(("/", "~"))] + [join(h, s) for s in srcs for h in homes
-                                                                    if not s.startswith(("/", "~"))]
-        out += srcs
+    elif name == "ln":
+        out += _link_targets(rest, ops, tv)
     elif name in WRITERS:
         out += ops
-    elif _inplace(cmd):  # drop the script: the value of a code option, else the first operand
-        code, skip, ops = False, False, []
-        for t in rest:
-            if skip:
-                skip = False
-            elif t.startswith("-") and len(t) > 1:
-                skip = t in ("--expression", "--file") or bool(re.fullmatch(r"-[a-zA-Z0-9]*[efE]" if name == "perl" else r"-[a-zA-Z]*[ef]", t))
-                code = code or skip or t.startswith(("--expression=", "--file="))
-            else:
-                ops.append(t)
-        out += ops if code else ops[1:]
+    elif _inplace(cmd):
+        out += _inplace_targets(name, rest)
     return out
 
 
@@ -535,6 +586,184 @@ def _tool_rule(tool: str, args: str, mode: str, forbidden: list[str], deny: list
     return None
 
 
+def _redirect_rule(clean: str, bases: tuple[str, ...] | None, fence: tuple[str, list[str]] | None) -> str | None:
+    """The hint when a redirect writes outside the fence or into a git directory; `None` when every target is fine."""
+    redirects = redirect_targets(clean.replace("\\\n", " "))  # joined as `segments` joins; every unquoted `>`, glued or not
+    outside = _write_rule(redirects, bases, fence) if fence is not None else None
+    return outside or (GIT_DIR_HINT if any(re.search(GITISH, t) for t in redirects) else None)
+
+
+class _Decider:
+    """The state of one `decide` pass: the policy, the request, the fence, and the verdicts gathered so far."""
+
+    def __init__(self, request: dict[str, Any], policy: object | None) -> None:
+        self.request = request
+        self.policy = policy
+        self.mode = getattr(policy, "mode", "denylist")
+        self.forbidden = BASE_FORBIDDEN + list(getattr(policy, "forbidden", []))
+        self.deny = list(getattr(policy, "deny", []))
+        self.allow = [list(p) for p in getattr(policy, "allow", [])]
+        self.allowed_dirs = list(getattr(policy, "allowed_dirs", []))
+        self.grant_for = getattr(policy, "grant_for", lambda _cwd, _argv: None)
+        self.root, self.cwd = request.get("root"), request.get("cwd")
+        self.fence = (realpath(self.root), [realpath(d) for d in self.allowed_dirs]) if self.root else None
+        self.depth = request.get("_depth", 0)
+        self.granted: list[str] = []
+        self.rejected: tuple[str, str] | None = None
+
+    def run(self) -> tuple[str, str, str]:
+        """Decide the request: the checks on raw text and paths first, then each simple command."""
+        if verdict := self._text_rule():
+            return verdict
+        if verdict := self._path_rule():
+            return verdict
+        if verdict := self._mcp_rule():
+            return verdict
+        if "command" not in self.request:
+            return ONCE, "", "file tool"
+        if self.depth > MAX_DEPTH:
+            return REJECT, "rejected", DEPTH_HINT
+        return self._command_pass()
+
+    def _text_rule(self) -> tuple[str, str, str] | None:
+        """The stop for unreadably long MCP arguments, secret text anywhere, or a working directory outside the worktree."""
+        if len(self.request.get("args") or "") > MAX_TOOL_ARGS:
+            return STOP, "forbidden", f"tool arguments over {MAX_TOOL_ARGS} characters"
+        raw = self.request.get("command") or self.request.get("path") or self.request.get("args") or ""
+        if why := _first(SECRET_TEXT, raw):
+            return STOP, "forbidden", f"secret-text {why}"
+        if self.cwd and _outside(self.cwd, self.root, self.allowed_dirs):
+            return STOP, "outside", f"cwd {self.cwd}"
+        return None
+
+    def _path_rule(self) -> tuple[str, str, str] | None:
+        """The verdict for the path a file tool edits or writes: outside the fence, or into a git directory."""
+        request, allowed_dirs = self.request, self.allowed_dirs
+        if "path" in request and request.get("tool") in {"edit", "write"}:
+            real = _resolved(request["path"], self.cwd or self.root) if self.root else None
+            if not self.root or real is None or _outside(real, realpath(self.root), [realpath(d) for d in allowed_dirs]):
+                return STOP, "outside", f"write {request['path']}"
+            if _git_dir_path(real, realpath(self.root)):
+                return REJECT, "rejected", GIT_DIR_HINT
+        return None
+
+    def _mcp_rule(self) -> tuple[str, str, str] | None:
+        """The verdict for an MCP call, or the pass a file tool gets for having no command to read."""
+        tool = self.request.get("tool") or ""
+        if "command" not in self.request and tool.startswith("mcp__"):
+            layers = list(getattr(self.policy, "forbidden", []))
+            if verdict := _tool_rule(tool, self.request.get("args") or "", self.mode, layers, self.deny, self.allow):
+                return verdict
+        if "command" not in self.request:
+            return ONCE, "", "file tool"
+        return None
+
+    def _command_pass(self) -> tuple[str, str, str]:
+        """Decide each simple command of the request, keeping the first reject and every grant that carried one."""
+        parts, bodies, verdict = self._parse()
+        if verdict:
+            return verdict
+        if verdict := self._body_rule(bodies):
+            return verdict
+        start = self.request.get("_bases", (self.cwd or self.root,) if self.root else None)
+        bases_at = _bases(parts, start)
+        clean = strip_heredocs(self.request["command"])
+        if hint := _redirect_rule(clean, bases_at[-1], self.fence):
+            self.rejected = ("rejected", hint)
+        for inner in _substitutions(clean):
+            if inner and (verdict := self._nested(inner, bases_at[-1])):
+                return verdict
+        for n, argv in enumerate(parts):
+            if verdict := self._segment(argv, n, bases_at):
+                return verdict
+        if self.rejected:
+            return REJECT, *self.rejected
+        if self.granted:
+            return ONCE, "grant", ",".join(self.granted)
+        return ONCE, "", f"{len(parts)} segment(s)"
+
+    def _parse(self) -> tuple[list[list[str]], list[str], tuple[str, str, str] | None]:
+        """The command's segments and here-document bodies, or the verdict that refuses to read its syntax."""
+        try:
+            bodies: list[str] = []
+            parts = segments(self.request["command"], bodies)
+        except Unparsable as e:
+            if why := _rough_rule(self.request["command"], self.forbidden):  # a forbidden command must not hide in bad syntax
+                return [], [], (STOP, "forbidden", f"in unreadable command: {why}")
+            return [], [], (REJECT, "unparsable", str(e))  # the detail says how to rewrite it
+        return parts, bodies, None
+
+    def _body_rule(self, bodies: list[str]) -> tuple[str, str, str] | None:
+        """The stop for a forbidden command in a here-document body, read joined as a shell reads it and line by line."""
+        for text in ["\n".join(bodies).replace("\\\n", ""), *bodies] if bodies else []:  # backstop: both readings
+            try:
+                for argv in segments(text):
+                    if why := _segment_rule(argv, self.forbidden):
+                        return STOP, "forbidden", f"here-document body: {why}"
+            except Unparsable:
+                if why := _rough_rule(text, self.forbidden):
+                    return STOP, "forbidden", f"here-document body: {why}"
+        return None
+
+    def _nested(self, inner: str, bases: tuple[str, ...] | None) -> tuple[str, str, str] | None:
+        """Decide a shell string as a command of its own; a stop or deny ends the request, a reject is kept."""
+        verdict, kind, detail = decide({**self.request, "command": inner, "_depth": self.depth + 1,
+                                        "_bases": bases}, self.policy)
+        if verdict == REJECT:
+            self.rejected = self.rejected or (kind, detail)
+        elif kind == "grant":
+            self.granted.extend(detail.split(","))
+        return (verdict, kind, detail) if verdict in (STOP, DENY) else None
+
+    def _write_reject(self, prog: tuple[list[str], list[str], bool] | None, bases: tuple[str, ...] | None) -> None:
+        """Keep the hint when this command writes outside the fence: before the grant check, so a grant never
+        lifts a segment's own write."""
+        if not (self.root and self.fence is not None) or self.rejected:
+            return
+        cmd = prog[0] if prog else []
+        targets = _write_targets(cmd)
+        targets += [t for t in _args(cmd) if cmd[0] in MAKERS and not t.startswith("-")] if cmd else []
+        if hint := _write_rule(targets, bases, self.fence):
+            self.rejected = ("rejected", hint)
+
+    def _unlisted(self, argv: list[str]) -> bool:
+        """Whether allowlist mode lists no rule whose prefix this command's argv matches."""
+        return self.mode == "allowlist" and not any(argv[: len(p)] == p for p in self.allow)
+
+    def _blocked(self, argv: list[str], why: str | None, text: str) -> tuple[str, str, str] | None:
+        """The stop for a forbidden or unlisted command, unless a grant covers it and the pass goes on."""
+        if grant := self.grant_for(self.cwd, argv):
+            self.granted.append(str(grant.get("id") if isinstance(grant, dict) else
+                                   getattr(grant, "id", grant)))
+            return None
+        return STOP, "forbidden" if why else "unlisted", why or text
+
+    def _tail(self, argv: list[str], prog: tuple[list[str], list[str], bool] | None,
+              n: int, bases_at: list[tuple[str, ...] | None]) -> tuple[str, str, str] | None:
+        """Decide what a nested shell string runs, then keep the rewrite hint the command itself carries."""
+        nested_cmd = _nested(prog[0]) if prog and prog[0] else None
+        if nested_cmd is not None and (verdict := self._nested(nested_cmd, bases_at[n])):
+            return verdict
+        if not self.rejected and (hint := _reject_rule(argv)):  # a later forbidden segment still stops
+            self.rejected = ("rejected", hint)
+        return None
+
+    def _segment(self, argv: list[str], n: int, bases_at: list[tuple[str, ...] | None]) -> tuple[str, str, str] | None:
+        """The verdict for one simple command: outside, denied, forbidden, unlisted, or nested; else `None`."""
+        text = " ".join(argv).translate(NEWLINES)
+        if argv[0] in {"cd", "pushd"} and len(argv) > 1 and _outside(argv[1], self.root, self.allowed_dirs):
+            return STOP, "outside", f"cd {argv[1]}"
+        if why := _first(self.deny, text):
+            return DENY, "denied", why
+        prog = _program(argv)
+        self._write_reject(prog, bases_at[n])
+        why = _segment_rule(argv, self.forbidden)
+        unlisted = self._unlisted(argv)
+        if why or unlisted:
+            return self._blocked(argv, why, text)
+        return self._tail(argv, prog, n, bases_at)
+
+
 def decide(request: dict[str, Any], policy: object | None = None) -> tuple[str, str, str]:
     """Return `(verdict, kind, detail)` for one normalized request.
 
@@ -546,105 +775,4 @@ def decide(request: dict[str, Any], policy: object | None = None) -> tuple[str, 
     `detail` names the pattern that decided. A pass that needed a grant returns kind `grant`
     with the grant ids in `detail`, for the audit log.
     """
-    mode = getattr(policy, "mode", "denylist")
-    forbidden = BASE_FORBIDDEN + list(getattr(policy, "forbidden", []))
-    deny = list(getattr(policy, "deny", []))
-    allow = [list(p) for p in getattr(policy, "allow", [])]
-    allowed_dirs = list(getattr(policy, "allowed_dirs", []))
-    grant_for = getattr(policy, "grant_for", lambda _cwd, _argv: None)
-    root, cwd = request.get("root"), request.get("cwd")
-    fence = (realpath(root), [realpath(d) for d in allowed_dirs]) if root else None
-
-    if len(request.get("args") or "") > MAX_TOOL_ARGS:
-        return STOP, "forbidden", f"tool arguments over {MAX_TOOL_ARGS} characters"
-    raw = request.get("command") or request.get("path") or request.get("args") or ""
-    if why := _first(SECRET_TEXT, raw):
-        return STOP, "forbidden", f"secret-text {why}"
-    if cwd and _outside(cwd, root, allowed_dirs):
-        return STOP, "outside", f"cwd {cwd}"
-    if "path" in request and request.get("tool") in {"edit", "write"}:
-        real = _resolved(request["path"], cwd or root) if root else None
-        if not root or real is None or _outside(real, realpath(root), [realpath(d) for d in allowed_dirs]):
-            return STOP, "outside", f"write {request['path']}"
-        if _git_dir_path(real, realpath(root)):
-            return REJECT, "rejected", GIT_DIR_HINT
-    tool = request.get("tool") or ""
-    if "command" not in request and tool.startswith("mcp__"):
-        layers = list(getattr(policy, "forbidden", []))
-        if verdict := _tool_rule(tool, request.get("args") or "", mode, layers, deny, allow):
-            return verdict
-    if "command" not in request:
-        return ONCE, "", "file tool"
-
-    depth = request.get("_depth", 0)
-    if depth > MAX_DEPTH:
-        return REJECT, "rejected", DEPTH_HINT
-    granted: list[str] = []
-    rejected: tuple[str, str] | None = None
-
-    def nested(inner: str, bases: tuple[str, ...] | None) -> tuple[str, str, str] | None:
-        """Decide a shell string as a command of its own; a stop or deny ends the request, a reject is kept."""
-        nonlocal rejected
-        verdict, kind, detail = decide({**request, "command": inner, "_depth": depth + 1, "_bases": bases}, policy)
-        if verdict == REJECT:
-            rejected = rejected or (kind, detail)
-        elif kind == "grant":
-            granted.extend(detail.split(","))
-        return (verdict, kind, detail) if verdict in (STOP, DENY) else None
-
-    try:
-        bodies: list[str] = []
-        parts = segments(request["command"], bodies)
-    except Unparsable as e:
-        if why := _rough_rule(request["command"], forbidden):  # a forbidden command must not hide in bad syntax
-            return STOP, "forbidden", f"in unreadable command: {why}"
-        return REJECT, "unparsable", str(e)  # the detail says how to rewrite it
-    for text in ["\n".join(bodies).replace("\\\n", ""), *bodies] if bodies else []:  # backstop: joined as a shell reads it, and line by line
-        try:
-            for argv in segments(text):
-                if why := _segment_rule(argv, forbidden):
-                    return STOP, "forbidden", f"here-document body: {why}"
-        except Unparsable:
-            if why := _rough_rule(text, forbidden):
-                return STOP, "forbidden", f"here-document body: {why}"
-    start = request.get("_bases", (cwd or root,) if root else None)
-    bases_at = _bases(parts, start)
-    clean = strip_heredocs(request["command"])
-    redirects = redirect_targets(clean.replace("\\\n", " "))  # joined as `segments` joins; every unquoted `>`, glued or not
-    if hint := (_write_rule(redirects, bases_at[-1], fence) if root and fence is not None else None) or (
-            GIT_DIR_HINT if any(re.search(GITISH, t) for t in redirects) else None):
-        rejected = ("rejected", hint)
-    for inner in _substitutions(clean):
-        if inner and (verdict := nested(inner, bases_at[-1])):
-            return verdict
-    for n, argv in enumerate(parts):
-        text = " ".join(argv).translate(NEWLINES)
-        if argv[0] in {"cd", "pushd"} and len(argv) > 1 and _outside(argv[1], root, allowed_dirs):
-            return STOP, "outside", f"cd {argv[1]}"
-        if why := _first(deny, text):
-            return DENY, "denied", why
-        prog = _program(argv)
-        if root and fence is not None and not rejected:  # before the grant check, so a grant never lifts a segment's own write
-            cmd = prog[0] if prog else []
-            targets = _write_targets(cmd)
-            targets += [t for t in _args(cmd) if cmd[0] in MAKERS and not t.startswith("-")] if cmd else []
-            if hint := _write_rule(targets, bases_at[n], fence):
-                rejected = ("rejected", hint)
-        why = _segment_rule(argv, forbidden)
-        unlisted = mode == "allowlist" and not any(argv[: len(p)] == p for p in allow)
-        if why or unlisted:
-            if grant := grant_for(cwd, argv):
-                granted.append(str(grant.get("id") if isinstance(grant, dict) else
-                                   getattr(grant, "id", grant)))
-                continue
-            return STOP, "forbidden" if why else "unlisted", why or text
-        nested_cmd = _nested(prog[0]) if prog and prog[0] else None
-        if nested_cmd is not None and (verdict := nested(nested_cmd, bases_at[n])):
-            return verdict
-        if not rejected and (hint := _reject_rule(argv)):  # a later forbidden segment still stops
-            rejected = ("rejected", hint)
-    if rejected:
-        return REJECT, *rejected
-    if granted:
-        return ONCE, "grant", ",".join(granted)
-    return ONCE, "", f"{len(parts)} segment(s)"
+    return _Decider(request, policy).run()

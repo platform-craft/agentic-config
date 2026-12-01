@@ -50,7 +50,6 @@ ignore = [
   "S603",     # decision: the permission engine spawns subprocesses by design
   "S607",     # spawned process names follow the engine's own PATH resolution rules
   "T20",      # decision: the CLI and scripts print by design
-  "C901",     # temporary: split in the follow-up PR
 ]
 
 [tool.ruff.lint.per-file-ignores]

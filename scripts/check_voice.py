@@ -7,6 +7,7 @@ import argparse
 import os
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -97,13 +98,30 @@ def clean(text: str) -> str:
     return EMPHASIS.sub("", LINK.sub(r"\1", CODE_SPAN.sub("CODE", text)))
 
 
+def _body_start(lines: list[str]) -> int:
+    """The index of the first line after a leading front matter block, or 0 when there is none."""
+    if not (lines and lines[0].strip() == "---"):
+        return 0
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    return 0 if end is None else end + 1
+
+
+def _closes_unit(raw: str, stripped: str) -> bool:
+    """A blank line, a heading, or a link definition ends the prose unit before it."""
+    return not stripped or HEADING.match(raw) is not None or LINK_DEF.match(raw) is not None
+
+
+def _cell_units(number: int, raw: str, stripped: str) -> list[Unit]:
+    """One unit per non-empty cell of a table row; a delimiter row has no cells."""
+    if TABLE_DELIMITER.match(raw):
+        return []
+    return [Unit(((number, cell.strip()),)) for cell in clean(stripped).strip("|").split("|") if cell.strip()]
+
+
 def prose_units(text: str) -> list[Unit]:
     """Split Markdown into prose units, skipping front matter, code, headings, comments, and link definitions."""
     lines = text.splitlines()
-    start = 0
-    if lines and lines[0].strip() == "---":
-        end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
-        start = 0 if end is None else end + 1
+    start = _body_start(lines)
     units: list[Unit] = []
     current: list[tuple[int, str]] = []
     fence = ""
@@ -127,14 +145,12 @@ def prose_units(text: str) -> list[Unit]:
             close()
             fence = match.group(1)
             continue
-        if not stripped or HEADING.match(raw) or LINK_DEF.match(raw):
+        if _closes_unit(raw, stripped):
             close()
             continue
         if stripped.startswith("|"):
             close()
-            if not TABLE_DELIMITER.match(raw):
-                units.extend(Unit(((number, cell.strip()),)) for cell in clean(stripped).strip("|").split("|")
-                             if cell.strip())
+            units.extend(_cell_units(number, raw, stripped))
             continue
         body = raw
         if marker := LIST_MARKER.match(raw):
@@ -174,6 +190,26 @@ def sentences(text: str) -> list[tuple[int, str]]:
     return found
 
 
+def _overlap(span: tuple[int, int], taken: list[tuple[int, int]]) -> bool:
+    """Whether a term match overlaps a term match the loop has already seen."""
+    begin, end = span
+    return any(begin < stop and start < end for start, stop in taken)
+
+
+def _term_problems(text: str, in_core: bool, glossary: frozenset[str], add: Callable[[int, Rule, str], None]) -> None:
+    """Every made-up term in the text: each key once per span, and a glossary term stays silent outside core/."""
+    taken: list[tuple[int, int]] = []
+    for key, pattern, plain in TERM_PATTERNS:
+        for match in pattern.finditer(text):
+            if _overlap(match.span(), taken):
+                continue
+            taken.append(match.span())
+            if not in_core and key in glossary:
+                continue
+            hint = "" if in_core else f", or define it in {GLOSSARY}"
+            add(match.start(), "V6", f'made-up term "{key}": write "{plain}"{hint}')
+
+
 def check_unit(path: str, unit: Unit, glossary: frozenset[str]) -> list[Problem]:
     """Every rule on one prose unit."""
     text, starts = joined(unit)
@@ -196,17 +232,7 @@ def check_unit(path: str, unit: Unit, glossary: frozenset[str]) -> list[Problem]
     for match in PASSIVE.finditer(text):
         phrase = " ".join(match.group().split())
         add(match.start(), "V5", f'passive voice with an agent "{phrase}": make the agent the subject')
-    in_core = path.startswith("core/")
-    taken: list[tuple[int, int]] = []
-    for key, pattern, plain in TERM_PATTERNS:
-        for match in pattern.finditer(text):
-            if any(match.start() < end and begin < match.end() for begin, end in taken):
-                continue
-            taken.append(match.span())
-            if not in_core and key in glossary:
-                continue
-            hint = "" if in_core else f", or define it in {GLOSSARY}"
-            add(match.start(), "V6", f'made-up term "{key}": write "{plain}"{hint}')
+    _term_problems(text, path.startswith("core/"), glossary, add)
     return problems
 
 
