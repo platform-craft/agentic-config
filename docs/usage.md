@@ -66,8 +66,8 @@ settings from `pyproject.toml`. `tests/` is not type-checked. The dev shell and 
 same mypy version, from the nixpkgs revision in `flake.lock`. Raise the CI pin when the lock
 moves.
 
-A consumer that takes agentic-config with `flake = false` (see Consumer dev shell) never reads this
-flake. It keeps the `PYTHONPATH` form above.
+A consumer takes agentic-config as a flake input (see Consumer dev shell). A consumer that only
+wants the scripts by path can keep `flake = false` and the `PYTHONPATH` form above.
 
 ## `agentic-director watch`
 
@@ -406,10 +406,11 @@ prefix_rule(
 )
 ```
 
-An activated consumer also gets role wrappers. When `.agentic/upstream` is the upstream tree the composer runs
-from, the composer writes one `.claude/agents/<role>.md` per wrapper in the upstream `.claude/agents/` folder.
-It rewrites every backticked `core/` path to `.agentic/upstream/core/`. The wrapper stage runs with or without
-a `[harness]` table.
+Every tree the composer runs against that is not its own repository also gets role wrappers, with or
+without an `.agentic/upstream` link. The composer writes one `.claude/agents/<role>.md` per wrapper
+in its own `.claude/agents/` folder, and rewrites every backticked `core/` path to
+`.agentic/upstream/core/`. A present `.agentic/upstream` must resolve to the composer's own tree. The
+wrapper stage runs with or without a `[harness]` table.
 
 ### Check for drift
 
@@ -424,9 +425,16 @@ compose_harness: 3 files, 1 drifted
 
 | Exit code | Meaning |
 |---|---|
-| 0 | The composer wrote the files, or they are in sync, or the repository has no `[harness]` table and no `.agentic/upstream` activation. |
+| 0 | The composer wrote the files, or they are in sync, or it found nothing to do. Nothing to do means the tree is the composer's own repository or its `.agentic/upstream` names a different tree, and it has no `[harness]` table. |
 | 1 | `--check` found drift. The composer writes nothing. |
 | 2 | An error, such as a bad token or a hand-set OpenCode permission. The composer writes nothing. |
+
+A `--check` run from a store path covers the consumer wrappers too, as `lib.harnessCheck` does. A
+store copy of this repository holds no `.agentic/upstream` link.
+
+The composer treats only the checkout it runs from as its own repository. Running it with `--root` at
+another checkout or worktree of this repository treats that tree as a consumer tree, which is not a
+supported use. Each checkout runs its own composer.
 
 ### Limits
 
@@ -583,26 +591,27 @@ one slice plus `idle_stop_seconds` late, and an OpenCode prompt can wait up to o
 ## Consumer dev shell (`scripts/link_upstream.sh`)
 
 A consumer repository pins one revision of agentic-config in its `flake.lock`. Its dev shell links
-that pinned tree to `.agentic/upstream` and exports the revision, so every shell entry sees the
-same upstream files. The script only links. It never copies, and it never replaces a folder you made.
+that pinned tree to `.agentic/upstream`, so every shell entry sees the same upstream files. The
+script only links. It never copies, and it never replaces a folder you made.
 
-Add the input, and add `agentic-config` to the `outputs` argument set:
+Add the input, and follow nixpkgs to it. The consumer dev shell and the drift gate use it:
 
 ```nix
-agentic-config = {
-  url = "git+https://git.infra.lan.animus.design/platformcraft/agentic-config.git?ref=main";
-  flake = false;
+inputs.agentic-config = { url = "git+https://git.infra.lan.animus.design/platformcraft/agentic-config.git?ref=main"; inputs.nixpkgs.follows = "nixpkgs"; };
+
+devShells.default = pkgs.mkShell {
+  inputsFrom = [ agentic-config.devShells.${system}.consumer ];
+  shellHook = builtins.readFile ./devshell-hooks.sh;   # consumer-only additions (optional)
 };
+
+checks.${system}.agentic-harness = agentic-config.lib.harnessCheck { inherit pkgs; root = ./.; };
 ```
 
-Add three lines to the `shellHook` string. Nix fills in the store path and the revision. A `path:`
-input or a dirty local input has no revision, so the first line falls back to `unknown`:
-
-```sh
-export AGENTIC_CONFIG_REV="${agentic-config.rev or "unknown"}"
-export AGENTIC_CONFIG_NARHASH="${agentic-config.narHash}"
-sh "${agentic-config}/scripts/link_upstream.sh" "${agentic-config}"
-```
+The `consumer` shell adds python3 and git, and links on entry. mkShell puts your own `shellHook`
+after ours. The hook exports `AGENTIC_UPSTREAM_LINKED` only when `.agentic/upstream` resolves to
+that pinned tree. A consumer that does not use `mkShell` puts `agentic-config.lib.consumerShellHook`
+in its own hook. A consumer can export `AGENTIC_CONFIG_REV` and `AGENTIC_CONFIG_NARHASH` in its own
+hook.
 
 Add `.agentic/upstream` to the consumer's `.gitignore`, and keep `git` in the shell packages. The
 script finds the root with `git rev-parse --show-toplevel`, so each worktree gets its own link.

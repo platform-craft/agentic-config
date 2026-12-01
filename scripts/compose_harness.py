@@ -3,10 +3,12 @@
 Usage: python3 <agentic-config>/scripts/compose_harness.py [--root <repo>] [--check]
 
 The consumer's tracked .agentic/agentic.toml holds the [harness] table; the composer reads no local overlay.
-Activated consumers also get .claude/agents/<role>.md: one per wrapper in this repository's .claude/agents/ except
-principal and director, every backticked core/ path rewritten to .agentic/upstream/core/. The wrapper stage runs
-with or without a [harness] table.
-Exit 0: files written or already in sync, or nothing to do (no [harness] table and no .agentic/upstream activation).
+Every tree the composer runs against that is not this script's own repository also gets .claude/agents/<role>.md:
+one per wrapper in this repository's .claude/agents/ except principal and director, every backticked `core/` path
+rewritten to `.agentic/upstream/core/`. When the tree has .agentic/upstream, it must resolve to this script's own
+tree. The wrapper stage runs with or without a [harness] table.
+Exit 0: files written or already in sync, or nothing to do (no [harness] table, and root is this script's own
+repository or its .agentic/upstream resolves to a different tree).
 Exit 1: --check found drift; nothing written.
 Exit 2: an error; every error is printed. A composing error writes nothing. A failed write can leave some outputs
 replaced; the error lists them, and a rerun reconciles.
@@ -644,11 +646,12 @@ def compose_codex(h: Harness) -> Output:
 
 
 def compose_wrappers(root: Path) -> list[Output]:
-    """Consumer role wrappers, empty when root is not an activated consumer tree."""
+    """Consumer role wrappers. Empty when root is the composer's own tree or its activation names a different upstream."""
+    if root == UPSTREAM_AGENTS.parents[1]:
+        return []
     activation = root / ACTIVATION
-    # never write into the composer's own tree, and only the upstream tree this script runs from can install wrappers
-    if (not activation.is_dir() or root == UPSTREAM_AGENTS.parents[1]
-            or (activation / AGENTS_DIR).resolve() != UPSTREAM_AGENTS):
+    # only this script's own tree can install wrappers; a dangling link names no upstream
+    if activation.exists() and (activation / AGENTS_DIR).resolve() != UPSTREAM_AGENTS:
         return []
     outputs = []
     for source in sorted(UPSTREAM_AGENTS.glob("*.md")):

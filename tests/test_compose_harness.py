@@ -681,8 +681,8 @@ class WriteFailureTest(ComposeCase):
 
 
 class ConsumerWrappersTest(ComposeCase):
-    """The plan's T1..T8 plus the own-tree and fake-activation guards: wrapper composing for a consumer
-    activated through .agentic/upstream."""
+    """The plan's T1..T8 plus the own-tree and wrong-activation guards: wrapper composing for a
+    consumer tree, activated through .agentic/upstream or not."""
 
     WRAPPERS = sorted(p.name for p in (REPO / ".claude" / "agents").glob("*.md"))
     MINIMAL = {"CLAUDE.md": "# Claude\n", "AGENTS.md": "# Agents\n", "README.md": "# Consumer\n",
@@ -745,11 +745,46 @@ class ConsumerWrappersTest(ComposeCase):
         self.assertEqual([self.compose_run("--check"), self.compose_run()], [0, 0], self.err)
         self.assertEqual(extra.read_bytes(), b"mine\n")
 
-    def test_t6_no_activation_writes_nothing(self):
+    def test_t6_unlinked_consumer_gets_wrappers(self):
         self.write(".claude/agents/custom.md", "keep me\n")
         self.assertEqual(self.compose_run(), 0, self.err)
+        self.assertEqual(sorted(p.name for p in (self.root / ".claude" / "agents").iterdir()),
+                         sorted([*self.WRAPPERS, "custom.md"]))
+        self.assertEqual((self.root / ".claude" / "agents" / "custom.md").read_text(encoding="utf-8"), "keep me\n")
+        rendered = (self.root / ".claude" / "agents" / "reviewer.md").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"`core/", rendered))
+        self.assertIn("`.agentic/upstream/core/roles/reviewer.md`", rendered)
+
+    def test_unlinked_consumer_missing_wrappers_is_drift(self):
+        self.assertEqual(self.compose_run("--check"), 1)
+        self.assertIn("drift: .claude/agents/reviewer.md", self.err)
+        self.assertFalse((self.root / ".claude").exists())
+
+    def test_unlinked_consumer_in_sync_after_write(self):
+        self.assertEqual(self.compose_run(), 0, self.err)
+        self.assertEqual(self.compose_run("--check"), 0, self.err)
+        self.assertIn("in sync", self.out)
+        edited = self.root / ".claude" / "agents" / "reviewer.md"
+        edited.write_text(edited.read_text(encoding="utf-8") + "hand edit\n", encoding="utf-8")
+        self.assertEqual(self.compose_run("--check"), 1, self.err)
+        self.assertEqual([line for line in self.err.splitlines() if line.startswith("drift:")],
+                         ["drift: .claude/agents/reviewer.md; run scripts/compose_harness.py"])
+
+    def test_activation_to_other_tree_writes_no_wrappers(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        (self.root / ".agentic").mkdir(parents=True)
+        os.symlink(Path(d.name).resolve(), self.root / ".agentic" / "upstream")
+        self.assertEqual(self.compose_run(), 0, self.err)
         self.assertIn("nothing to do", self.out)
-        self.assertEqual([p.name for p in (self.root / ".claude" / "agents").iterdir()], ["custom.md"])
+        self.assertFalse((self.root / ".claude").exists())
+
+    def test_dangling_activation_checks_wrappers(self):
+        (self.root / ".agentic").mkdir(parents=True)
+        os.symlink(self.root / "gone", self.root / ".agentic" / "upstream")
+        self.assertEqual(self.compose_run("--check"), 1)
+        self.assertIn("drift: .claude/agents/reviewer.md", self.err)
+        self.assertFalse((self.root / ".claude").exists())
 
     def test_t7_harness_and_wrappers_in_one_run(self):
         self.activate()

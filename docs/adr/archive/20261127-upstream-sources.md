@@ -1,6 +1,6 @@
 # Upstream sources
 
-Status: *Accepted* (2026-11-27, by the user; amended 2026-11-28, by the user)
+Status: *Superseded by 20261201-upstream-sources.md* (2026-11-27, by the user; amended 2026-11-28, by the user; superseded 2026-12-01, by the user)
 
 ## Context
 
