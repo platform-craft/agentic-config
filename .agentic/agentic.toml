@@ -3,6 +3,7 @@ languages = ["python"]
 
 [pipeline]
 performance = false
+ponytail = true
 
 [publication]
 # "allow" keeps the harness's Co-Authored-By trailer and generated-by line.

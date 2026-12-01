@@ -655,3 +655,7 @@ script finds the root with `git rev-parse --show-toplevel`, so each worktree get
 
 The script exits 0 in each of these cases, so a shell hook under `set -e` still starts. It exits 2
 unless it gets exactly one argument, an absolute path to an existing folder.
+
+## Ponytail audit switch
+
+The `[pipeline] ponytail = true` switch in `.agentic/agentic.toml` enables the opt-in ponytail auditor stage. When enabled, the feature pipeline runs `ponytail-auditor` on the architect plan before the design gate and on the reviewed diff before security review. Findings go through principal judging and may return to `architect` or `implementer` for simplification.
