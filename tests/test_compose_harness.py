@@ -29,6 +29,8 @@ build = [["just", "build"]]
 decision_records = ["docs/adr/*"]
 """
 OUTPUTS = (".claude/settings.json", ".opencode/opencode.json", ".codex/rules/agentic.rules")
+SHARED = 'shared_dirs = [{ path = "~/dev/ro", read = true, write = false }]\n'
+SHARED_RW = 'shared_dirs = [{ path = "/srv/rw", read = true, write = true }]\n'
 FAIL_ON_CALL = 2  # the second mkstemp call fails
 SHELL_ROLES = ("principal", "implementer", "bug-squasher", "documenter", "reviewer", "security-reviewer",
                "performance-reviewer", "architect-reviewer")
@@ -124,6 +126,8 @@ def opencode(rules, subject):
 
 def claude_path(pattern: str, path: str) -> bool:
     """Claude Code Read and Edit rules: gitignore-style; a pattern with no slash matches any basename."""
+    if pattern.startswith("//"):
+        pattern = pattern[1:]
     rx = re.compile(re.escape(pattern).replace(r"\*\*", ".*").replace(r"\*", "[^/]*"))
     return bool(rx.fullmatch(path) or ("/" not in pattern and rx.fullmatch(path.rsplit("/", 1)[-1])))
 
@@ -362,6 +366,97 @@ class ComposeHarnessTest(ComposeCase):
                 self.assertIn(OUTPUTS[0], self.err)
                 self.assertEqual((self.root / OUTPUTS[0]).read_text(encoding="utf-8"), text)
                 self.assertFalse((self.root / OUTPUTS[1]).exists())
+
+
+class SharedDirsTest(ComposeCase):
+    """[harness] shared_dirs: validation, each target's grants, role-deny precedence, drift, ownership."""
+
+    def test_validation_fails_closed(self):
+        cases = [
+            ("shared_dirs: must be a list of tables", 'shared_dirs = ["~/x"]\n'),
+            ("shared_dirs: must be a list of tables", 'shared_dirs = "~/x"\n'),
+            ("shared_dirs[0] unknown key 'extra'",
+             'shared_dirs = [{ path = "~/x", read = true, write = false, extra = 1 }]\n'),
+            ("shared_dirs[0] path: must be a string", "shared_dirs = [{ path = 1, read = true, write = false }]\n"),
+            ("shared_dirs[0] path: must be absolute or start with ~/",
+             'shared_dirs = [{ path = "dev/x", read = true, write = false }]\n'),
+            ("shared_dirs[0] path: must not contain ..", 'shared_dirs = [{ path = "~/../x", read = true, write = false }]\n'),
+            ("shared_dirs[0] path: must not contain *, ? or [", 'shared_dirs = [{ path = "~/x*", read = true, write = false }]\n'),
+            ("shared_dirs[0] path: must not contain *, ? or [", 'shared_dirs = [{ path = "~/x?", read = true, write = false }]\n'),
+            ("shared_dirs[0] path: must not contain *, ? or [", 'shared_dirs = [{ path = "~/x[", read = true, write = false }]\n'),
+            ("shared_dirs[0] read: must be a boolean", 'shared_dirs = [{ path = "~/x", read = "yes", write = false }]\n'),
+            ("shared_dirs[0] write: must be a boolean", 'shared_dirs = [{ path = "~/x", read = true, write = "yes" }]\n'),
+            ("shared_dirs[0] write = true needs read = true",
+             'shared_dirs = [{ path = "~/x", read = false, write = true }]\n'),
+        ]
+        for needle, block in cases:
+            with self.subTest(needle):
+                self.assert_fails(HARNESS + block, needle)
+
+    def test_claude_read_only(self):
+        settings, _ = self.composed(harness=HARNESS + SHARED)
+        self.assertEqual(settings["permissions"]["additionalDirectories"], ["~/dev/ro"])
+        self.assertEqual(claude(settings["permissions"], "Read", "~/dev/ro/x"), "allow")
+        self.assertEqual(claude(settings["permissions"], "Edit", "~/dev/ro/x"), "deny")
+
+    def test_claude_read_write_and_read_false(self):
+        settings, _ = self.composed(harness=HARNESS + SHARED_RW)
+        self.assertEqual(settings["permissions"]["additionalDirectories"], ["/srv/rw"])
+        self.assertEqual(claude(settings["permissions"], "Read", "/srv/rw/x"), "allow")
+        self.assertEqual(claude(settings["permissions"], "Edit", "/srv/rw/x"), "allow")
+        self.assertNotIn("Edit(/srv/rw/**)", settings["permissions"]["deny"])
+        harness = HARNESS + 'shared_dirs = [{ path = "~/dev/ro", read = false, write = false }]\n'
+        settings, _ = self.composed(harness=harness)
+        self.assertNotIn("additionalDirectories", settings["permissions"])
+        self.assertEqual(claude(settings["permissions"], "Read", "~/dev/ro/x"), None)
+        self.assertEqual(claude(settings["permissions"], "Edit", "~/dev/ro/x"), "deny")
+
+    def test_opencode_grants_and_role_deny_precedence(self):
+        _, roles = self.composed(harness=HARNESS + SHARED)
+        for role, permission in roles.items():
+            self.assertEqual(permission["external_directory"]["~/dev/ro/**"], "allow", role)
+            self.assertEqual(opencode(permission["edit"], HOME + "/dev/ro/x"), "deny", role)
+        _, roles = self.composed(harness=HARNESS + SHARED_RW)
+        for role, permission in roles.items():
+            self.assertEqual(permission["external_directory"]["/srv/rw/**"], "allow", role)
+        self.assertEqual(opencode(roles["principal"]["edit"], "/srv/rw/x"), "allow")
+        self.assertEqual(opencode(roles["implementer"]["edit"], "/srv/rw/x"), "allow")
+        self.assertEqual(opencode(roles["reviewer"]["edit"], "/srv/rw/x"), "deny")
+        self.assertEqual(opencode(roles["principal"]["edit"], "/srv/rw/.env"), "deny")
+
+    def test_drift_catches_removed_or_stale_grants(self):
+        shared = HARNESS + SHARED
+        self.assertEqual([self.run_main(harness=shared), self.run_main("--check", harness=shared)], [0, 0], self.err)
+        settings = json.loads((self.root / OUTPUTS[0]).read_text(encoding="utf-8"))
+        settings["permissions"]["allow"].remove("Read(~/dev/ro/**)")
+        self.write(OUTPUTS[0], json.dumps(settings, indent=2) + "\n")
+        self.assertEqual(self.run_main("--check", harness=shared), 1)
+        self.assertEqual(self.run_main(harness=shared), 0, self.err)
+        config = json.loads((self.root / OUTPUTS[1]).read_text(encoding="utf-8"))
+        del config["agent"]["principal"]["permission"]["edit"]["~/dev/ro/**"]
+        self.write(OUTPUTS[1], json.dumps(config, indent=2) + "\n")
+        self.assertEqual(self.run_main("--check", harness=shared), 1)
+        self.assertEqual(self.run_main(harness=shared), 0, self.err)
+        self.assertEqual(self.run_main("--check", harness=shared.replace("~/dev/ro", "~/dev/other")), 1)
+
+    def test_codex_unchanged_with_or_without_shared(self):
+        self.assertEqual(self.run_main(harness=HARNESS + SHARED_RW), 0, self.err)
+        text = (self.root / OUTPUTS[2]).read_text(encoding="utf-8")
+        self.assertEqual(self.run_main(harness=HARNESS), 0, self.err)
+        self.assertEqual((self.root / OUTPUTS[2]).read_text(encoding="utf-8"), text)
+
+    def test_additional_directories_are_composer_owned(self):
+        self.write(OUTPUTS[0], json.dumps({"hooks": {"x": 1},
+                                           "permissions": {"defaultMode": "plan", "allow": ["Old"],
+                                                           "additionalDirectories": ["/stale"]}}))
+        settings, _ = self.composed(harness=HARNESS + SHARED)
+        self.assertEqual(settings["permissions"]["additionalDirectories"], ["~/dev/ro"])
+        self.assertEqual(settings["hooks"], {"x": 1})
+        self.assertEqual(settings["permissions"]["defaultMode"], "plan")
+        self.assertNotIn("Old", settings["permissions"]["allow"])
+        self.write(OUTPUTS[0], json.dumps({"permissions": {"additionalDirectories": ["/stale"]}}))
+        settings, _ = self.composed()
+        self.assertNotIn("additionalDirectories", settings["permissions"])
 
 
 class LanguageFragmentTest(ComposeCase):

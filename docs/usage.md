@@ -218,7 +218,7 @@ prompts for routine checks. The composer writes all three files from the shared 
 
 | Target | File | What the composer owns |
 |---|---|---|
-| `claude` | `.claude/settings.json` | `permissions.allow`, `ask` and `deny`, and `attribution`. It keeps every other key. |
+| `claude` | `.claude/settings.json` | `permissions.allow`, `ask`, `deny` and `additionalDirectories`, and `attribution`. It keeps every other key. |
 | `opencode` | `.opencode/opencode.json` | The whole file: one permission map for each role, and the cost tiers. |
 | `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden prefix rules. |
 
@@ -251,6 +251,7 @@ decision_records = ["docs/adr/*"]
 | `check` | Command prefixes, as tokens, that every shell role runs without a prompt. |
 | `build` | Command prefixes that only writing roles run without a prompt. |
 | `decision_records` | Paths that the architect can edit. |
+| `shared_dirs` | Directories outside the repository that the composer grants by path, with a read and a write flag per directory. |
 
 A grant has two tokens or more. The composer refuses a shell, a wrapper such as `xargs`, and
 inline Python. The grant `["cargo", "test", "--locked"]` becomes `cargo test --locked *`. It
@@ -277,6 +278,35 @@ another, so every other `cargo update` and `cargo install` prompts there. Codex 
 `cargo install`.
 
 Grant `./gradlew`, not `gradle`. The Kotlin rules match `./gradlew` only.
+
+### Shared directories
+
+List a directory outside the repository when a role needs it without a prompt. Add `shared_dirs`
+under `[harness]`:
+
+```toml
+shared_dirs = [
+  { path = "~/dev/kotlin-frm", read = true, write = false },
+]
+```
+
+Each entry takes a `path`, a `read` flag, and a `write` flag. The path is absolute or starts
+with `~/`, and it holds no `..` and no glob character. The composer refuses an unknown key. It
+refuses `write = true` without `read = true`. An entry with `read = false` grants nothing for
+read.
+
+Claude Code gets one `Read` rule and one `Edit` rule per entry. A `Read` rule covers every
+file-reading tool, and an `Edit` rule covers every file-editing tool. The composer sets
+`permissions.additionalDirectories` to the paths that read.
+
+OpenCode gets an `external_directory` allow per role for each path that reads. A path with
+`write = false` denies the edit tools for every role. A path with `write = true` allows them
+only for the roles whose edit mode is `ask`. Claude Code has no such role limit, because its
+one permission set gives every agent the `Edit` allow for a path with `write = true`. Use
+`write = false` for a read-only external directory in Claude Code.
+
+Codex stays unchanged. Its rules file holds command forbiddens only, so a file-path grant is not
+expressible there.
 
 ### Cost tiers (OpenCode)
 

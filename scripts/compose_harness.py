@@ -27,7 +27,8 @@ Order of one OpenCode role map. OpenCode uses the last matching rule, so the ord
     edit map
       1 edit mode from roles.toml
       2 decision_records allows                architect only
-      3 secret paths, deny
+      3 shared_dirs edit: deny for every role (write = false), "ask" modes allow (write = true)
+      4 secret paths, deny
     read map
       1 secret paths, deny                     appended after the global read map
 
@@ -54,6 +55,21 @@ Accepted limits of this stopgap; branch protection on the host and the watchdog 
   architect's worktree edit deny; an OpenCode "always" reply overrides a deny for the session.
 - Language denies match raw text: shell quoting such as ./gradlew 'wrapper' passes them, as it passes the shared
   secret denies.
+- A shared_dirs Edit deny covers the file tools, not the shell: a role with a shell can still write into a
+  read-only shared directory, as it can past the named secret denies. The watchdog's outside-write check and
+  branch protection stay the real limits.
+- Claude Code's one permission set gives a write = true Edit allow to every agent, while the OpenCode edit
+  allow reaches only the ask-mode roles.
+
+Shared directories (optional). [harness.shared_dirs] lists directories outside the repository as tables with path,
+read and write. A path is absolute or starts with ~/, and holds no .. and no glob characters; read = false grants
+nothing, and write = true needs read = true. Claude Code gets one Read allow (read = true) and one Edit rule per
+entry, deny for write = false and allow for write = true, and permissions.additionalDirectories holds the raw paths
+of the entries that read. A Read rule covers every file-reading tool and an Edit rule every file-editing tool, so
+the composer emits no Write, Glob or Grep rule. OpenCode gets a per-role external_directory allow per entry that
+reads, and an edit entry at position 3: deny for every role when write = false, allow only for the roles whose edit
+mode is ask when write = true. Codex stays unchanged: its rules file holds command forbiddens only, and a file-path
+grant is not expressible there.
 
 OpenCode cost tiers (optional). core/harness/tiers.toml names the tiers, the auto-router shape and the default
 role map; [harness.tiers.<name>] names each tier's models, price ceiling, context limit and as_of date, and
@@ -96,7 +112,8 @@ CLAUDE = ".claude/settings.json"
 OPENCODE = ".opencode/opencode.json"
 CODEX = ".codex/rules/agentic.rules"
 TARGETS = ("claude", "opencode", "codex")
-KEYS = ("targets", "protected_branches", "host_api", "check", "build", "decision_records", "tiers", "tier_roles")
+KEYS = ("targets", "protected_branches", "host_api", "check", "build", "decision_records", "shared_dirs", "tiers",
+        "tier_roles")
 TOKEN = re.compile(r"[A-Za-z0-9._/:=@+-]+")
 RUNNERS = ("sh", "bash", "zsh", "dash", "fish", "env", "xargs", "eval", "sudo", "node")  # run any command given
 HOST = re.compile(r"[A-Za-z0-9.-]+")
@@ -129,6 +146,15 @@ class Language:
     def source(self) -> str:
         """The fragment path that error messages name."""
         return f"core/languages/{self.name}/harness.toml"
+
+
+@dataclass(frozen=True)
+class SharedDir:
+    """One [harness] shared_dirs entry: a directory outside the repository with its read and write flags."""
+
+    path: str
+    read: bool
+    write: bool
 
 
 @dataclass(frozen=True)
@@ -165,6 +191,7 @@ class Harness:
     check: tuple[tuple[str, ...], ...]
     build: tuple[tuple[str, ...], ...]
     decision_records: tuple[str, ...]
+    shared: tuple[SharedDir, ...]
     attribution_allowed: bool
     languages: tuple[Language, ...]
     tiers: Tiers | None
@@ -254,6 +281,46 @@ def _grants(table: dict[str, Any], key: str, problems: list[str]) -> tuple[tuple
         if len(grant) < GRANT_MIN_TOKENS or grant[0] in RUNNERS or inline:
             problems.append(f"[harness] {key}: {grant} needs two tokens, no shell or wrapper, and no inline code")
     return tuple(tuple(g) for g in value)
+
+
+SHARED_KEYS = ("path", "read", "write")
+
+
+def _shared(table: dict[str, Any], problems: list[str]) -> tuple[SharedDir, ...]:
+    """[harness] shared_dirs: a list of tables with exactly path, read and write; each entry is checked by entry."""
+    value = table.get("shared_dirs", [])
+    if not isinstance(value, list) or not all(isinstance(e, dict) for e in value):
+        problems.append("[harness] shared_dirs: must be a list of tables")
+        return ()
+    return tuple(_shared_entry(f"[harness] shared_dirs[{i}]", e, problems) for i, e in enumerate(value))
+
+
+def _shared_path(where: str, path: object, problems: list[str]) -> None:
+    """Path errors of one shared_dirs entry: a string, absolute or starting with ~/, with no .. and no glob character."""
+    if not isinstance(path, str):
+        problems.append(f"{where} path: must be a string")
+        return
+    if not path.startswith(("/", "~/")):
+        problems.append(f"{where} path: must be absolute or start with ~/")
+    if ".." in path:
+        problems.append(f"{where} path: must not contain ..")
+    if any(c in path for c in "*?["):
+        problems.append(f"{where} path: must not contain *, ? or [")
+
+
+def _shared_entry(where: str, entry: dict[str, Any], problems: list[str]) -> SharedDir:
+    """One shared_dirs table: unknown keys, the path check, and booleans with write = true needing read = true."""
+    problems.extend(f"{where} unknown key {k!r}" for k in entry if k not in SHARED_KEYS)
+    path = entry.get("path")
+    _shared_path(where, path, problems)
+    read, write = entry.get("read"), entry.get("write")
+    if type(read) is not bool:
+        problems.append(f"{where} read: must be a boolean")
+    if type(write) is not bool:
+        problems.append(f"{where} write: must be a boolean")
+    if write is True and read is not True:
+        problems.append(f"{where} write = true needs read = true")
+    return SharedDir(str(path), read is True, write is True)
 
 
 def load_language(name: str, problems: list[str]) -> Language:
@@ -449,6 +516,7 @@ def load_harness(root: Path, today: date) -> Harness | None:
         check=_grants(table, "check", problems),
         build=_grants(table, "build", problems),
         decision_records=_strings(table, "decision_records", PATH, False, problems),
+        shared=_shared(table, problems),
         attribution_allowed=publication.get("attribution") == "allow",
         languages=load_languages(config, problems),
         tiers=load_tiers(table, targets, today, problems),
@@ -480,6 +548,11 @@ def compose_claude(root: Path, h: Harness, problems: list[str]) -> Output:
         rules.add(f"{lang.source} [shell] deny", ((f"Bash({g})", "deny") for g in lang.shell_deny))
         rules.add(f"{lang.source} [claude] deny", ((f"Bash({g})", "deny") for g in lang.claude_deny))
         rules.add(f"{lang.source} [claude] ask", ((f"Bash({g})", "ask") for g in lang.claude_ask))
+    for s in h.shared:
+        pattern = ("//" + s.path[1:] if s.path.startswith("/") else s.path) + "/**"
+        entries = [(f"Read({pattern})", "allow")] if s.read else []
+        entries.append((f"Edit({pattern})", "allow" if s.write else "deny"))
+        rules.add("[harness] shared_dirs", entries)
     settings = read_json(root, CLAUDE, problems)
     if settings is None:
         settings = {}
@@ -489,6 +562,9 @@ def compose_claude(root: Path, h: Harness, problems: list[str]) -> Output:
     permissions = dict(settings.get("permissions", {}))
     for decision in ("allow", "ask", "deny"):
         permissions[decision] = [r for r, d in rules.rules.items() if d == decision]
+    permissions.pop("additionalDirectories", None)
+    if any(s.read for s in h.shared):
+        permissions["additionalDirectories"] = [s.path for s in h.shared if s.read]
     settings = {**settings, "permissions": permissions}
     settings.pop("attribution", None)
     if not h.attribution_allowed:
@@ -566,6 +642,19 @@ def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str])
         problems.append(f"{OPENCODE}: holds content the composer does not own; move it to opencode.jsonc")
 
 
+def _shared_edit_entries(shared: tuple[SharedDir, ...], mode: str) -> tuple[tuple[str, str], ...]:
+    """shared_dirs edit entries at position 3: deny for write = false; a write = true allow only for ask-mode roles."""
+    return tuple((s.path + "/**", "allow" if s.write else "deny")
+                 for s in shared if not (s.write and mode != "ask"))
+
+
+def _apply_shared(permission: dict[str, object], shared: tuple[SharedDir, ...]) -> None:
+    """OpenCode external_directory map for shared directories: an allow per entry that reads, absent when none."""
+    external = {s.path + "/**": "allow" for s in shared if s.read}
+    if external:
+        permission["external_directory"] = external
+
+
 def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
     """OpenCode agent permission maps in the order the module docstring gives."""
     check_opencode_sources(root, h.tiers, problems)
@@ -581,6 +670,7 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
         edit.add(f"{src} edit.{spec['edit']}", t["edit"][spec["edit"]].items())
         if spec.get("decision_records"):
             edit.add("[harness] decision_records", ((p, "allow") for p in h.decision_records))
+        edit.add("[harness] shared_dirs", _shared_edit_entries(h.shared, spec["edit"]))
         edit.add(f"{src} secrets", ((p, "deny") for p in secrets))
         permission: dict[str, object] = {"edit": edit.rules}
         shell = spec["shell"]
@@ -606,6 +696,7 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
                     bash.add(f"{lang.source} [opencode] reader_deny", ((g, "deny") for g in lang.opencode_reader_deny))
             permission["bash"] = bash.rules
         permission["read"] = dict.fromkeys(secrets, "deny")
+        _apply_shared(permission, h.shared)
         agents[role] = {"model": f"openrouter/tier-{mapped[role]}"} if role in mapped else {}
         agents[role]["permission"] = permission
     config: dict[str, object] = {"$schema": SCHEMA}
