@@ -68,6 +68,7 @@ user ↔ principal — routing, briefs, dispatch, judging findings, final judgme
         ├── reviewer-light     — <50-line contained diffs; six-point checklist; read-only
         ├── security-reviewer  — strictly security, after adversarial review settles
         ├── performance-reviewer — opt-in; after adversarial review, before security
+        ├── ponytail-auditor    — opt-in audit of architecture and diff; read-only, writes report
         ├── bug-squasher       — ≤5-line fixes
         └── documenter         — closes every feature, or records not-needed
 ```
@@ -87,15 +88,18 @@ documentation  documenter → reviewer-light
 decision       architect → architect-reviewer → scope gate (citation table) → user decision
                (at most one bounded revision; another cycle needs a new user decision)
 
-feature        architect → architect-reviewer                      design gate, can BLOCK
-               implementer                                         code + tests + profile checks
-               review gate                                         <50 lines, contained: reviewer-light
-                                                                   otherwise: reviewer → review-defender → judge
-               [performance-reviewer → review-defender → judge]   when enabled
-               security-reviewer → review-defender → judge    strictly security, final diff
-               scope check                                         final diff against the frozen brief
-               documenter                                          docs, or recorded not-needed
-               publish                                             pull request description (Gate 7)
+feature        architect
+              + ponytail-auditor (design)  → principal judges each item     simplify the plan before the gate
+                → architect-reviewer                                       design gate, can BLOCK
+                implementer                                         code + tests + profile checks
+                review gate                                         <50 lines, contained: reviewer-light
+                                                                    otherwise: reviewer → review-defender → judge
+              + ponytail-auditor (diff)    → review-defender → judge       simplify the change before security
+                [performance-reviewer → review-defender → judge]   when enabled
+                security-reviewer → review-defender → judge    strictly security, final diff
+                scope check                                         final diff against the frozen brief
+                documenter                                          docs, or recorded not-needed
+                publish                                             pull request description (Gate 7)
 ```
 
 A confirmed defect at any review stage returns to `implementer`. Then the delta gets a new review (`reviewer-light` for a contained delta). The stage that found the defect re-checks the delta.
@@ -109,12 +113,15 @@ A confirmed defect at any review stage returns to `implementer`. Then the delta 
 ```toml
 [pipeline]
 performance = true        # performance-reviewer after adversarial review, before security
+ponytail = true           # ponytail-auditor on plan and diff when enabled
 
 [review]
 cross_harness = "codex"   # review-defender and security-reviewer run in a codex peer via Herdr
 ```
 
 **Performance review**: when on, every feature runs it on the diff after adversarial review ends. Findings go through `review-defender` and judging. An authorized remediation returns to `implementer`. It triggers affected adversarial and performance rechecks before security. Security review then sees the final diff.
+
+**Ponytail audit**: when on, every feature runs `ponytail-auditor` twice: on the architect's plan before the design gate, and on the reviewed diff before security review. Findings go through principal judging. An authorized simplification returns to `architect` for the design pass or to `implementer` for the diff pass and triggers affected rechecks before security. Security review then sees the final diff.
 
 **Review independence**: each review gate should use a model family different from the stage it checks. A same-family gate inherits that stage's blind spots. The rule applies when the harness or `cross_harness` offers another family. The default is a subagent in the principal's own harness.
 

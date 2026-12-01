@@ -14,3 +14,4 @@ architect = { edit = "artifacts", shell = "none", decision_records = true }
 architect-planner = { edit = "artifacts", shell = "none" }
 review-defender = { edit = "artifacts", shell = "none" }
 reviewer-light = { edit = "artifacts", shell = "none" }
+ponytail-auditor = { edit = "artifacts", shell = "none" }

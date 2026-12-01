@@ -1391,6 +1391,52 @@
           "~/.local/share/opencode/*": "deny"
         }
       }
+    },
+    "ponytail-auditor": {
+      "permission": {
+        "edit": {
+          "*": "deny",
+          "agent-artifacts/iteration-*": "allow",
+          "agent-artifacts/*/worktree*": "deny",
+          ".env*": "deny",
+          "*/.env*": "deny",
+          "*.env": "deny",
+          "*.mcp.json*": "deny",
+          "*settings.local.json": "deny",
+          "*credentials*": "deny",
+          "*auth.json": "deny",
+          "*.direnv/*": "deny",
+          "*.hprof": "deny",
+          "~/.ssh/*": "deny",
+          "~/.aws/*": "deny",
+          "~/.gnupg/*": "deny",
+          "~/.netrc": "deny",
+          "~/.pgpass": "deny",
+          "~/.codex/*": "deny",
+          "~/.config/opencode/*": "deny",
+          "~/.local/share/opencode/*": "deny"
+        },
+        "bash": "deny",
+        "read": {
+          ".env*": "deny",
+          "*/.env*": "deny",
+          "*.env": "deny",
+          "*.mcp.json*": "deny",
+          "*settings.local.json": "deny",
+          "*credentials*": "deny",
+          "*auth.json": "deny",
+          "*.direnv/*": "deny",
+          "*.hprof": "deny",
+          "~/.ssh/*": "deny",
+          "~/.aws/*": "deny",
+          "~/.gnupg/*": "deny",
+          "~/.netrc": "deny",
+          "~/.pgpass": "deny",
+          "~/.codex/*": "deny",
+          "~/.config/opencode/*": "deny",
+          "~/.local/share/opencode/*": "deny"
+        }
+      }
     }
   }
 }

@@ -592,7 +592,7 @@ class TierTest(ComposeCase):
         })
         self.assertEqual(models["tier-architect"]["options"]["provider"]["max_price"], {"prompt": 1.0, "completion": 4.0})
         self.assertEqual({r: v["model"] for r, v in config["agent"].items() if "model" in v},
-                         {"architect": "openrouter/tier-architect", "reviewer-light": "openrouter/tier-cheap"})
+                          {"architect": "openrouter/tier-architect", "reviewer-light": "openrouter/tier-cheap", "ponytail-auditor": "openrouter/tier-cheap"})
         self.assertEqual(list(config["agent"]["architect"]), ["model", "permission"])
         self.assertEqual([self.run_main("--check", harness=HARNESS + TIERS), self.run_main(harness=HARNESS + TIERS)],
                          [0, 0], self.err)
@@ -801,7 +801,7 @@ class ConsumerWrappersTest(ComposeCase):
 
     def test_t1_write_without_harness_table(self):
         self.written()
-        self.assertEqual(len(self.WRAPPERS), 12)
+        self.assertEqual(len(self.WRAPPERS), 13)
         for name in self.WRAPPERS:
             stem = Path(name).stem
             rendered = (self.root / ".claude" / "agents" / name).read_text(encoding="utf-8")
