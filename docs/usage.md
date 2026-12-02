@@ -36,10 +36,12 @@ build time. The Nix package does not.
 ### Nix
 
 The flake in this repository builds the command and gives a dev shell. Its one input is nixpkgs, and
-the build takes `uv_build` from nixpkgs, so it needs no network beyond the Nix store.
+the build takes `uv_build` from nixpkgs. The `rulesync` package is the one exception. Its build runs two
+fixed-output fetches against GitHub: the pinned source and the npm dependency tree. Every later build is
+offline. See **Rulesync (pinned tooling)**.
 
 ```sh
-nix develop <agentic-config>          # agentic-director, python3, git, uv, ruff and mypy
+nix develop <agentic-config>          # agentic-director, python3, git, uv, ruff, mypy and rulesync
 nix run <agentic-config> -- --help    # run once without installing
 nix build <agentic-config> --out-link ~/.local/state/agentic-director/current
 ```
@@ -694,3 +696,24 @@ unless it gets exactly one argument, an absolute path to an existing folder.
 ## Ponytail audit switch
 
 The `[pipeline] ponytail = true` switch in `.agentic/agentic.toml` enables the opt-in ponytail auditor stage. When enabled, the feature pipeline runs `ponytail-auditor` on the architect plan before the design gate and on the reviewed diff before security review. Findings go through principal judging and may return to `architect` or `implementer` for simplification.
+
+## Rulesync (pinned tooling)
+
+Rulesync keeps shared instruction files, and `rulesync.jsonc` configures it. The flake builds the CLI from one
+pinned upstream release tag. Two fixed-output hashes pin the build: one for the GitHub source, one for the npm
+dependency tree. Both fetches run only on a cache miss. The package is tooling.
+
+It is never a runtime dependency of the Python package, and `docs/adr/20261201-upstream-sources.md` governs its
+pins.
+
+Both dev shells carry rulesync on `PATH`: `devShells.default` and `devShells.consumer`. A consumer also gets it
+as `agentic-config.packages.<system>.rulesync`.
+
+```sh
+nix build .#rulesync                   # the pinned rulesync CLI from this flake
+nix develop                            # the dev shell now has rulesync on PATH
+rulesync --version                     # the pinned version
+rulesync install && rulesync generate  # syncs the rulesync.jsonc sources
+```
+
+Run these in the dev shell. Today the sync commands run by hand. The weekly sync job of the ADR comes later.

@@ -50,16 +50,48 @@
             mainProgram = "agentic-director";
           };
         };
+        # Pinned upstream rulesync CLI: fixed-output fetches, offline pnpm install, node wrapper. Tooling only.
+        rulesync = pkgs.stdenv.mkDerivation (finalAttrs: {
+          pname = "rulesync";
+          version = "43.18.1";
+          src = pkgs.fetchFromGitHub {
+            owner = "dyoshikawa";
+            repo = "rulesync";
+            rev = "v${finalAttrs.version}";
+            hash = "sha256-gIDYQFBpZ/jGVbG97sda/zNs21fiOSFLY1cfoXhwvuE=";
+          };
+          pnpmDeps = pkgs.fetchPnpmDeps {
+            pname = finalAttrs.pname;
+            inherit (finalAttrs) src;
+            fetcherVersion = 5;
+            hash = "sha256-9jKgy/u/A7Nd4/O5wtUluIxaAtBdbZqdXRS5NMqqU3U=";
+          };
+          nativeBuildInputs = [ pkgs.nodejs pkgs.pnpm pkgs.makeWrapper pkgs.pnpmConfigHook pkgs.pnpmBuildHook pkgs.writableTmpDirAsHomeHook ];
+          installPhase = ''
+            runHook preInstall
+            install -d $out/lib/node_modules/rulesync $out/bin
+            cp --recursive --no-dereference package.json dist node_modules $out/lib/node_modules/rulesync/
+            makeWrapper ${pkgs.nodejs}/bin/node $out/bin/rulesync \
+              --add-flags "$out/lib/node_modules/rulesync/dist/cli/index.js"
+            runHook postInstall
+          '';
+          meta = {
+            description = "Unified AI rules management CLI tool that generates configuration files for various AI development tools";
+            homepage = "https://github.com/dyoshikawa/rulesync";
+            license = pkgs.lib.licenses.mit;
+            mainProgram = "rulesync";
+          };
+        });
       });
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           # The package as consumers get it, built from this tree on each shell entry.
-          packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy ];
+          packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default self.packages.${pkgs.stdenv.hostPlatform.system}.rulesync pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy ];
         };
         # Consumer shell: python3 and git, plus the link hook; the consumer's own hook runs after ours.
         consumer = pkgs.mkShell {
-          packages = [ pkgs.python3 pkgs.git ];
+          packages = [ pkgs.python3 pkgs.git self.packages.${pkgs.stdenv.hostPlatform.system}.rulesync ];
           shellHook = lib.consumerShellHook;
         };
       });
