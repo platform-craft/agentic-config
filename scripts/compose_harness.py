@@ -80,6 +80,13 @@ a request that no allowed model can serve under the ceiling (404), so a stale li
 Following core/FLOW.md "Models per role", security-reviewer, architect-reviewer and review-defender cannot use the
 cheapest tier, and performance-reviewer uses the tier of security-reviewer when both have one. An allowed_models
 entry names a literal provider before its /; a wildcard there would reach most of the pool.
+
+Antigravity (optional). One rules file: core/harness/antigravity.md rendered to .agents/rules/agentic-flow.md, an
+always_on rule pointing at the shared FLOW, role briefs, and profile, with the protected branches and host_api hosts
+as instruction lines. Antigravity documents no repository-readable permission file
+(https://antigravity.google/docs/customization-discovery), so check, build, decision_records and shared_dirs grants
+add nothing there, the branch and host lines are instructions rather than enforcement, and per-role permission maps
+are a documented gap (docs/usage.md "Antigravity"). Workflows are deprecated, so no workflow file is written.
 """
 import argparse
 import contextlib
@@ -111,7 +118,8 @@ CORE_REF = re.compile(r"`(core/[^`]*)`")
 CLAUDE = ".claude/settings.json"
 OPENCODE = ".opencode/opencode.json"
 CODEX = ".codex/rules/agentic.rules"
-TARGETS = ("claude", "opencode", "codex")
+ANTIGRAVITY = ".agents/rules/agentic-flow.md"
+TARGETS = ("claude", "opencode", "codex", "antigravity")
 KEYS = ("targets", "protected_branches", "host_api", "check", "build", "decision_records", "shared_dirs", "tiers",
         "tier_roles")
 TOKEN = re.compile(r"[A-Za-z0-9._/:=@+-]+")
@@ -736,6 +744,21 @@ def compose_codex(h: Harness) -> Output:
     return Output(CODEX, header + text.replace("{branches}", ", ".join(json.dumps(b) for b in h.branches)))
 
 
+def compose_antigravity(root: Path, h: Harness) -> Output:
+    """Antigravity rules: the shared pointer rule with the protected branches and hosts filled in."""
+    text = (TEMPLATES / "antigravity.md").read_text(encoding="utf-8")
+    text = text.replace("{branches}", ", ".join(h.branches)).replace("{hosts}", ", ".join(h.hosts))
+    activation = root / ACTIVATION
+    # the compose_wrappers rewrite guard, cited to that function and duplicated here on purpose so its
+    # output stage stays untouched: rewrite only for a consumer tree whose activation is absent or
+    # resolves to this upstream
+    if root != UPSTREAM_AGENTS.parents[1] and not (
+        activation.exists() and (activation / AGENTS_DIR).resolve() != UPSTREAM_AGENTS
+    ):
+        text = CORE_REF.sub(r"`.agentic/upstream/\1`", text)
+    return Output(ANTIGRAVITY, text)
+
+
 def compose_wrappers(root: Path) -> list[Output]:
     """Consumer role wrappers. Empty when root is the composer's own tree or its activation names a different upstream."""
     if root == UPSTREAM_AGENTS.parents[1]:
@@ -767,6 +790,8 @@ def compose(root: Path, h: Harness) -> list[Output]:
             outputs.append(compose_opencode(root, h, problems))
         if "codex" in h.targets:
             outputs.append(compose_codex(h))
+        if "antigravity" in h.targets:
+            outputs.append(compose_antigravity(root, h))
     except KeyError as e:
         problems.append(f"core/harness template: missing entry {e}")
     if problems:

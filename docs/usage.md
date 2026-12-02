@@ -211,8 +211,8 @@ the worktree). The grants file holds machine paths, so keep it outside the repos
 
 ## Harness permissions (`scripts/compose_harness.py`)
 
-Each harness reads its own permission file. Copied deny lists drift apart, and agents stop at
-prompts for routine checks. The composer writes all three files from the shared templates in
+Each harness reads its own configuration file. Copied deny lists drift apart, and agents stop at
+prompts for routine checks. The composer writes each target file from the shared templates in
 `core/harness/` and one table in your repository. An activated consumer also gets role wrappers (see
 **Run it**).
 
@@ -221,6 +221,7 @@ prompts for routine checks. The composer writes all three files from the shared 
 | `claude` | `.claude/settings.json` | `permissions.allow`, `ask`, `deny` and `additionalDirectories`, and `attribution`. It keeps every other key. |
 | `opencode` | `.opencode/opencode.json` | The whole file: one permission map for each role, and the cost tiers. |
 | `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden prefix rules. |
+| `antigravity` | `.agents/rules/agentic-flow.md` | The whole file: one always-on rules file that points at the shared flow. |
 
 Keep models, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission there
 or in `.opencode/agents/*.md`. The composer stops with an error when it finds one. A tier role
@@ -370,6 +371,40 @@ replaces the list of each request. The composer cannot see that setting.
 
 Tiers apply to OpenCode only. Claude Code and Codex agents keep their own model settings. The
 rules are in the docstring of `scripts/compose_harness.py`.
+
+### Antigravity
+
+Add `antigravity` to `targets` and the composer writes one rules file:
+`.agents/rules/agentic-flow.md`. Antigravity loads every `.md` file in that folder as a workspace
+rule. The frontmatter sets `trigger: always_on`, so the file applies to every session
+(https://antigravity.google/docs/rules/). The body points at `core/FLOW.md`, `core/roles/`,
+`.agentic/agentic.toml`, and `.agentic/profile.md`, and lists the protected branches and the
+`host_api` hosts as instruction lines. The composer does not write `AGENTS.md`. Antigravity loads
+that hand-written file as an always-on rule.
+
+`protected_branches` and `host_api` fill the instruction lines. `check`, `build`,
+`decision_records`, and `shared_dirs` add nothing. Antigravity documents no repository permission or
+command allow/deny file (https://antigravity.google/docs/customization-discovery). A grant written
+into a rule would tell the agent a permission the harness cannot give. Commit the `.agents/` folder
+like the role wrappers.
+
+Antigravity cannot express these, and the composer states each one as a gap instead of
+approximating:
+
+- Per-role permission maps. Antigravity's permission rules apply to a session, and the docs show
+  no per-role command map in the repository. The `roles.toml` classes are not expressible
+  (https://antigravity.google/docs/permissions).
+- Command allow and deny lists. The `[harness] check` and `build` grants have no repository file.
+  They live in `~/.gemini/antigravity-cli/settings.json` or in the App settings
+  (https://antigravity.google/docs/permissions?tab=cli).
+- `host_api` denies. The file carries them as instructions only. The Antigravity sandbox has no
+  network access by default. Only granted domains leave it, at user level rather than by a
+  repository grant (https://antigravity.google/docs/sandbox).
+- `decision_records` and `shared_dirs` path grants. The `read_file` and `write_file` rules exist
+  in the permission engine but are not repository-readable, so no path grant ships.
+- Cost tiers. Tiers apply to OpenCode only. Antigravity adds nothing new.
+- Workflows. Not written, and not a gap: workflows are deprecated and Agent skills are the
+  successor (https://www.antigravity.google/docs/ide/workflows).
 
 ### Run it
 
