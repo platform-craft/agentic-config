@@ -230,9 +230,12 @@ shared roles through `[harness]`. It stops with an error when it finds a hand-se
 one. A tier role model is the one exception (see **Cost tiers**).
 
 A role that is not in that table is consumer-owned. It owns its own permission block. The composer
-neither writes nor checks it. A name is the config key, the agent file name, or the front-matter
-`name` of an agent file. The composer compares a name exactly. A near-miss name is a different
-agent, and the composer does not check its permission block.
+neither writes nor checks it. The name of an agent is its config key, its agent file name, or its
+front-matter `name`. It compares a name exactly, so a near-miss name is a different agent.
+
+A front-matter `name` must be one plain inline scalar: one bare word, or one word inside one
+matching pair of quotes. An agent file that carries a permission block and a `name` the composer
+cannot read this way is refused too, so the check fails closed.
 
 ### Configure it
 

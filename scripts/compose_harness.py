@@ -626,25 +626,40 @@ def _config_agent_problems(name: str, config: object, mapped: dict[str, str], ro
                             f' set {role} = "none" in [harness.tier_roles] to keep it')
 
 
+def _front_name(front: str) -> tuple[str, bool]:
+    """(name, provable) for one agent file: OpenCode parses front matter as YAML and takes `name` as the
+    agent ID, so accept it as an identity only from one top-level line holding one inline scalar: a bare
+    token, or one quote pair with no backslash inside. No line is provable-empty (path ID); a duplicate,
+    trailing whitespace, comment, block scalar, continuation, or escape is ambiguous: the gate refuses."""
+    lines = front.splitlines()
+    found = [(i, m.group(1)) for i, line in enumerate(lines) if (m := re.match(r"name[ \t]*:[ \t]*(.*)$", line))]
+    if len(found) != 1:  # zero lines: the path gives the ID; two: YAML rejects the mapping, so fail closed
+        return "", not found
+    i, value = found[0]
+    if i + 1 < len(lines) and lines[i + 1][:1] in (" ", "\t"):  # block-scalar body or folded continuation
+        return "", False
+    if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" and value[0] not in value[1:-1]:
+        return (value[1:-1], True) if "\\" not in value[1:-1] else ("", False)
+    plain = value and not re.search(r"\s", value) and value[0] not in ">|[]{}*&!@`%#\"'"
+    return (value, True) if plain else ("", False)
+
+
 def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: dict[str, Any],
                          problems: list[str]) -> None:
-    """Report a hand-set permission on a core/harness/roles.toml role, named by the file stem or a
-    front-matter `name`, or a hand-set tier role model, in the front matter of one OpenCode agent file."""
+    """Report a hand-set permission whose role is named by the file stem, by a provable front-matter
+    `name`, or by an ambiguous one (fail closed), or a hand-set tier role model, in one agent file."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, ValueError) as e:
         problems.append(f"{path.relative_to(root)}: cannot read: {e}")
         return
     front = text.split("\n---", 1)[0] if text.startswith("---") else ""
-    # OpenCode uses a front-matter string `name` as the agent ID instead of the file stem, and merges
-    # permission rules by ID, so either name equal to a roles.toml role rebinds that shared role.
-    # Compare the exact value: a near-miss name is a different agent (name hardening lives elsewhere).
-    bound = re.search(r"^name[ \t]*:[ \t]*(.*)$", front, re.MULTILINE)
-    agent_id = bound.group(1) if bound else ""
-    if len(agent_id) > 1 and agent_id[0] == agent_id[-1] and agent_id[0] in "\"'":  # YAML drops a quote pair
-        agent_id = agent_id[1:-1]
-    if (path.stem in roles or agent_id in roles) and re.search(r"^permission\s*:", front, re.MULTILINE):
-        problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
+    if re.search(r"^permission\s*:", front, re.MULTILINE):
+        # OpenCode takes the front-matter `name` as the agent ID and merges permission rules by ID:
+        # a name equal to a roles.toml role rebinds it, and an unprovable name is refused too.
+        name, provable = _front_name(front)
+        if path.stem in roles or not provable or name in roles:
+            problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
     if path.stem in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
         problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
                         f' set {path.stem} = "none" in [harness.tier_roles] to keep it')

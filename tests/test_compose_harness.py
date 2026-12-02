@@ -386,14 +386,24 @@ class ComposeHarnessTest(ComposeCase):
                 (self.root / name).unlink()
 
     def test_front_matter_name_cannot_rebind_a_shared_role(self):
-        """OpenCode reads front-matter `name` as the agent ID, so a rebound shared role with a permission
-        block fails closed; the same rebind without a block, and a consumer-owned name, both check clean."""
+        """A shared role rebound by front-matter `name` fails closed with a permission block, as does any
+        `name` the gate cannot prove to one inline scalar. A rebind without a block stays clean."""
         grant = "grant through [harness] in .agentic/agentic.toml"
+        block = "permission:\n  edit: allow\n"
         cases = {
-            "---\nname: reviewer\npermission:\n  edit: allow\n---\nbody\n": None,
-            '---\nname: "reviewer"\npermission:\n  edit: allow\n---\nbody\n': None,
+            f"---\nname: reviewer\n{block}---\nbody\n": None,
+            f'---\nname: "reviewer"\n{block}---\nbody\n': None,
+            f"---\nname: reviewer # notes\n{block}---\nbody\n": None,  # comment: YAML cuts the value
+            f"---\nname: reviewer \n{block}---\nbody\n": None,  # trailing space
+            f"---\nname: reviewer\t\n{block}---\nbody\n": None,  # trailing tab
+            f"---\nname: 'reviewer' \n{block}---\nbody\n": None,  # space after the closing quote
+            f"---\nname: >-\n  reviewer\n{block}---\nbody\n": None,  # block scalar
+            f"---\nname: reviewer\n  notes\n{block}---\nbody\n": None,  # folded continuation
+            f'---\nname: "rev\\u0069ewer"\n{block}---\nbody\n': None,  # YAML escape
+            f"---\nname: reviewer\nname: reviewer\n{block}---\nbody\n": None,  # duplicate keys
             "---\nname: reviewer\n---\nbody\n": True,
-            "---\nname: domain-reviewer\npermission:\n  edit: allow\n---\nbody\n": True,
+            f"---\nname: domain-reviewer\n{block}---\nbody\n": True,
+            f'---\nname: "domain-reviewer"\n{block}---\nbody\n': True,
         }
         for text, passes in cases.items():
             with self.subTest(text):
