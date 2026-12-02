@@ -672,7 +672,7 @@ devShells.default = pkgs.mkShell {
 checks.${system}.agentic-harness = agentic-config.lib.harnessCheck { inherit pkgs; root = ./.; };
 ```
 
-The `consumer` shell adds python3 and git, and links on entry. mkShell puts your own `shellHook`
+The `consumer` shell adds python3, git and rulesync, and links on entry. mkShell puts your own `shellHook`
 after ours. The hook exports `AGENTIC_UPSTREAM_LINKED` only when `.agentic/upstream` resolves to
 that pinned tree. A consumer that does not use `mkShell` puts `agentic-config.lib.consumerShellHook`
 in its own hook. A consumer can export `AGENTIC_CONFIG_REV` and `AGENTIC_CONFIG_NARHASH` in its own
