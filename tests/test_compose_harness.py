@@ -355,6 +355,36 @@ class ComposeHarnessTest(ComposeCase):
                 self.assert_fails(needle=name)
                 (self.root / name).unlink()
 
+    def test_consumer_owned_role_owns_its_permission_block(self):
+        """A role absent from core/harness/roles.toml may carry its own permission block; it checks clean."""
+        cases = {
+            "opencode.jsonc": ('{\n  // consumer-owned\n  "agent": {"domain-reviewer": '
+                               '{"prompt": "{file:./agents/domain-reviewer.md}", "mode": "subagent",\n'
+                               '   "permission": {"edit": "deny", "webfetch": "deny", "bash": "ask"}}}\n}\n'),
+            ".opencode/agents/domain-reviewer.md": "---\npermission:\n  edit: deny\n  webfetch: deny\n"
+                                                   "  bash: ask\n---\nbody\n",
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                self.write(name, text)
+                self.assertEqual([self.run_main(), self.run_main("--check")], [0, 0], self.err)
+                (self.root / name).unlink()
+
+    def test_hand_set_permission_on_a_shared_role_still_fails(self):
+        """The same block on a role in core/harness/roles.toml keeps the exit 2 refusal and its message."""
+        grant = "grant through [harness] in .agentic/agentic.toml"
+        cases = {
+            "opencode.jsonc": ('{"agent": {"reviewer": {"permission": {"edit": "deny", "webfetch": "deny",'
+                               ' "bash": "ask"}}}}\n', f"opencode.jsonc: agent.reviewer.permission is hand-set; {grant}"),
+            ".opencode/agents/reviewer.md": ("---\npermission:\n  edit: deny\n  webfetch: deny\n  bash: ask\n---\n",
+                                             f".opencode/agents/reviewer.md: permission is hand-set; {grant}"),
+        }
+        for name, (text, message) in cases.items():
+            with self.subTest(name):
+                self.write(name, text)
+                self.assert_fails(needle=message)
+                (self.root / name).unlink()
+
     def test_foreign_or_blocked_output_writes_nothing(self):
         self.write(OUTPUTS[1], json.dumps({"agent": {"reviewer": {"model": "x"}}}))
         self.assertEqual(self.run_main(), 2)
