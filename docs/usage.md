@@ -248,7 +248,7 @@ decision_records = ["docs/adr/*"]
 |---|---|
 | `targets` | The harness files that the composer writes. |
 | `protected_branches` | The composer denies every role a push to these branches. |
-| `host_api` | The composer denies every role `curl` and `wget` to these hosts. Claude Code also denies `WebFetch`. |
+| `host_api` | The composer denies every role `curl` and `wget` to these hosts. Claude Code also denies `WebFetch` to these hosts. Only Claude Code can deny a web fetch per host. OpenCode's `webfetch` and `websearch` permissions take one action and no URL patterns, so OpenCode cannot deny either per host. OpenCode rejects a per-host map with the schema error "Expected PermissionActionConfig". |
 | `check` | Command prefixes, as tokens, that every shell role runs without a prompt. |
 | `build` | Command prefixes that only writing roles run without a prompt. |
 | `decision_records` | Paths that the architect can edit. |

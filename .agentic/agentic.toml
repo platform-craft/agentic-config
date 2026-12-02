@@ -26,7 +26,7 @@ remotes = ["origin"]
 targets = ["claude", "opencode"]
 # Pushes to these branches are denied in every harness.
 protected_branches = ["main"]
-# Every role denies curl and wget to these hosts. Claude Code also denies WebFetch. Host work goes through the integration.
+# Every role denies curl and wget to these hosts. Claude Code also denies WebFetch to these hosts. Only Claude Code can deny a web fetch per host. OpenCode's webfetch and websearch permissions take one action and no URL patterns, so OpenCode cannot deny either per host. It rejects a per-host map with the schema error "Expected PermissionActionConfig". Host work goes through the integration.
 host_api = ["git.infra.lan.animus.design"]
 # Command prefixes, as tokens, that every shell role may run without a prompt.
 check = [
