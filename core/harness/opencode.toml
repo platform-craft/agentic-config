@@ -112,3 +112,31 @@ paths = [
   "~/.ssh/*", "~/.aws/*", "~/.gnupg/*", "~/.netrc", "~/.pgpass",
   "~/.codex/*", "~/.config/opencode/*", "~/.local/share/opencode/*",
 ]
+
+[supervisor]
+# Only what each role file says the role itself runs. Everything else defaults:
+# the director prompts (ask), the watchdog is blocked (deny). Bash globs match raw text.
+director = { default = "ask", allow = [
+  # core/roles/director.md: fetch the base (line 7), read state (lines 10, 14, 29),
+  "git fetch *", "git status *", "git -C * status *",
+  "git log *", "git worktree list",
+  # worktree creation and closing (lines 7, 15; mirrors core/harness/claude.toml allow):
+  "git worktree add *", "git worktree remove *", "git branch -d *", "git branch --show-current",
+  # herdr session commands (lines 7, 11, 13, 22, 28; FLOW Opt-in stages pane/agent verbs):
+  "herdr agent *", "herdr pane *",
+] }
+# core/roles/watchdog.md: the two monitors (lines 13, 21, 22) and one pane read (line 43).
+watchdog = { default = "deny", allow = [
+  "PYTHONPATH=* python3 -P -s -m agentic_director watch *",
+  "PYTHONPATH=* python3 -P -s -m agentic_director herdr *",
+  "herdr pane read *",
+] }
+
+# Supervisor closing guards (director.md "Pass only the full path and the name" line 15,
+# "Never add --force, -f or -D" line 16) and one glob-injection deny (see Risks).
+[supervisor_tail]
+"git worktree remove -*" = "deny"
+"git worktree remove * -*" = "deny"
+"git branch -d -*" = "deny"
+"git branch -d * -*" = "deny"
+"* python3* -c *" = "deny"

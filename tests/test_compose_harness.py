@@ -622,7 +622,7 @@ class TierTest(ComposeCase):
         self.assertEqual(list(defaults), list(roles))
         self.assertEqual({r: v.get("model") for r, v in self.config()["agent"].items()},
                          {r: None if t == "none" else f"openrouter/tier-{t}" for r, t in defaults.items()})
-        self.assertEqual([r for r, t in defaults.items() if t == "none"], ["principal"])
+        self.assertEqual([r for r, t in defaults.items() if t == "none"], ["principal", "director", "watchdog"])
         for gate in ("architect-reviewer", "review-defender", "security-reviewer", "performance-reviewer"):
             self.assertNotEqual(defaults[gate], "cheap", gate)
 
@@ -791,6 +791,63 @@ class WriteFailureTest(ComposeCase):
             compose_harness.write_all(self.root, [compose_harness.Output(OUTPUTS[2], "x\n")])
         self.assertIn("resolves outside the repository", ctx.exception.args[0][0])
         self.assertEqual(list(Path(outside.name).iterdir()), [])
+
+
+class SupervisoryRolesTest(ComposeCase):
+    """The two supervisory roles: OpenCode maps with the least privilege of their role files, the
+    [supervisor_tail] guards, and a consumer wiring the director as a primary."""
+
+    DIRECTOR_ALLOW = ("git fetch origin main", "git status --ignored --porcelain",
+                      "git -C /w/x status --ignored --porcelain", "git log -3", "git worktree list",
+                      "git worktree add /w/x -b feat/y origin/main", "git worktree remove /w/x",
+                      "git branch -d feat/y", "herdr agent start t-principal --kind opencode --pane 1 -- --foo",
+                      "herdr pane split --current --cwd /w/x")
+
+    def supervisory_bash(self, role):
+        """Assert the shared supervisory shape and return the role's bash map."""
+        perms = self.roles[role]
+        self.assertEqual(perms["edit"]["*"], "deny")
+        self.assertEqual(perms["edit"]["agent-artifacts/iteration-*"], "allow")
+        self.assertEqual(perms["webfetch"], "deny")
+        self.assertEqual(perms["websearch"], "deny")
+        return perms["bash"]
+
+    def test_director_map(self):
+        self.composed()
+        bash = self.supervisory_bash("director")
+        for cmd in self.DIRECTOR_ALLOW:
+            self.assertEqual(opencode(bash, cmd), "allow", cmd)
+        # uncited commands fall to the director's ask default; no [harness] check grant reaches a supervisor
+        for cmd in ("just check", "git commit -m x", "git push -u origin feat/x", "git branch -D feat/y"):
+            self.assertEqual(opencode(bash, cmd), "ask", cmd)
+        # every deny rests on an emitted rule: the shared tail or [supervisor_tail]
+        for cmd in ("git push -u origin main", "git worktree remove -f /w/x", "git branch -d -D x",
+                    "git fetch --upload-pack=c ."):
+            self.assertEqual(opencode(bash, cmd), "deny", cmd)
+
+    def test_watchdog_map(self):
+        self.composed()
+        bash = self.supervisory_bash("watchdog")
+        for cmd in ("PYTHONPATH=/repo python3 -P -s -m agentic_director watch cfg.toml --slice 480",
+                    "PYTHONPATH=/repo python3 -P -s -m agentic_director herdr cfg.toml --slice 240",
+                    "herdr pane read 3"):
+            self.assertEqual(opencode(bash, cmd), "allow", cmd)
+        # denies: the watchdog default, plus [supervisor_tail] lifting the PYTHONPATH=* injection allow
+        for cmd in ("git status", "git log", "just check", "herdr agent start x --kind opencode",
+                    "python3 -c 'x'",
+                    "PYTHONPATH=/x python3 -c evil python3 -P -s -m agentic_director watch c --slice 1"):
+            self.assertEqual(opencode(bash, cmd), "deny", cmd)
+
+    def test_consumer_wires_director_primary(self):
+        (self.root / ".agentic").mkdir(parents=True)
+        os.symlink(REPO, self.root / ".agentic" / "upstream")
+        self.write("opencode.jsonc", '{"agent": {"director": {"mode": "primary",'
+                                     ' "model": "anthropic/claude-opus-4"}}}')
+        opencode_only = (f'[harness]\ntargets = ["opencode"]\nprotected_branches = ["main"]\nhost_api = ["{HOST}"]\n')
+        self.assertEqual(self.run_main(harness=opencode_only), 0, self.err)
+        agents = json.loads((self.root / OUTPUTS[1]).read_text(encoding="utf-8"))["agent"]
+        self.assertEqual(agents["director"]["permission"]["bash"]["git worktree add *"], "allow")
+        self.assertEqual(self.run_main("--check", harness=opencode_only), 0, self.err)
 
 
 class ConsumerWrappersTest(ComposeCase):
