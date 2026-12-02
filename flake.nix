@@ -6,8 +6,8 @@
   outputs = { self, nixpkgs }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
-      forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      project = (builtins.fromTOML (builtins.readFile ./pyproject.toml)).project;
+      # One package source: nixpkgs extended with overlays.default feeds packages and both dev shells alike.
+      forAll = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; overlays = [ self.overlays.default ]; }));
       # Pure drift gate for a consumer tree: the composer from this flake's own source checks <root>.
       # It reads no git and no network. The ambient clock reaches it twice: tier staleness warnings
       # and the refusal of a future as_of date. Neither turns a passing check into a failing one
@@ -36,30 +36,21 @@
     in
     {
       inherit lib;
+      overlays.default = import ./packages;
+      # Both flake packages come through overlays.default, the same overlay consumers apply to their own package set.
       packages = forAll (pkgs: {
-        default = pkgs.python3Packages.buildPythonApplication {
-          pname = project.name;
-          version = project.version;
-          pyproject = true;
-          src = ./.;
-          build-system = [ pkgs.python3Packages.uv-build ];
-          dependencies = [ ];
-          pythonImportsCheck = [ "agentic_director" ];
-          meta = {
-            description = project.description;
-            mainProgram = "agentic-director";
-          };
-        };
+        default = pkgs.agentic-director;
+        rulesync = pkgs.rulesync;
       });
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           # The package as consumers get it, built from this tree on each shell entry.
-          packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy ];
+          packages = [ pkgs.agentic-director pkgs.rulesync pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy ];
         };
         # Consumer shell: python3 and git, plus the link hook; the consumer's own hook runs after ours.
         consumer = pkgs.mkShell {
-          packages = [ pkgs.python3 pkgs.git ];
+          packages = [ pkgs.python3 pkgs.git pkgs.rulesync ];
           shellHook = lib.consumerShellHook;
         };
       });

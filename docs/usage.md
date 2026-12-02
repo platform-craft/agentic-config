@@ -36,10 +36,10 @@ build time. The Nix package does not.
 ### Nix
 
 The flake in this repository builds the command and gives a dev shell. Its one input is nixpkgs, and
-the build takes `uv_build` from nixpkgs, so it needs no network beyond the Nix store.
+the build takes `uv_build` from nixpkgs. The `rulesync` package is the one exception. See **Rulesync (pinned tooling)**.
 
 ```sh
-nix develop <agentic-config>          # agentic-director, python3, git, uv, ruff and mypy
+nix develop <agentic-config>          # agentic-director, python3, git, uv, ruff, mypy and rulesync
 nix run <agentic-config> -- --help    # run once without installing
 nix build <agentic-config> --out-link ~/.local/state/agentic-director/current
 ```
@@ -672,7 +672,7 @@ devShells.default = pkgs.mkShell {
 checks.${system}.agentic-harness = agentic-config.lib.harnessCheck { inherit pkgs; root = ./.; };
 ```
 
-The `consumer` shell adds python3 and git, and links on entry. mkShell puts your own `shellHook`
+The `consumer` shell adds python3, git and rulesync, and links on entry. mkShell puts your own `shellHook`
 after ours. The hook exports `AGENTIC_UPSTREAM_LINKED` only when `.agentic/upstream` resolves to
 that pinned tree. A consumer that does not use `mkShell` puts `agentic-config.lib.consumerShellHook`
 in its own hook. A consumer can export `AGENTIC_CONFIG_REV` and `AGENTIC_CONFIG_NARHASH` in its own
@@ -694,3 +694,24 @@ unless it gets exactly one argument, an absolute path to an existing folder.
 ## Ponytail audit switch
 
 The `[pipeline] ponytail = true` switch in `.agentic/agentic.toml` enables the opt-in ponytail auditor stage. When enabled, the feature pipeline runs `ponytail-auditor` on the architect plan before the design gate and on the reviewed diff before security review. Findings go through principal judging and may return to `architect` or `implementer` for simplification.
+
+## Rulesync (pinned tooling)
+
+Rulesync keeps shared instruction files, and `rulesync.jsonc` configures it. The flake builds the CLI from one
+pinned upstream release tag. Two fixed-output hashes pin the build: one for the GitHub source, one for the pnpm
+dependency tree. Both fetches run only on a cache miss. The package is tooling.
+
+It is never a runtime dependency of the Python package, and `docs/adr/20261201-upstream-sources.md` governs its
+pins.
+
+Both dev shells carry rulesync on `PATH`: `devShells.default` and `devShells.consumer`. A consumer also gets it
+as `agentic-config.packages.<system>.rulesync`. `overlays.default` adds rulesync and agentic-director to any nixpkgs package set.
+
+```sh
+nix build .#rulesync                   # the pinned rulesync CLI from this flake
+nix develop                            # the dev shell with rulesync on PATH
+rulesync --version                     # the pinned version
+rulesync install && rulesync generate  # syncs the rulesync.jsonc sources
+```
+
+Run these in the dev shell. Today the sync commands run by hand.

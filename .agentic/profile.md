@@ -4,7 +4,7 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 
 ## Contract
 
-- Standard-library Python only, Python 3.11 or later (`tomllib`). Adding any third-party package, or a manifest that declares one, is a stop: return to the user. The one exception is `uv_build`, the build backend in `pyproject.toml` `[build-system]`. It is a build-time dependency and never a runtime one. The flake's Nix inputs are development and build tooling on the same terms: nixpkgs, and python3, git, uv and uv-build from nixpkgs.
+- Standard-library Python only, Python 3.11 or later (`tomllib`). Adding any third-party package, or a manifest that declares one, is a stop: return to the user. The one exception is `uv_build`, the build backend in `pyproject.toml` `[build-system]`. It is a build-time dependency and never a runtime one. The flake's Nix inputs are development and build tooling on the same terms: nixpkgs, and python3, git, uv and uv-build from nixpkgs. Pinned upstream tooling joins them on the same terms: the flake builds `rulesync` from its GitHub release tag, never a runtime dependency (`docs/adr/20261201-upstream-sources.md`).
 - The engine is deterministic and never answers "always". A layer can add forbidden patterns. Nothing removes one from `BASE_FORBIDDEN` in `agentic_director/engine.py`.
 - Every adapter fails closed: an error becomes a stop or an ask, never an approval.
 - Examples to follow: `agentic_director/engine.py` for pure decision logic, `agentic_director/adapters/claude_hook.py` for an adapter, `tests/test_claude_hook.py` for tests.
