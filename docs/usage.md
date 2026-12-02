@@ -36,9 +36,7 @@ build time. The Nix package does not.
 ### Nix
 
 The flake in this repository builds the command and gives a dev shell. Its one input is nixpkgs, and
-the build takes `uv_build` from nixpkgs. The `rulesync` package is the one exception. Its build runs two
-fixed-output fetches against GitHub: the pinned source and the pnpm dependency tree. Every later build is
-offline. See **Rulesync (pinned tooling)**.
+the build takes `uv_build` from nixpkgs. The `rulesync` package is the one exception. See **Rulesync (pinned tooling)**.
 
 ```sh
 nix develop <agentic-config>          # agentic-director, python3, git, uv, ruff, mypy and rulesync
@@ -716,4 +714,4 @@ rulesync --version                     # the pinned version
 rulesync install && rulesync generate  # syncs the rulesync.jsonc sources
 ```
 
-Run these in the dev shell. Today the sync commands run by hand. The weekly sync job of the ADR comes later.
+Run these in the dev shell. Today the sync commands run by hand.
