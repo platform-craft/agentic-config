@@ -37,7 +37,7 @@ build time. The Nix package does not.
 
 The flake in this repository builds the command and gives a dev shell. Its one input is nixpkgs, and
 the build takes `uv_build` from nixpkgs. The `rulesync` package is the one exception. Its build runs two
-fixed-output fetches against GitHub: the pinned source and the npm dependency tree. Every later build is
+fixed-output fetches against GitHub: the pinned source and the pnpm dependency tree. Every later build is
 offline. See **Rulesync (pinned tooling)**.
 
 ```sh
@@ -700,7 +700,7 @@ The `[pipeline] ponytail = true` switch in `.agentic/agentic.toml` enables the o
 ## Rulesync (pinned tooling)
 
 Rulesync keeps shared instruction files, and `rulesync.jsonc` configures it. The flake builds the CLI from one
-pinned upstream release tag. Two fixed-output hashes pin the build: one for the GitHub source, one for the npm
+pinned upstream release tag. Two fixed-output hashes pin the build: one for the GitHub source, one for the pnpm
 dependency tree. Both fetches run only on a cache miss. The package is tooling.
 
 It is never a runtime dependency of the Python package, and `docs/adr/20261201-upstream-sources.md` governs its
@@ -711,7 +711,7 @@ as `agentic-config.packages.<system>.rulesync`.
 
 ```sh
 nix build .#rulesync                   # the pinned rulesync CLI from this flake
-nix develop                            # the dev shell now has rulesync on PATH
+nix develop                            # the dev shell with rulesync on PATH
 rulesync --version                     # the pinned version
 rulesync install && rulesync generate  # syncs the rulesync.jsonc sources
 ```
