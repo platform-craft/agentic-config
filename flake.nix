@@ -36,6 +36,8 @@
     in
     {
       inherit lib;
+      overlays.default = import ./packages;
+      # rulesync arrives through overlays.default, the same overlay consumers apply to their own package set.
       packages = forAll (pkgs: {
         default = pkgs.python3Packages.buildPythonApplication {
           pname = project.name;
@@ -50,39 +52,7 @@
             mainProgram = "agentic-director";
           };
         };
-        # Pinned upstream rulesync CLI: fixed-output fetches, offline pnpm install, node wrapper. Tooling only.
-        rulesync = pkgs.stdenv.mkDerivation (finalAttrs: {
-          pname = "rulesync";
-          version = "43.18.1";
-          src = pkgs.fetchFromGitHub {
-            owner = "dyoshikawa";
-            repo = "rulesync";
-            rev = "v${finalAttrs.version}";
-            hash = "sha256-gIDYQFBpZ/jGVbG97sda/zNs21fiOSFLY1cfoXhwvuE=";
-          };
-          pnpmDeps = pkgs.fetchPnpmDeps {
-            pname = finalAttrs.pname;
-            inherit (finalAttrs) src;
-            fetcherVersion = 5;
-            hash = "sha256-9jKgy/u/A7Nd4/O5wtUluIxaAtBdbZqdXRS5NMqqU3U=";
-          };
-          nativeBuildInputs = [ pkgs.nodejs pkgs.pnpm pkgs.makeWrapper pkgs.pnpmConfigHook pkgs.pnpmBuildHook pkgs.writableTmpDirAsHomeHook ];
-          installPhase = ''
-            runHook preInstall
-            install -d $out/lib/node_modules/rulesync $out/bin
-            cp --recursive --no-dereference package.json dist node_modules $out/lib/node_modules/rulesync/
-            makeWrapper ${pkgs.nodejs}/bin/node $out/bin/rulesync \
-              --add-flags "$out/lib/node_modules/rulesync/dist/cli/index.js"
-            runHook postInstall
-          '';
-          meta = {
-            description = "Unified AI rules management CLI tool that generates configuration files for various AI development tools";
-            homepage = "https://github.com/dyoshikawa/rulesync";
-            license = pkgs.lib.licenses.mit;
-            mainProgram = "rulesync";
-          };
-        });
-      });
+      } // self.overlays.default pkgs pkgs);
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
