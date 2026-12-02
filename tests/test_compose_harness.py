@@ -826,7 +826,8 @@ class SupervisoryRolesTest(ComposeCase):
         # every deny rests on an emitted rule: the shared tail or [supervisor_tail]
         for cmd in ("git push -u origin main", "git worktree remove -f /w/x", "git branch -d -D x",
                     "git fetch --upload-pack=c .", "git worktree add /w/x -f", "git worktree add /w/x --force",
-                    "git worktree add -f /w b", "git worktree add /w --forc"):
+                    "git worktree add -f /w b", "git worktree add /w --forc",
+                    "git fetch 'ext::sh -c x'", "git fetch ext::sh -c x"):
             self.assertEqual(opencode(bash, cmd), "deny", cmd)
 
     def test_watchdog_map(self):
@@ -843,6 +844,8 @@ class SupervisoryRolesTest(ComposeCase):
             self.assertEqual(opencode(bash, cmd), "deny", cmd)
         # the shared tail's --amend ask is never emitted to a deny-default supervisor
         self.assertNotIn("git commit* --amend*", bash)
+        # the ext:: execution deny is present here too (deny-default; belt-and-braces)
+        self.assertIn("git *ext::*", bash)
 
     def test_consumer_wires_director_primary(self):
         (self.root / ".agentic").mkdir(parents=True)
