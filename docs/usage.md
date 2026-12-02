@@ -705,7 +705,7 @@ It is never a runtime dependency of the Python package, and `docs/adr/20261201-u
 pins.
 
 Both dev shells carry rulesync on `PATH`: `devShells.default` and `devShells.consumer`. A consumer also gets it
-as `agentic-config.packages.<system>.rulesync`. `overlays.default` adds rulesync to any nixpkgs package set.
+as `agentic-config.packages.<system>.rulesync`. `overlays.default` adds rulesync and agentic-director to any nixpkgs package set.
 
 ```sh
 nix build .#rulesync                   # the pinned rulesync CLI from this flake
