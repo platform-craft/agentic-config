@@ -402,7 +402,7 @@ approximating:
   repository grant (https://antigravity.google/docs/sandbox).
 - `decision_records` and `shared_dirs` path grants. The `read_file` and `write_file` rules exist
   in the permission engine but are not repository-readable, so no path grant ships.
-- Cost tiers. Tiers apply to OpenCode only, as they do to Claude Code and Codex.
+- Cost tiers. Tiers apply to OpenCode only. Antigravity adds nothing new.
 - Workflows. Not written, and not a gap: workflows are deprecated and Agent skills are the
   successor (https://www.antigravity.google/docs/ide/workflows).
 
