@@ -374,8 +374,8 @@ class ComposeHarnessTest(ComposeCase):
         """The same block on a role in core/harness/roles.toml keeps the exit 2 refusal and its message."""
         grant = "grant through [harness] in .agentic/agentic.toml"
         cases = {
-            "opencode.jsonc": ('{"agent": {"reviewer": {"permission": {"edit": "deny", "webfetch": "deny",'
-                               ' "bash": "ask"}}}}\n', f"opencode.jsonc: agent.reviewer.permission is hand-set; {grant}"),
+            "opencode.jsonc": (('{"agent": {"reviewer": {"permission": {"edit": "deny", "webfetch": "deny",'
+                               ' "bash": "ask"}}}}\n'), f"opencode.jsonc: agent.reviewer.permission is hand-set; {grant}"),
             ".opencode/agents/reviewer.md": ("---\npermission:\n  edit: deny\n  webfetch: deny\n  bash: ask\n---\n",
                                              f".opencode/agents/reviewer.md: permission is hand-set; {grant}"),
         }
@@ -404,10 +404,10 @@ class ComposeHarnessTest(ComposeCase):
             f'---\n"name": reviewer\n{block}---\nbody\n': None,  # quoted key: YAML names it reviewer
             f"---\n'name': reviewer\n{block}---\nbody\n": None,  # single-quoted key
             f"---\n? name\n: reviewer\n{block}---\nbody\n": None,  # explicit key
-            f"---\n{{name: reviewer,\npermission: {{edit: allow}}}}\n---\nbody\n": None,  # flow, two lines
+            "---\n{name: reviewer,\npermission: {edit: allow}}\n---\nbody\n": None,  # flow, two lines
             "\ufeff" + f"---\nname: reviewer\n{block}---\nbody\n": None,  # BOM: gray-matter strips it
-            f"---\n{{name: reviewer, permission: {{edit: allow}}}}\n---\nbody\n": None,  # flow, one line
-            f"---\n  name: reviewer\n  permission:\n    edit: allow\n---\nbody\n": None,  # indented root
+            "---\n{name: reviewer, permission: {edit: allow}}\n---\nbody\n": None,  # flow, one line
+            "---\n  name: reviewer\n  permission:\n    edit: allow\n---\nbody\n": None,  # indented root
             "---\nname: reviewer\n---\nbody\n": True,
             f"---\nname: domain-reviewer\n{block}---\nbody\n": True,
             f'---\nname: "domain-reviewer"\n{block}---\nbody\n': True,
