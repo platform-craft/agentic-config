@@ -144,6 +144,7 @@ watchdog = { default = "deny", allow = [
 # <base>" holds no force token, so it stays allow.
 "git worktree add* -f*" = "deny"
 "git worktree add* --fo*" = "deny"
-# ext:: remote-helper URLs make git run a command; the shared tail denies only the --ext flag form.
+# ext:: remote-helper URLs make git run a command.
+# The shared tail denies only the --ext flag form.
 "git *ext::*" = "deny"
 "* python3* -c *" = "deny"
