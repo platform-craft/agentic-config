@@ -381,7 +381,7 @@ Each map denies edits outside the role's iteration directory. Each map denies `w
 `websearch`. The watchdog's bash map allows only its two `agentic-director` monitors and one
 `herdr pane read`. The composer denies every other command to it. The director's bash map allows
 the commands that its role file names: read-only git, the worktree lifecycle, and herdr session
-commands. The director's map prompts for every other command.
+commands. Anything its role file does not name prompts or denies.
 
 Claude Code permissions apply to the whole session and every subagent, so these roles get no
 per-role Claude map. The director is a primary, never a Claude subagent, so it stays unwrapped for

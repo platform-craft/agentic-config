@@ -21,7 +21,7 @@ Order of one OpenCode role map. OpenCode uses the last matching rule, so the ord
       3 publisher allows                       publisher only
       4 project check, then project build      build for publisher only; supervisor gets neither grant
       5 per language in `languages` order: [opencode.tail], then [shell] deny; a reader gets the tail as deny
-      6 shared tail, {branch} and {host} expanded
+      6 shared tail, {branch} and {host} expanded; a deny-default supervisor gets the deny rules only
       7 reader tail                            reader only, after the shared tail
       8 per language: [opencode] reader_deny   reader only
       9 supervisor tail                        supervisor only, after the shared tail
@@ -39,7 +39,8 @@ language ask cannot loosen a shared deny; its [shell] deny comes after its own a
 [opencode.tail] entry as deny, so a language ask never reaches a reader. A supervisor role gets the default and
 the allow list of its [supervisor] entry instead of the shared read allows and the [harness] grants, then
 [supervisor_tail] after the shared tail, and "webfetch" and "websearch" set to "deny"; a supervisor role with no
-[supervisor] entry is a missing-entry error.
+[supervisor] entry is a missing-entry error. A supervisor role whose default is deny gets the shared tail's deny
+rules only, so the tail's --amend ask cannot lift its deny; the ask stays in the ask-default supervisor map.
 
 A language file core/languages/<lang>/harness.toml holds only denies and asks, as shell globs that both harnesses
 read the same way: [shell] deny for both, [claude] deny and ask, [opencode.tail] and [opencode] reader_deny.
@@ -693,8 +694,10 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
             permission["bash"] = "deny"
         else:
             bash = RuleMap(f"{where} bash", problems)
+            deny_default = False
             if supervisor:
                 entry = t["supervisor"][role]
+                deny_default = entry["default"] == "deny"
                 bash.add(f"{src} supervisor", [("*", entry["default"])])
                 bash.add(f"{src} supervisor.allow", ((p, "allow") for p in entry["allow"]))
             else:
@@ -709,7 +712,8 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
                 bash.add(f"{lang.source} [opencode.tail]",
                          ((g, "deny" if shell == "reader" else a) for g, a in lang.opencode_tail))
                 bash.add(f"{lang.source} [shell] deny", ((g, "deny") for g in lang.shell_deny))
-            bash.add(f"{src} tail", ((r, a) for k, a in t["tail"].items() for r in expand(k, h)))
+            bash.add(f"{src} tail", ((r, a) for k, a in t["tail"].items() for r in expand(k, h)
+                                     if not deny_default or a == "deny"))
             if shell == "reader":
                 bash.add(f"{src} reader_tail", t["reader_tail"].items())
                 for lang in h.languages:

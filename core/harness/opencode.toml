@@ -139,4 +139,10 @@ watchdog = { default = "deny", allow = [
 "git worktree remove * -*" = "deny"
 "git branch -d -*" = "deny"
 "git branch -d * -*" = "deny"
+# "Never add --force, -f or -D" (director.md line 16): force denies in both flag positions. A later
+# flag that is not force stays open, so "git worktree add <path> -b <branch> <base>" stays allow.
+"git worktree add -f*" = "deny"
+"git worktree add --force*" = "deny"
+"git worktree add * -f*" = "deny"
+"git worktree add * --force*" = "deny"
 "* python3* -c *" = "deny"

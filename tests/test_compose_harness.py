@@ -820,9 +820,13 @@ class SupervisoryRolesTest(ComposeCase):
         # uncited commands fall to the director's ask default; no [harness] check grant reaches a supervisor
         for cmd in ("just check", "git commit -m x", "git push -u origin feat/x", "git branch -D feat/y"):
             self.assertEqual(opencode(bash, cmd), "ask", cmd)
+        # the shared tail's --amend ask stays in the ask-default supervisor map (settled ruling)
+        self.assertEqual(bash["git commit* --amend*"], "ask")
+        self.assertEqual(opencode(bash, "git commit --amend x"), "ask")
         # every deny rests on an emitted rule: the shared tail or [supervisor_tail]
         for cmd in ("git push -u origin main", "git worktree remove -f /w/x", "git branch -d -D x",
-                    "git fetch --upload-pack=c ."):
+                    "git fetch --upload-pack=c .", "git worktree add /w/x -f", "git worktree add /w/x --force",
+                    "git worktree add -f /w b"):
             self.assertEqual(opencode(bash, cmd), "deny", cmd)
 
     def test_watchdog_map(self):
@@ -834,9 +838,11 @@ class SupervisoryRolesTest(ComposeCase):
             self.assertEqual(opencode(bash, cmd), "allow", cmd)
         # denies: the watchdog default, plus [supervisor_tail] lifting the PYTHONPATH=* injection allow
         for cmd in ("git status", "git log", "just check", "herdr agent start x --kind opencode",
-                    "python3 -c 'x'",
+                    "git commit --amend x", "python3 -c 'x'",
                     "PYTHONPATH=/x python3 -c evil python3 -P -s -m agentic_director watch c --slice 1"):
             self.assertEqual(opencode(bash, cmd), "deny", cmd)
+        # the shared tail's --amend ask is never emitted to a deny-default supervisor
+        self.assertNotIn("git commit* --amend*", bash)
 
     def test_consumer_wires_director_primary(self):
         (self.root / ".agentic").mkdir(parents=True)
