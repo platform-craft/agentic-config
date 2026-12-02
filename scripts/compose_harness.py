@@ -677,7 +677,8 @@ def _bash_head(bash: RuleMap, role: str, shell: str, t: dict[str, Any], src: str
         entry = t["supervisor"][role]
         bash.add(f"{src} supervisor", [("*", entry["default"])])
         bash.add(f"{src} supervisor.allow", ((p, "allow") for p in entry["allow"]))
-        return entry["default"] == "deny"
+        default: str = entry["default"]
+        return default == "deny"
     bash.add(f"{src} shell", [("*", t["shell"][f"{shell}_default"])])
     bash.add(f"{src} shell.read", ((p, "allow") for p in t["shell"]["read"]))
     if shell == "publisher":
