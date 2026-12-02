@@ -401,9 +401,17 @@ class ComposeHarnessTest(ComposeCase):
             f"---\nname: reviewer\n  notes\n{block}---\nbody\n": None,  # folded continuation
             f'---\nname: "rev\\u0069ewer"\n{block}---\nbody\n': None,  # YAML escape
             f"---\nname: reviewer\nname: reviewer\n{block}---\nbody\n": None,  # duplicate keys
+            f'---\n"name": reviewer\n{block}---\nbody\n': None,  # quoted key: YAML names it reviewer
+            f"---\n'name': reviewer\n{block}---\nbody\n": None,  # single-quoted key
+            f"---\n? name\n: reviewer\n{block}---\nbody\n": None,  # explicit key
+            f"---\n{{name: reviewer,\npermission: {{edit: allow}}}}\n---\nbody\n": None,  # flow, two lines
+            "\ufeff" + f"---\nname: reviewer\n{block}---\nbody\n": None,  # BOM: gray-matter strips it
+            f"---\n{{name: reviewer, permission: {{edit: allow}}}}\n---\nbody\n": None,  # flow, one line
+            f"---\n  name: reviewer\n  permission:\n    edit: allow\n---\nbody\n": None,  # indented root
             "---\nname: reviewer\n---\nbody\n": True,
             f"---\nname: domain-reviewer\n{block}---\nbody\n": True,
             f'---\nname: "domain-reviewer"\n{block}---\nbody\n': True,
+            "---\nname: domain-reviewer\n---\nbody\n": True,  # no permission mention
         }
         for text, passes in cases.items():
             with self.subTest(text):

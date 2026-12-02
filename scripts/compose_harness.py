@@ -644,19 +644,30 @@ def _front_name(front: str) -> tuple[str, bool]:
     return (value, True) if plain else ("", False)
 
 
+def _plain_block(front: str) -> bool:
+    """True when front matter is provably plain block style: the first non-empty line sits at column 0
+    and every non-empty line not starting with a space is a plain key. Other YAML shapes give False."""
+    body = [line for line in front.splitlines() if line.strip()]
+    return all(line[:1] == " " or re.match(r"[A-Za-z_][A-Za-z0-9_-]*:", line) for line in body) and (
+        not body or body[0][:1] not in (" ", "\t"))
+
+
 def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: dict[str, Any],
                          problems: list[str]) -> None:
-    """Report a hand-set permission whose role is named by the file stem, by a provable front-matter
-    `name`, or by an ambiguous one (fail closed), or a hand-set tier role model, in one agent file."""
+    """Report a hand-set permission named by the file stem, a provable front-matter `name`, an
+    ambiguous name, or non-plain matter mentioning permission (fail closed), or a hand-set tier model."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, ValueError) as e:
         problems.append(f"{path.relative_to(root)}: cannot read: {e}")
         return
-    front = text.split("\n---", 1)[0] if text.startswith("---") else ""
-    if re.search(r"^permission\s*:", front, re.MULTILINE):
-        # OpenCode takes the front-matter `name` as the agent ID and merges permission rules by ID:
-        # a name equal to a roles.toml role rebinds it, and an unprovable name is refused too.
+    text = text.removeprefix("\ufeff")  # gray-matter strips a BOM, so a BOM file rebinds at runtime
+    front = text[3:].split("\n---", 1)[0] if text.startswith("---") else ""
+    if not _plain_block(front):  # quoted, explicit, flow, tab or indented-root YAML defeats both scans
+        if "permission" in front:  # no YAML parser: a mention in unprovable matter counts, fail closed
+            problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
+    elif re.search(r"^permission\s*:", front, re.MULTILINE):
+        # The front-matter `name` is the agent ID: one equal to a role rebinds it; unprovable fails closed.
         name, provable = _front_name(front)
         if path.stem in roles or not provable or name in roles:
             problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
