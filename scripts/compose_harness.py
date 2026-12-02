@@ -610,38 +610,77 @@ def _owned(config: object) -> bool:
         and str(v.get("model", "openrouter/tier-")).startswith("openrouter/tier-") for v in agents.values())
 
 
-def _config_agent_problems(name: str, config: object, mapped: dict[str, str], problems: list[str]) -> None:
-    """Report a hand-set permission or tier role model in the agent table of one OpenCode config file."""
+def _config_agent_problems(name: str, config: object, mapped: dict[str, str], roles: dict[str, Any],
+                           problems: list[str]) -> None:
+    """Report a hand-set permission on a core/harness/roles.toml role, or a hand-set tier role model,
+    in the agent table of one OpenCode config file."""
     agents = config.get("agent", {}) if isinstance(config, dict) else None
     if not isinstance(agents, dict):
         problems.append(f"{name}: must be an object whose agent is an object")
         return
     for role, spec in agents.items():
-        if isinstance(spec, dict) and "permission" in spec:
+        if isinstance(spec, dict) and "permission" in spec and role in roles:
             problems.append(f"{name}: agent.{role}.permission is hand-set; grant through [harness] in {CONFIG}")
         if isinstance(spec, dict) and "model" in spec and role in mapped:
             problems.append(f'{name}: agent.{role}.model is hand-set over tier {mapped[role]!r};'
                             f' set {role} = "none" in [harness.tier_roles] to keep it')
 
 
-def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], problems: list[str]) -> None:
-    """Report a hand-set permission or tier role model in the front matter of one OpenCode agent file."""
+def _front_name(front: str) -> tuple[str, bool]:
+    """(name, provable) for one agent file: OpenCode parses front matter as YAML and takes `name` as the
+    agent ID, so accept it as an identity only from one top-level line holding one inline scalar: a bare
+    token, or one quote pair with no backslash inside. No line is provable-empty (path ID); a duplicate,
+    trailing whitespace, comment, block scalar, continuation, or escape is ambiguous: the gate refuses."""
+    lines = front.splitlines()
+    found = [(i, m.group(1)) for i, line in enumerate(lines) if (m := re.match(r"name[ \t]*:[ \t]*(.*)$", line))]
+    if len(found) != 1:  # zero lines: the path gives the ID; two: YAML rejects the mapping, so fail closed
+        return "", not found
+    i, value = found[0]
+    if i + 1 < len(lines) and lines[i + 1][:1] in (" ", "\t"):  # block-scalar body or folded continuation
+        return "", False
+    if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" and value[0] not in value[1:-1]:
+        return (value[1:-1], True) if "\\" not in value[1:-1] else ("", False)
+    plain = value and not re.search(r"\s", value) and value[0] not in ">|[]{}*&!@`%#\"'"
+    return (value, True) if plain else ("", False)
+
+
+def _plain_block(front: str) -> bool:
+    """True when front matter is provably plain block style: the first non-empty line sits at column 0
+    and every non-empty line not starting with a space is a plain key. Other YAML shapes give False."""
+    body = [line for line in front.splitlines() if line.strip()]
+    return all(line[:1] == " " or re.match(r"[A-Za-z_][A-Za-z0-9_-]*:", line) for line in body) and (
+        not body or body[0][:1] not in (" ", "\t"))
+
+
+def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: dict[str, Any],
+                         problems: list[str]) -> None:
+    """Report a hand-set permission named by the file stem, a provable front-matter `name`, an
+    ambiguous name, or non-plain matter mentioning permission (fail closed), or a hand-set tier model."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, ValueError) as e:
         problems.append(f"{path.relative_to(root)}: cannot read: {e}")
         return
-    front = text.split("\n---", 1)[0] if text.startswith("---") else ""
-    if re.search(r"^permission\s*:", front, re.MULTILINE):
-        problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
+    text = text.removeprefix("\ufeff")  # gray-matter strips a BOM, so a BOM file rebinds at runtime
+    front = text[3:].split("\n---", 1)[0] if text.startswith("---") else ""
+    if not _plain_block(front):  # quoted, explicit, flow, tab or indented-root YAML defeats both scans
+        if "permission" in front:  # no YAML parser: a mention in unprovable matter counts, fail closed
+            problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
+    elif re.search(r"^permission\s*:", front, re.MULTILINE):
+        # The front-matter `name` is the agent ID: one equal to a role rebinds it; unprovable fails closed.
+        name, provable = _front_name(front)
+        if path.stem in roles or not provable or name in roles:
+            problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
     if path.stem in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
         problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
                         f' set {path.stem} = "none" in [harness.tier_roles] to keep it')
 
 
 def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str]) -> None:
-    """Refuse a hand-set permission, tier or tier role model, an unparseable config, or a foreign owned-file key."""
+    """Refuse a hand-set permission or tier role model on a core/harness/roles.toml role, a hand-set tier
+    table, an unparseable config, or a foreign owned-file key. A consumer-owned role owns its permission block."""
     mapped = dict(tiers.roles) if tiers else {}
+    roles = load_toml(TEMPLATES / "roles.toml")["roles"]  # the shared roles; a role absent here is consumer-owned
     for name in ("opencode.json", "opencode.jsonc", ".opencode/opencode.jsonc"):
         config = read_json(root, name, problems, jsonc=True)
         if config is None:
@@ -649,10 +688,10 @@ def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str])
         if tiers:
             problems.extend(f"{name}: provider.openrouter.models.{k} is hand-set; define it in [harness.tiers]"
                             for k in _tier_keys(config))
-        _config_agent_problems(name, config, mapped, problems)
+        _config_agent_problems(name, config, mapped, roles, problems)
     for folder in (".opencode/agents", ".opencode/agent"):
         for path in sorted((root / folder).glob("*.md")):
-            _agent_file_problems(root, path, mapped, problems)
+            _agent_file_problems(root, path, mapped, roles, problems)
     if (root / OPENCODE).exists() and not _owned(read_json(root, OPENCODE, problems)):
         problems.append(f"{OPENCODE}: holds content the composer does not own; move it to opencode.jsonc")
 

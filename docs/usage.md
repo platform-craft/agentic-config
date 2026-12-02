@@ -223,9 +223,20 @@ prompts for routine checks. The composer writes each target file from the shared
 | `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden prefix rules. |
 | `antigravity` | `.agents/rules/agentic-flow.md` | The whole file: one always-on rules file that points at the shared flow. |
 
-Keep models, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission there
-or in `.opencode/agents/*.md`. The composer stops with an error when it finds one. A tier role
-model is the one exception (see **Cost tiers**).
+Keep models, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission for a
+shared role in `opencode.json`, `opencode.jsonc`, `.opencode/opencode.jsonc` or
+`.opencode/agents/*.md`. A shared role is a role in `core/harness/roles.toml`. The composer grants
+shared roles through `[harness]`. It stops with an error when it finds a hand-set permission for
+one. A tier role model is the one exception (see **Cost tiers**).
+
+A role that is not in that table is consumer-owned. It owns its own plain permission block. The
+composer neither writes nor checks it. The name of an agent is its config key, its agent file name,
+or its front-matter `name`. It compares a name exactly, so a near-miss name is a different agent.
+
+The composer reads agent-file front matter only as plain block-style lines. When it cannot read the
+matter that way and the file mentions a permission, it refuses the file, even under a non-shared
+name. A front-matter `name` must also be one plain inline scalar: one bare word, or one word inside
+one matching pair of quotes. The check fails closed.
 
 ### Configure it
 

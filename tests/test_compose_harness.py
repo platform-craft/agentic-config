@@ -355,6 +355,73 @@ class ComposeHarnessTest(ComposeCase):
                 self.assert_fails(needle=name)
                 (self.root / name).unlink()
 
+    def test_consumer_owned_role_owns_its_permission_block(self):
+        """A role absent from core/harness/roles.toml may carry its own permission block; it checks clean."""
+        cases = {
+            "opencode.jsonc": ('{\n  // consumer-owned\n  "agent": {"domain-reviewer": '
+                               '{"prompt": "{file:./agents/domain-reviewer.md}", "mode": "subagent",\n'
+                               '   "permission": {"edit": "deny", "webfetch": "deny", "bash": "ask"}}}\n}\n'),
+            ".opencode/agents/domain-reviewer.md": "---\npermission:\n  edit: deny\n  webfetch: deny\n"
+                                                   "  bash: ask\n---\nbody\n",
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                self.write(name, text)
+                self.assertEqual([self.run_main(), self.run_main("--check")], [0, 0], self.err)
+                (self.root / name).unlink()
+
+    def test_hand_set_permission_on_a_shared_role_still_fails(self):
+        """The same block on a role in core/harness/roles.toml keeps the exit 2 refusal and its message."""
+        grant = "grant through [harness] in .agentic/agentic.toml"
+        cases = {
+            "opencode.jsonc": (('{"agent": {"reviewer": {"permission": {"edit": "deny", "webfetch": "deny",'
+                               ' "bash": "ask"}}}}\n'), f"opencode.jsonc: agent.reviewer.permission is hand-set; {grant}"),
+            ".opencode/agents/reviewer.md": ("---\npermission:\n  edit: deny\n  webfetch: deny\n  bash: ask\n---\n",
+                                             f".opencode/agents/reviewer.md: permission is hand-set; {grant}"),
+        }
+        for name, (text, message) in cases.items():
+            with self.subTest(name):
+                self.write(name, text)
+                self.assert_fails(needle=message)
+                (self.root / name).unlink()
+
+    def test_front_matter_name_cannot_rebind_a_shared_role(self):
+        """A shared role rebound by front-matter `name` fails closed with a permission block, as does any
+        `name` the gate cannot prove to one inline scalar. A rebind without a block stays clean."""
+        grant = "grant through [harness] in .agentic/agentic.toml"
+        block = "permission:\n  edit: allow\n"
+        cases = {
+            f"---\nname: reviewer\n{block}---\nbody\n": None,
+            f'---\nname: "reviewer"\n{block}---\nbody\n': None,
+            f"---\nname: reviewer # notes\n{block}---\nbody\n": None,  # comment: YAML cuts the value
+            f"---\nname: reviewer \n{block}---\nbody\n": None,  # trailing space
+            f"---\nname: reviewer\t\n{block}---\nbody\n": None,  # trailing tab
+            f"---\nname: 'reviewer' \n{block}---\nbody\n": None,  # space after the closing quote
+            f"---\nname: >-\n  reviewer\n{block}---\nbody\n": None,  # block scalar
+            f"---\nname: reviewer\n  notes\n{block}---\nbody\n": None,  # folded continuation
+            f'---\nname: "rev\\u0069ewer"\n{block}---\nbody\n': None,  # YAML escape
+            f"---\nname: reviewer\nname: reviewer\n{block}---\nbody\n": None,  # duplicate keys
+            f'---\n"name": reviewer\n{block}---\nbody\n': None,  # quoted key: YAML names it reviewer
+            f"---\n'name': reviewer\n{block}---\nbody\n": None,  # single-quoted key
+            f"---\n? name\n: reviewer\n{block}---\nbody\n": None,  # explicit key
+            "---\n{name: reviewer,\npermission: {edit: allow}}\n---\nbody\n": None,  # flow, two lines
+            "\ufeff" + f"---\nname: reviewer\n{block}---\nbody\n": None,  # BOM: gray-matter strips it
+            "---\n{name: reviewer, permission: {edit: allow}}\n---\nbody\n": None,  # flow, one line
+            "---\n  name: reviewer\n  permission:\n    edit: allow\n---\nbody\n": None,  # indented root
+            "---\nname: reviewer\n---\nbody\n": True,
+            f"---\nname: domain-reviewer\n{block}---\nbody\n": True,
+            f'---\nname: "domain-reviewer"\n{block}---\nbody\n': True,
+            "---\nname: domain-reviewer\n---\nbody\n": True,  # no permission mention
+        }
+        for text, passes in cases.items():
+            with self.subTest(text):
+                self.write(".opencode/agents/ops-notes.md", text)
+                if passes:
+                    self.assertEqual([self.run_main(), self.run_main("--check")], [0, 0], self.err)
+                else:
+                    self.assert_fails(needle=f".opencode/agents/ops-notes.md: permission is hand-set; {grant}")
+                (self.root / ".opencode/agents/ops-notes.md").unlink()
+
     def test_foreign_or_blocked_output_writes_nothing(self):
         self.write(OUTPUTS[1], json.dumps({"agent": {"reviewer": {"model": "x"}}}))
         self.assertEqual(self.run_main(), 2)
