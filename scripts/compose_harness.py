@@ -670,6 +670,35 @@ def _apply_shared(permission: dict[str, object], shared: tuple[SharedDir, ...]) 
         permission["external_directory"] = external
 
 
+def _bash_head(bash: RuleMap, role: str, shell: str, t: dict[str, Any], src: str, h: Harness) -> bool:
+    """Emit the bash map head: a supervisor gets its [supervisor] default and allow list, every other role
+    its shell-class default, read allows, and [harness] grants. Return whether the default is deny."""
+    if shell == "supervisor":
+        entry = t["supervisor"][role]
+        bash.add(f"{src} supervisor", [("*", entry["default"])])
+        bash.add(f"{src} supervisor.allow", ((p, "allow") for p in entry["allow"]))
+        return entry["default"] == "deny"
+    bash.add(f"{src} shell", [("*", t["shell"][f"{shell}_default"])])
+    bash.add(f"{src} shell.read", ((p, "allow") for p in t["shell"]["read"]))
+    if shell == "publisher":
+        bash.add(f"{src} shell.publish", ((p, "allow") for p in t["shell"]["publish"]))
+    bash.add("[harness] check", ((" ".join(g) + " *", "allow") for g in h.check))
+    if shell == "publisher":
+        bash.add("[harness] build", ((" ".join(g) + " *", "allow") for g in h.build))
+    return False
+
+
+def _supervisor_finish(bash: RuleMap, permission: dict[str, object], supervisor: bool, src: str,
+                       t: dict[str, Any]) -> None:
+    """Close a supervisor map: [supervisor_tail] last, then the web denies; bash.rules must stay live.
+    No-op for other roles."""
+    if not supervisor:
+        return
+    bash.add(f"{src} supervisor_tail", t["supervisor_tail"].items())
+    permission["webfetch"] = "deny"
+    permission["websearch"] = "deny"
+
+
 def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
     """OpenCode agent permission maps in the order the module docstring gives."""
     check_opencode_sources(root, h.tiers, problems)
@@ -694,20 +723,7 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
             permission["bash"] = "deny"
         else:
             bash = RuleMap(f"{where} bash", problems)
-            deny_default = False
-            if supervisor:
-                entry = t["supervisor"][role]
-                deny_default = entry["default"] == "deny"
-                bash.add(f"{src} supervisor", [("*", entry["default"])])
-                bash.add(f"{src} supervisor.allow", ((p, "allow") for p in entry["allow"]))
-            else:
-                bash.add(f"{src} shell", [("*", t["shell"][f"{shell}_default"])])
-                bash.add(f"{src} shell.read", ((p, "allow") for p in t["shell"]["read"]))
-                if shell == "publisher":
-                    bash.add(f"{src} shell.publish", ((p, "allow") for p in t["shell"]["publish"]))
-                bash.add("[harness] check", ((" ".join(g) + " *", "allow") for g in h.check))
-                if shell == "publisher":
-                    bash.add("[harness] build", ((" ".join(g) + " *", "allow") for g in h.build))
+            deny_default = _bash_head(bash, role, shell, t, src, h)
             for lang in h.languages:
                 bash.add(f"{lang.source} [opencode.tail]",
                          ((g, "deny" if shell == "reader" else a) for g, a in lang.opencode_tail))
@@ -718,12 +734,8 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
                 bash.add(f"{src} reader_tail", t["reader_tail"].items())
                 for lang in h.languages:
                     bash.add(f"{lang.source} [opencode] reader_deny", ((g, "deny") for g in lang.opencode_reader_deny))
-            if supervisor:
-                bash.add(f"{src} supervisor_tail", t["supervisor_tail"].items())
             permission["bash"] = bash.rules
-        if supervisor:
-            permission["webfetch"] = "deny"
-            permission["websearch"] = "deny"
+            _supervisor_finish(bash, permission, supervisor, src, t)
         permission["read"] = dict.fromkeys(secrets, "deny")
         _apply_shared(permission, h.shared)
         agents[role] = {"model": f"openrouter/tier-{mapped[role]}"} if role in mapped else {}
