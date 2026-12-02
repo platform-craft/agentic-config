@@ -729,7 +729,11 @@ def tier_models(tiers: Tiers) -> dict[str, Any]:
 
 def compose_codex(h: Harness) -> Output:
     """Codex rules: the shared forbidden rules with the protected branches filled in, then each language's rules."""
-    text = (TEMPLATES / "codex.rules").read_text(encoding="utf-8")
+    path = TEMPLATES / "codex.rules"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError) as e:
+        raise ComposeError([f"{path}: {e}"]) from e
     sources = "core/harness/codex.rules"
     for lang in h.languages:
         path = LANGUAGES / lang.name / "codex.rules"
@@ -746,7 +750,11 @@ def compose_codex(h: Harness) -> Output:
 
 def compose_antigravity(root: Path, h: Harness) -> Output:
     """Antigravity rules: the shared pointer rule with the protected branches and hosts filled in."""
-    text = (TEMPLATES / "antigravity.md").read_text(encoding="utf-8")
+    path = TEMPLATES / "antigravity.md"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError) as e:
+        raise ComposeError([f"{path}: {e}"]) from e
     text = text.replace("{branches}", ", ".join(h.branches)).replace("{hosts}", ", ".join(h.hosts))
     activation = root / ACTIVATION
     # the compose_wrappers rewrite guard, cited to that function and duplicated here on purpose so its

@@ -192,6 +192,14 @@ class ComposeCase(unittest.TestCase):
         for name in OUTPUTS:
             self.assertFalse((self.root / name).exists(), name)
 
+    def missing_shared_templates(self):
+        """Point the composer's shared templates at a missing core/harness folder, so every template read misses."""
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        original = compose_harness.TEMPLATES
+        compose_harness.TEMPLATES = Path(d.name) / "core" / "harness"
+        self.addCleanup(setattr, compose_harness, "TEMPLATES", original)
+
 
 class ComposeHarnessTest(ComposeCase):
     def test_publisher_pushes_own_branch_reader_cannot(self):
@@ -371,6 +379,11 @@ class ComposeHarnessTest(ComposeCase):
                 self.assertIn(OUTPUTS[0], self.err)
                 self.assertEqual((self.root / OUTPUTS[0]).read_text(encoding="utf-8"), text)
                 self.assertFalse((self.root / OUTPUTS[1]).exists())
+
+    def test_missing_shared_codex_template_fails_closed(self):
+        self.missing_shared_templates()
+        codex_only = HARNESS.replace('"claude", "opencode", "codex"', '"codex"')
+        self.assert_fails(codex_only, "core/harness/codex.rules")
 
 
 class SharedDirsTest(ComposeCase):
@@ -989,6 +1002,12 @@ class AntigravityTest(ComposeCase):
     def test_bad_target_fails_closed(self):
         self.assertEqual(self.run_main(harness=ANTIGRAVITY_HARNESS.replace('"antigravity"', '"antigraviti"')), 2)
         self.assertIn("bad value 'antigraviti'", self.err)
+        self.assertFalse((self.root / ".agents").exists())
+
+    def test_missing_shared_template_fails_closed(self):
+        self.missing_shared_templates()
+        self.assertEqual(self.run_main(harness=ANTIGRAVITY_HARNESS), 2)
+        self.assertIn("core/harness/antigravity.md", self.err)
         self.assertFalse((self.root / ".agents").exists())
 
 
