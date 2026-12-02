@@ -826,7 +826,7 @@ class SupervisoryRolesTest(ComposeCase):
         # every deny rests on an emitted rule: the shared tail or [supervisor_tail]
         for cmd in ("git push -u origin main", "git worktree remove -f /w/x", "git branch -d -D x",
                     "git fetch --upload-pack=c .", "git worktree add /w/x -f", "git worktree add /w/x --force",
-                    "git worktree add -f /w b"):
+                    "git worktree add -f /w b", "git worktree add /w --forc"):
             self.assertEqual(opencode(bash, cmd), "deny", cmd)
 
     def test_watchdog_map(self):

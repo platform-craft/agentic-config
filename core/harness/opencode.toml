@@ -139,10 +139,9 @@ watchdog = { default = "deny", allow = [
 "git worktree remove * -*" = "deny"
 "git branch -d -*" = "deny"
 "git branch -d * -*" = "deny"
-# "Never add --force, -f or -D" (director.md line 16): force denies in both flag positions. A later
-# flag that is not force stays open, so "git worktree add <path> -b <branch> <base>" stays allow.
-"git worktree add -f*" = "deny"
-"git worktree add --force*" = "deny"
-"git worktree add * -f*" = "deny"
-"git worktree add * --force*" = "deny"
+# "Never add --force, -f or -D" (director.md line 16). The add* shape follows "git push*--force*"
+# on line 34, and --fo* catches abbreviations (line 21). "git worktree add <path> -b <branch>
+# <base>" holds no force token, so it stays allow.
+"git worktree add* -f*" = "deny"
+"git worktree add* --fo*" = "deny"
 "* python3* -c *" = "deny"
