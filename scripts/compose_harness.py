@@ -16,14 +16,15 @@ replaced; the error lists them, and a rerun reconciles.
 Order of one OpenCode role map. OpenCode uses the last matching rule, so the order is the contract:
 
     bash map
-      1 "*" default: publisher "ask", reader "deny"
-      2 shared read allows
+      1 "*" default: publisher "ask", reader "deny"; supervisor: the default of its [supervisor] entry
+      2 shared read allows                     not supervisor, which gets its [supervisor] allow list instead
       3 publisher allows                       publisher only
-      4 project check, then project build      build for publisher only
+      4 project check, then project build      build for publisher only; supervisor gets neither grant
       5 per language in `languages` order: [opencode.tail], then [shell] deny; a reader gets the tail as deny
-      6 shared tail, {branch} and {host} expanded
+      6 shared tail, {branch} and {host} expanded; a deny-default supervisor gets the deny rules only
       7 reader tail                            reader only, after the shared tail
       8 per language: [opencode] reader_deny   reader only
+      9 supervisor tail                        supervisor only, after the shared tail
     edit map
       1 edit mode from roles.toml
       2 decision_records allows                architect only
@@ -35,7 +36,11 @@ Order of one OpenCode role map. OpenCode uses the last matching rule, so the ord
 A role of class "none" gets "bash": "deny". The reader tail comes after the shared tail, so the tail's --amend
 ask cannot loosen a reader deny. A language comes after the project grants and before the shared tail, so a
 language ask cannot loosen a shared deny; its [shell] deny comes after its own asks. A reader map gets every
-[opencode.tail] entry as deny, so a language ask never reaches a reader.
+[opencode.tail] entry as deny, so a language ask never reaches a reader. A supervisor role gets the default and
+the allow list of its [supervisor] entry instead of the shared read allows and the [harness] grants, then
+[supervisor_tail] after the shared tail, and "webfetch" and "websearch" set to "deny"; a supervisor role with no
+[supervisor] entry is a missing-entry error. A supervisor role whose default is deny gets the shared tail's deny
+rules only, so the tail's --amend ask cannot lift its deny; the ask stays in the ask-default supervisor map.
 
 A language file core/languages/<lang>/harness.toml holds only denies and asks, as shell globs that both harnesses
 read the same way: [shell] deny for both, [claude] deny and ask, [opencode.tail] and [opencode] reader_deny.
@@ -55,6 +60,8 @@ Accepted limits of this stopgap; branch protection on the host and the watchdog 
   architect's worktree edit deny; an OpenCode "always" reply overrides a deny for the session.
 - Language denies match raw text: shell quoting such as ./gradlew 'wrapper' passes them, as it passes the shared
   secret denies.
+- Supervisor allows match raw text, so an injected middle segment can match a prefix allow such as the watchdog's
+  PYTHONPATH=* monitor pattern; [supervisor_tail] denies the known `python3 -c` and leading-`-`-flag injections.
 - A shared_dirs Edit deny covers the file tools, not the shell: a role with a shell can still write into a
   read-only shared directory, as it can past the named secret denies. The watchdog's outside-write check and
   branch protection stay the real limits.
@@ -663,6 +670,36 @@ def _apply_shared(permission: dict[str, object], shared: tuple[SharedDir, ...]) 
         permission["external_directory"] = external
 
 
+def _bash_head(bash: RuleMap, role: str, shell: str, t: dict[str, Any], src: str, h: Harness) -> bool:
+    """Emit the bash map head: a supervisor gets its [supervisor] default and allow list, every other role
+    its shell-class default, read allows, and [harness] grants. Return whether the default is deny."""
+    if shell == "supervisor":
+        entry = t["supervisor"][role]
+        bash.add(f"{src} supervisor", [("*", entry["default"])])
+        bash.add(f"{src} supervisor.allow", ((p, "allow") for p in entry["allow"]))
+        default: str = entry["default"]
+        return default == "deny"
+    bash.add(f"{src} shell", [("*", t["shell"][f"{shell}_default"])])
+    bash.add(f"{src} shell.read", ((p, "allow") for p in t["shell"]["read"]))
+    if shell == "publisher":
+        bash.add(f"{src} shell.publish", ((p, "allow") for p in t["shell"]["publish"]))
+    bash.add("[harness] check", ((" ".join(g) + " *", "allow") for g in h.check))
+    if shell == "publisher":
+        bash.add("[harness] build", ((" ".join(g) + " *", "allow") for g in h.build))
+    return False
+
+
+def _supervisor_finish(bash: RuleMap, permission: dict[str, object], supervisor: bool, src: str,
+                       t: dict[str, Any]) -> None:
+    """Close a supervisor map: [supervisor_tail] last, then the web denies; bash.rules must stay live.
+    No-op for other roles."""
+    if not supervisor:
+        return
+    bash.add(f"{src} supervisor_tail", t["supervisor_tail"].items())
+    permission["webfetch"] = "deny"
+    permission["websearch"] = "deny"
+
+
 def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
     """OpenCode agent permission maps in the order the module docstring gives."""
     check_opencode_sources(root, h.tiers, problems)
@@ -682,27 +719,24 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
         edit.add(f"{src} secrets", ((p, "deny") for p in secrets))
         permission: dict[str, object] = {"edit": edit.rules}
         shell = spec["shell"]
+        supervisor = shell == "supervisor"
         if shell == "none":
             permission["bash"] = "deny"
         else:
             bash = RuleMap(f"{where} bash", problems)
-            bash.add(f"{src} shell", [("*", t["shell"][f"{shell}_default"])])
-            bash.add(f"{src} shell.read", ((p, "allow") for p in t["shell"]["read"]))
-            if shell == "publisher":
-                bash.add(f"{src} shell.publish", ((p, "allow") for p in t["shell"]["publish"]))
-            bash.add("[harness] check", ((" ".join(g) + " *", "allow") for g in h.check))
-            if shell == "publisher":
-                bash.add("[harness] build", ((" ".join(g) + " *", "allow") for g in h.build))
+            deny_default = _bash_head(bash, role, shell, t, src, h)
             for lang in h.languages:
                 bash.add(f"{lang.source} [opencode.tail]",
                          ((g, "deny" if shell == "reader" else a) for g, a in lang.opencode_tail))
                 bash.add(f"{lang.source} [shell] deny", ((g, "deny") for g in lang.shell_deny))
-            bash.add(f"{src} tail", ((r, a) for k, a in t["tail"].items() for r in expand(k, h)))
+            bash.add(f"{src} tail", ((r, a) for k, a in t["tail"].items() for r in expand(k, h)
+                                     if not deny_default or a == "deny"))
             if shell == "reader":
                 bash.add(f"{src} reader_tail", t["reader_tail"].items())
                 for lang in h.languages:
                     bash.add(f"{lang.source} [opencode] reader_deny", ((g, "deny") for g in lang.opencode_reader_deny))
             permission["bash"] = bash.rules
+            _supervisor_finish(bash, permission, supervisor, src, t)
         permission["read"] = dict.fromkeys(secrets, "deny")
         _apply_shared(permission, h.shared)
         agents[role] = {"model": f"openrouter/tier-{mapped[role]}"} if role in mapped else {}

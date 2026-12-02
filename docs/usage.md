@@ -372,6 +372,22 @@ replaces the list of each request. The composer cannot see that setting.
 Tiers apply to OpenCode only. Claude Code and Codex agents keep their own model settings. The
 rules are in the docstring of `scripts/compose_harness.py`.
 
+### Supervisory roles
+
+The `director` sits between the user and one principal per task, and the `watchdog` reports each
+principal's stops. The composer writes a least-privilege OpenCode map for each of them.
+
+Each map denies edits outside the role's iteration directory. Each map denies `webfetch` and
+`websearch`. The watchdog's bash map allows only its two `agentic-director` monitors and one
+`herdr pane read`. The composer denies every other command to it. The director's bash map allows
+the commands that its role file names: read-only git, the worktree lifecycle, and herdr session
+commands. Anything its role file does not name prompts or denies.
+
+Claude Code permissions apply to the whole session and every subagent, so these roles get no
+per-role Claude map. The director is a primary, never a Claude subagent, so it stays unwrapped for
+consumers (see the wrapper rule in **Reference check**). Models for both roles stay in your root
+`opencode.jsonc`, because their default tier is `none`.
+
 ### Antigravity
 
 Add `antigravity` to `targets` and the composer writes one rules file:
