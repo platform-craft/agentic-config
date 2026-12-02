@@ -385,6 +385,25 @@ class ComposeHarnessTest(ComposeCase):
                 self.assert_fails(needle=message)
                 (self.root / name).unlink()
 
+    def test_front_matter_name_cannot_rebind_a_shared_role(self):
+        """OpenCode reads front-matter `name` as the agent ID, so a rebound shared role with a permission
+        block fails closed; the same rebind without a block, and a consumer-owned name, both check clean."""
+        grant = "grant through [harness] in .agentic/agentic.toml"
+        cases = {
+            "---\nname: reviewer\npermission:\n  edit: allow\n---\nbody\n": None,
+            '---\nname: "reviewer"\npermission:\n  edit: allow\n---\nbody\n': None,
+            "---\nname: reviewer\n---\nbody\n": True,
+            "---\nname: domain-reviewer\npermission:\n  edit: allow\n---\nbody\n": True,
+        }
+        for text, passes in cases.items():
+            with self.subTest(text):
+                self.write(".opencode/agents/ops-notes.md", text)
+                if passes:
+                    self.assertEqual([self.run_main(), self.run_main("--check")], [0, 0], self.err)
+                else:
+                    self.assert_fails(needle=f".opencode/agents/ops-notes.md: permission is hand-set; {grant}")
+                (self.root / ".opencode/agents/ops-notes.md").unlink()
+
     def test_foreign_or_blocked_output_writes_nothing(self):
         self.write(OUTPUTS[1], json.dumps({"agent": {"reviewer": {"model": "x"}}}))
         self.assertEqual(self.run_main(), 2)

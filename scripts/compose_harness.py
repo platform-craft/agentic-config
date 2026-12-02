@@ -628,15 +628,22 @@ def _config_agent_problems(name: str, config: object, mapped: dict[str, str], ro
 
 def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: dict[str, Any],
                          problems: list[str]) -> None:
-    """Report a hand-set permission on a core/harness/roles.toml role, or a hand-set tier role model,
-    in the front matter of one OpenCode agent file."""
+    """Report a hand-set permission on a core/harness/roles.toml role, named by the file stem or a
+    front-matter `name`, or a hand-set tier role model, in the front matter of one OpenCode agent file."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, ValueError) as e:
         problems.append(f"{path.relative_to(root)}: cannot read: {e}")
         return
     front = text.split("\n---", 1)[0] if text.startswith("---") else ""
-    if path.stem in roles and re.search(r"^permission\s*:", front, re.MULTILINE):
+    # OpenCode uses a front-matter string `name` as the agent ID instead of the file stem, and merges
+    # permission rules by ID, so either name equal to a roles.toml role rebinds that shared role.
+    # Compare the exact value: a near-miss name is a different agent (name hardening lives elsewhere).
+    bound = re.search(r"^name[ \t]*:[ \t]*(.*)$", front, re.MULTILINE)
+    agent_id = bound.group(1) if bound else ""
+    if len(agent_id) > 1 and agent_id[0] == agent_id[-1] and agent_id[0] in "\"'":  # YAML drops a quote pair
+        agent_id = agent_id[1:-1]
+    if (path.stem in roles or agent_id in roles) and re.search(r"^permission\s*:", front, re.MULTILINE):
         problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
     if path.stem in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
         problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
