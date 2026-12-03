@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import tempfile
+import tomllib
 import unittest
 import unittest.mock
 from datetime import date, timedelta
@@ -716,7 +717,7 @@ class McpGrantsTest(ComposeCase):
     def test_claude_wrapper_preserves_body_tools_example(self):
         agents = self.root / "upstream/.claude/agents"
         agents.mkdir(parents=True)
-        content = "---\nname: reviewer\ntools: [Read]\n---\nExample:\ntools: [Read, Bash]\n"
+        content = "---\nname: reviewer\ndescription: Reviewer\ntools: [Read]\n---\nExample:\ntools: [Read, Bash]\n"
         (agents / "reviewer.md").write_text(content, encoding="utf-8")
         with unittest.mock.patch.object(compose_harness, "UPSTREAM_AGENTS", agents):
             self.assertEqual(self.run_main(harness=HARNESS + self.SERVERS), 0, self.err)
@@ -1365,6 +1366,68 @@ class ConsumerWrappersTest(ComposeCase):
         self.assertEqual(self.compose_run(), 0, self.err)
         self.assertIn("nothing to do", self.out)
         self.assertFalse((self.root / ".claude").exists())
+
+
+class CodexWrappersTest(ComposeCase):
+    CODEX_ONLY = HARNESS.replace('"claude", "opencode", "codex"', '"codex"')
+    REVIEWER = ".codex/agents/reviewer.toml"
+
+    def test_content_role_set_and_consumer_rewrite(self):
+        self.assertEqual(self.run_main(harness=self.CODEX_ONLY), 0, self.err)
+        wrappers = self.root / ".codex/agents"
+        expected = {p.stem + ".toml" for p in (REPO / ".claude/agents").glob("*.md")
+                    if p.stem not in compose_harness.UNWRAPPED}
+        self.assertEqual({p.name for p in wrappers.iterdir()}, expected)
+        text = (self.root / self.REVIEWER).read_text(encoding="utf-8")
+        self.assertTrue(text.startswith(compose_harness.CODEX_MARKER + "\n"))
+        role = tomllib.loads(text)
+        self.assertEqual(set(role), {"name", "description", "developer_instructions"})
+        self.assertEqual(role["name"], "reviewer")
+        self.assertIn("Adversarial read-only reviewer", role["description"])
+        self.assertIn("`.agentic/upstream/core/roles/reviewer.md`", role["developer_instructions"])
+        self.assertNotIn("`core/", role["developer_instructions"])
+        harness = compose_harness.load_harness(self.root, date.today())
+        own = next(o for o in compose_harness.compose_wrappers(REPO, harness) if o.path == self.REVIEWER)
+        self.assertIn("`core/roles/reviewer.md`", tomllib.loads(own.text)["developer_instructions"])
+
+    def test_drift_repair_and_consumer_only_file(self):
+        self.assertEqual(self.run_main(harness=self.CODEX_ONLY), 0, self.err)
+        path = self.root / self.REVIEWER
+        original = path.read_text(encoding="utf-8")
+        path.write_text(original + "# changed\n", encoding="utf-8")
+        self.write(".codex/agents/custom.toml", "model = 'mine'\n")
+        self.assertEqual(self.run_main("--check", harness=self.CODEX_ONLY), 1)
+        self.assertIn("drift: " + self.REVIEWER, self.err)
+        self.assertEqual(path.read_text(encoding="utf-8"), original + "# changed\n")
+        self.assertEqual(self.run_main(harness=self.CODEX_ONLY), 0, self.err)
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+        self.assertEqual((self.root / ".codex/agents/custom.toml").read_text(encoding="utf-8"), "model = 'mine'\n")
+        path.unlink()
+        self.assertEqual(self.run_main("--check", harness=self.CODEX_ONLY), 1)
+        self.assertIn("drift: " + self.REVIEWER, self.err)
+
+    def test_unmarked_file_refused_before_any_output_is_written(self):
+        self.write(self.REVIEWER, "model = 'keep'\n")
+        for args in (("--check",), ()):
+            self.assertEqual(self.run_main(*args, harness=self.CODEX_ONLY), 2)
+            for expected in (self.REVIEWER, "default_subagent_model", "delete", "rerun"):
+                self.assertIn(expected, self.err)
+            self.assertEqual((self.root / self.REVIEWER).read_text(encoding="utf-8"), "model = 'keep'\n")
+            self.assertFalse((self.root / OUTPUTS[2]).exists())
+            self.assertFalse((self.root / ".claude").exists())
+
+    def test_symlink_and_non_regular_destination_are_refused(self):
+        (self.root / ".codex/agents").mkdir(parents=True)
+        path = self.root / self.REVIEWER
+        path.symlink_to(self.root / "missing")
+        for args in (("--check",), ()):
+            self.assertEqual(self.run_main(*args, harness=self.CODEX_ONLY), 2)
+            self.assertIn(self.REVIEWER, self.err)
+        path.unlink()
+        path.mkdir()
+        self.assertEqual(self.run_main(harness=self.CODEX_ONLY), 2)
+        self.assertIn(self.REVIEWER, self.err)
+        self.assertFalse((self.root / OUTPUTS[2]).exists())
 
 
 class AntigravityTest(ComposeCase):

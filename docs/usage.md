@@ -420,9 +420,11 @@ and `.opencode/modes/`, including subfolders. Frontmatter must open with a plain
 can miss a grant. `--check` and normal composer runs refuse symlinked `.opencode` folders, scanned agent folders, and agent files.
 
 Claude subagent wrappers allow only their listed tools. The composer adds each granted MCP server
-to that role's allowlist. Claude principal and director sessions are not subagent wrappers. Codex
-custom agents inherit their parent's MCP servers and do not support per-role MCP grants. The composer
-does not enforce these grants for Codex.
+to that role's allowlist. Claude principal and director sessions are not subagent wrappers.
+
+Codex read-only roles inherit the parent session's sandbox, approvals, and MCP servers. Only their
+instructions confine them. The composer does not enforce per-role MCP grants for Codex. See the
+[Codex subagent documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 
 ### Supervisory roles
 
@@ -544,6 +546,17 @@ without an `.agentic/upstream` link. The composer writes one `.claude/agents/<ro
 in its own `.claude/agents/` folder, and rewrites every backticked `core/` path to
 `.agentic/upstream/core/`. A present `.agentic/upstream` must resolve to the composer's own tree. The
 wrapper stage runs with or without a `[harness]` table.
+
+With `codex` in `[harness].targets`, the composer also writes `.codex/agents/<role>.toml` for the
+same roles. These files have a generated marker and contain no model settings. Other Codex role files
+stay untouched. Both normal runs and `--check` refuse a same-named file without the marker.
+
+Before removing an unmarked file, move its needed settings. Set a default model in
+`[agents].default_subagent_model` in `.codex/config.toml`, or select a model when spawning the role.
+The default applies to all subagents, so use spawn selection for distinct role models. Migrate any
+other needed settings, delete the unmarked file, and rerun the composer. The
+[Codex subagent documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents) describes
+model selection. A marked file follows normal drift checks and repair.
 
 ### Check for drift
 
