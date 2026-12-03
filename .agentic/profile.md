@@ -47,7 +47,7 @@ None.
 - Frozen: `docs/adr/*` bodies once *Implemented*.
 - Decision-record archive: `docs/adr/archive/`. A condensed record's original moves here unchanged (FLOW **Frozen records**).
 - Deferred-work tracker: issues on the Gitea repository, filed under FLOW Gate 4, each with the condition that activates it.
-- Usage docs: `docs/usage.md`. Pull request template: none. Use the Gate 7 sections.
+- Usage docs: `docs/usage.md`. Pull request template: `.gitea/pull_request_template.md`. Gitea fills it in the web form only. An agent opening a pull request through the host integration reads it and follows it.
 - The machine-wide gitignore ignores `.claude/`. The repository `.gitignore` re-includes `.claude/agents/` with `!` negations (FLOW **Configuration levels**). Stage wrappers with a plain `git add -- <path>`.
 - Worktrees: siblings of `main/` under the repository folder, one per branch. One folder per branch keeps parallel work apart.
 - Push remote: `origin`, over SSH to the Gitea host. It is the only entry in `[publication] remotes`.
