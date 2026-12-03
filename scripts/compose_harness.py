@@ -3,10 +3,12 @@
 Usage: python3 <agentic-config>/scripts/compose_harness.py [--root <repo>] [--check]
 
 The consumer's tracked .agentic/agentic.toml holds the [harness] table; the composer reads no local overlay.
-Every tree the composer runs against that is not this script's own repository also gets .claude/agents/<role>.md:
-one per wrapper in this repository's .claude/agents/ except principal and director, every backticked `core/` path
-rewritten to `.agentic/upstream/core/`. When the tree has .agentic/upstream, it must resolve to this script's own
+Every tree with a [harness] table, this script's own repository included, also gets .claude/agents/<role>.md: one per
+wrapper in this repository's .claude/agents/ except principal and director, with each subagent's `mcp__<server>__*`
+tools set from [harness.mcp_grants]. Every tree but the composer's own gets each backticked `core/` path rewritten
+to `.agentic/upstream/core/`. When the tree has .agentic/upstream, it must resolve to this script's own
 tree. The wrapper stage runs with or without a [harness] table.
+An agent file in .opencode/agents that hand-sets permission, tools, or an MCP server is refused.
 Exit 0: files written or already in sync, or nothing to do (no [harness] table, and root is this script's own
 repository or its .agentic/upstream resolves to a different tree).
 Exit 1: --check found drift; nothing written.
@@ -32,6 +34,8 @@ Order of one OpenCode role map. OpenCode uses the last matching rule, so the ord
       4 secret paths, deny
     read map
       1 secret paths, deny                     appended after the global read map
+    role map, after every rule above
+      last: one `<server>_*` key per declared MCP server: "allow" when [harness.mcp_grants] lists the role, else "deny"
 
 A role of class "none" gets "bash": "deny". The reader tail comes after the shared tail, so the tail's --amend
 ask cannot loosen a reader deny. A language comes after the project grants and before the shared tail, so a
@@ -56,7 +60,8 @@ Accepted limits of this stopgap; branch protection on the host and the watchdog 
   cannot stage, commit or push through the shell rules.
 - git commit --file can put a secret file into a commit message.
 - Bundled short flags such as git commit -nm skip hooks; the watchdog stops them once it is wired.
-- A quoted permission key in agent frontmatter goes undetected; a broad decision_records pattern can lift the
+- Agent front matter that is not plain block style and mentions permission, tools, or a declared server name is
+  refused. The scan matches literal text, so an escaped key can go undetected. A broad decision_records pattern can lift the
   architect's worktree edit deny; an OpenCode "always" reply overrides a deny for the session.
 - Language denies match raw text: shell quoting such as ./gradlew 'wrapper' passes them, as it passes the shared
   secret denies.
@@ -128,11 +133,12 @@ CODEX = ".codex/rules/agentic.rules"
 ANTIGRAVITY = ".agents/rules/agentic-flow.md"
 TARGETS = ("claude", "opencode", "codex", "antigravity")
 KEYS = ("targets", "protected_branches", "host_api", "check", "build", "decision_records", "shared_dirs", "tiers",
-        "tier_roles")
+        "tier_roles", "mcp_servers", "mcp_grants")
 TOKEN = re.compile(r"[A-Za-z0-9._/:=@+-]+")
 RUNNERS = ("sh", "bash", "zsh", "dash", "fish", "env", "xargs", "eval", "sudo", "node")  # run any command given
 HOST = re.compile(r"[A-Za-z0-9.-]+")
 PATH = re.compile(r"[A-Za-z0-9._/*-]+")
+MCP_SERVER = re.compile(r"[A-Za-z0-9._-]+")
 JSONC_COMMENT = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.DOTALL)
 JSONC_TRAILING_COMMA = re.compile(r'("(?:[^"\\]|\\.)*")|,(\s*[}\]])')
 SCHEMA = "https://opencode.ai/config.json"
@@ -210,6 +216,8 @@ class Harness:
     attribution_allowed: bool
     languages: tuple[Language, ...]
     tiers: Tiers | None
+    mcp_servers: tuple[str, ...]
+    mcp_grants: tuple[tuple[str, tuple[str, ...]], ...]
 
 
 @dataclass(frozen=True)
@@ -510,6 +518,36 @@ def stale_tiers(h: Harness, today: date) -> list[str]:
             for t in h.tiers.defined if (today - t.as_of).days > h.tiers.max_age_days]
 
 
+def _sanitized(name: str) -> str:
+    """The OpenCode form of an MCP server name: characters outside [A-Za-z0-9_-] become `_`."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def _mcp(table: dict[str, Any], problems: list[str]) -> tuple[tuple[str, ...], tuple[tuple[str, tuple[str, ...]], ...]]:
+    """Validate declared servers and per-role grants before composing any output."""
+    servers = _strings(table, "mcp_servers", MCP_SERVER, False, problems)
+    names = [_sanitized(name) for name in servers]
+    if any(a == b or a.startswith(b + "_") or b.startswith(a + "_")
+           for i, a in enumerate(names) for b in names[i + 1:]):
+        problems.append("[harness] mcp_servers: duplicate or overlapping sanitized names")
+    grants = table.get("mcp_grants", {})
+    if not isinstance(grants, dict):
+        problems.append("[harness] mcp_grants: must be a table")
+        return servers, ()
+    roles = load_toml(TEMPLATES / "roles.toml")["roles"] if grants else {}
+    result = []
+    for role, value in grants.items():
+        if role not in roles:
+            problems.append(f"[harness.mcp_grants] {role}: not a shared role")
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            problems.append(f"[harness.mcp_grants] {role}: must be a list of server names")
+            continue
+        if len(set(value)) != len(value) or any(v not in servers for v in value):
+            problems.append(f"[harness.mcp_grants] {role}: duplicate or undeclared server")
+        result.append((role, tuple(value)))
+    return servers, tuple(result)
+
+
 def load_harness(root: Path, today: date) -> Harness | None:
     """Read and validate [harness] from the tracked agentic.toml; None when the table is absent."""
     config = load_toml(root / CONFIG)
@@ -524,6 +562,7 @@ def load_harness(root: Path, today: date) -> Harness | None:
         problems.append("[publication] must be a table")
         publication = {}
     targets = _strings(table, "targets", re.compile("|".join(TARGETS)), False, problems)
+    servers, mcp_grants = _mcp(table, problems)
     harness = Harness(
         targets=targets,
         branches=_strings(table, "protected_branches", TOKEN, bool(targets), problems),
@@ -535,6 +574,8 @@ def load_harness(root: Path, today: date) -> Harness | None:
         attribution_allowed=publication.get("attribution") == "allow",
         languages=load_languages(config, problems),
         tiers=load_tiers(table, targets, today, problems),
+        mcp_servers=servers,
+        mcp_grants=mcp_grants,
     )
     if problems:
         raise ComposeError(problems)
@@ -625,7 +666,7 @@ def _config_agent_problems(name: str, config: object, mapped: dict[str, str], ro
         for role, spec in agents.items():
             if isinstance(spec, dict) and role in roles:
                 problems.extend(f"{name}: {table}.{role}.{key} is hand-set; grant through [harness] in {CONFIG}"
-                                for key in ("permission", "permissions") if key in spec)
+                                for key in ("permission", "permissions", "tools") if key in spec)
             if isinstance(spec, dict) and "model" in spec and role in mapped:
                 problems.append(f'{name}: {table}.{role}.model is hand-set over tier {mapped[role]!r};'
                                 f' set {role} = "none" in [harness.tier_roles] to keep it')
@@ -657,10 +698,11 @@ def _plain_block(front: str) -> bool:
         not body or body[0][:1] not in (" ", "\t"))
 
 
-def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: dict[str, Any],
+def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: dict[str, Any], servers: tuple[str, ...],
                          problems: list[str]) -> None:
-    """Report a hand-set permission named by the file stem, a provable front-matter `name`, an
-    ambiguous name, or non-plain matter mentioning permission (fail closed), or a hand-set tier model."""
+    """Report a hand-set permission or tools block named by the file stem or a provable front-matter `name`
+    (an ambiguous name fails closed), non-plain front matter that mentions permission, tools, or a declared
+    MCP server name (refused whatever the owner), or a hand-set tier model."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, ValueError) as e:
@@ -669,19 +711,26 @@ def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: 
     text = text.removeprefix("\ufeff")  # gray-matter strips a BOM, so a BOM file rebinds at runtime
     front = text[3:].split("\n---", 1)[0] if text.startswith("---") else ""
     if not _plain_block(front):  # quoted, explicit, flow, tab or indented-root YAML defeats both scans
-        if "permission" in front:  # no YAML parser: a mention in unprovable matter counts, fail closed
+        if "permission" in front:
             problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
-    elif re.search(r"^permissions?\s*:", front, re.MULTILINE):
+        elif "tools" in front or any(name in front for name in servers):
+            problems.append(f"{path.relative_to(root)}: tools or MCP server is hand-set in non-plain front matter;"
+                            f" grant through [harness.mcp_grants] in {CONFIG}")
+    elif keys := re.findall(r"^(permissions?|tools)\s*:", front, re.MULTILINE):
         # The front-matter `name` is the agent ID: one equal to a role rebinds it; unprovable fails closed.
         name, provable = _front_name(front)
         if path.stem in roles or not provable or name in roles:
-            problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
+            if any(k.startswith("permission") for k in keys):
+                problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
+            else:
+                problems.append(f"{path.relative_to(root)}: tools or MCP server is hand-set;"
+                                f" grant through [harness.mcp_grants] in {CONFIG}")
     if path.stem in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
         problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
                         f' set {path.stem} = "none" in [harness.tier_roles] to keep it')
 
 
-def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str]) -> None:
+def check_opencode_sources(root: Path, tiers: Tiers | None, servers: tuple[str, ...], problems: list[str]) -> None:
     """Refuse a hand-set permission or tier role model on a core/harness/roles.toml role, a hand-set tier
     table, an unparseable config, or a foreign owned-file key. A consumer-owned role owns its permission block."""
     mapped = dict(tiers.roles) if tiers else {}
@@ -696,7 +745,7 @@ def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str])
         _config_agent_problems(name, config, mapped, roles, problems)
     for folder in (".opencode/agents", ".opencode/agent", ".opencode/mode", ".opencode/modes"):
         for path in sorted((root / folder).glob("*.md")):
-            _agent_file_problems(root, path, mapped, roles, problems)
+            _agent_file_problems(root, path, mapped, roles, servers, problems)
     if (root / OPENCODE).exists() and not _owned(read_json(root, OPENCODE, problems)):
         problems.append(f"{OPENCODE}: holds content the composer does not own; move it to opencode.jsonc")
 
@@ -746,7 +795,7 @@ def _supervisor_finish(bash: RuleMap, permission: dict[str, object], supervisor:
 
 def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
     """OpenCode agent permission maps in the order the module docstring gives."""
-    check_opencode_sources(root, h.tiers, problems)
+    check_opencode_sources(root, h.tiers, h.mcp_servers, problems)
     mapped = dict(h.tiers.roles) if h.tiers else {}
     roles = load_toml(TEMPLATES / "roles.toml")["roles"]
     t = load_toml(TEMPLATES / "opencode.toml")
@@ -783,6 +832,9 @@ def compose_opencode(root: Path, h: Harness, problems: list[str]) -> Output:
             _supervisor_finish(bash, permission, supervisor, src, t)
         permission["read"] = dict.fromkeys(secrets, "deny")
         _apply_shared(permission, h.shared)
+        granted = dict(h.mcp_grants).get(role, ())
+        permission.update({_sanitized(name) + "_*":
+                           "allow" if name in granted else "deny" for name in h.mcp_servers})
         agents[role] = {"model": f"openrouter/tier-{mapped[role]}"} if role in mapped else {}
         agents[role]["permission"] = permission
     config: dict[str, object] = {"$schema": SCHEMA}
@@ -845,13 +897,14 @@ def compose_antigravity(root: Path, h: Harness) -> Output:
     return Output(ANTIGRAVITY, text)
 
 
-def compose_wrappers(root: Path) -> list[Output]:
-    """Consumer role wrappers. Empty when root is the composer's own tree or its activation names a different upstream."""
-    if root == UPSTREAM_AGENTS.parents[1]:
+def compose_wrappers(root: Path, h: Harness | None) -> list[Output]:
+    """Role wrappers with the target repository's MCP grants; skip an unrelated upstream."""
+    own = root == UPSTREAM_AGENTS.parents[1]
+    if own and h is None:
         return []
     activation = root / ACTIVATION
     # only this script's own tree can install wrappers; a dangling link names no upstream
-    if activation.exists() and (activation / AGENTS_DIR).resolve() != UPSTREAM_AGENTS:
+    if not own and activation.exists() and (activation / AGENTS_DIR).resolve() != UPSTREAM_AGENTS:
         return []
     outputs = []
     for source in sorted(UPSTREAM_AGENTS.glob("*.md")):
@@ -861,7 +914,22 @@ def compose_wrappers(root: Path) -> list[Output]:
             text = source.read_text(encoding="utf-8")
         except (OSError, ValueError) as e:
             raise ComposeError([f"{source}: {e}"]) from e
-        outputs.append(Output(f"{AGENTS_DIR}/{source.name}", CORE_REF.sub(r"`.agentic/upstream/\1`", text)))
+        opening, _, rest = text.partition("---\n")
+        front, separator, body = rest.partition("\n---\n")
+        match = re.search(r"^tools: \[([^\n]*)\]$", front, re.MULTILINE)
+        if opening or not separator or not _plain_block(front) or not match or len(re.findall(r"^tools\s*:", front, re.MULTILINE)) != 1:
+            raise ComposeError([f"{source}: tools must be one inline allowlist in plain frontmatter"])
+        tools = [item.strip() for item in match[1].split(",")]
+        if any(not re.fullmatch(r"(?:[A-Za-z][A-Za-z0-9_]*|mcp__[A-Za-z0-9._-]+__\*)", item) for item in tools):
+            raise ComposeError([f"{source}: ambiguous tools allowlist"])
+        tools = [item for item in tools if not item.startswith("mcp__")]
+        granted = dict(h.mcp_grants).get(source.stem, ()) if h else ()
+        tools.extend(f"mcp__{name}__*" for name in granted)
+        front = front[:match.start()] + "tools: [" + ", ".join(tools) + "]" + front[match.end():]
+        text = f"---\n{front}\n---\n{body}"
+        if not own:
+            text = CORE_REF.sub(r"`.agentic/upstream/\1`", text)
+        outputs.append(Output(f"{AGENTS_DIR}/{source.name}", text))
     return outputs
 
 
@@ -973,8 +1041,8 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root.resolve()
     today = date.today()
     try:
-        wrappers = compose_wrappers(root)
         harness = load_harness(root, today)
+        wrappers = compose_wrappers(root, harness)
         if harness is None:
             if not wrappers:
                 print(f"compose_harness: no [harness] table in {CONFIG}; nothing to do")
