@@ -16,7 +16,7 @@ plugin = "auto-router"
 names = ["cheap", "build", "architect", "premium"]
 
 # Default tier per role. "none" leaves the role's model to the repository's root opencode.jsonc.
-# Defaults follow core/FLOW.md "Models per role".
+# Defaults follow core/flow/models-per-role.md.
 [roles]
 principal = "none"
 implementer = "build"
