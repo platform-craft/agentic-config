@@ -738,19 +738,13 @@ def _opencode_scan_error(root: Path, base: Path, directory: Path, error: OSError
 
 def _opencode_agent_files(root: Path, folder: str, problems: list[str]) -> list[Path]:
     base = root / folder
-    pending: list[tuple[Path, frozenset[tuple[int, int]]]] = [(base, frozenset())]
+    if base.is_symlink():
+        problems.append(f"{base.relative_to(root)}: symlinks are refused")
+        return []
+    pending = [base]
     files: list[Path] = []
     while pending:
-        directory, ancestors = pending.pop()
-        try:
-            info = directory.stat()
-        except OSError as e:
-            _opencode_scan_error(root, base, directory, e, problems)
-            continue
-        identity = (info.st_dev, info.st_ino)
-        if identity in ancestors:
-            problems.append(f"{directory.relative_to(root)}: directory cycle")
-            continue
+        directory = pending.pop()
         try:
             with os.scandir(directory) as entries:
                 children = sorted(entries, key=lambda entry: entry.name)
@@ -761,22 +755,28 @@ def _opencode_agent_files(root: Path, folder: str, problems: list[str]) -> list[
         for entry in children:
             path = Path(entry.path)
             try:
-                is_directory = entry.is_dir(follow_symlinks=True)
+                is_symlink = entry.is_symlink()
+                is_directory = entry.is_dir(follow_symlinks=False)
             except OSError as e:
                 problems.append(f"{path.relative_to(root)}: cannot inspect: {e}")
+                continue
+            if is_symlink:
+                problems.append(f"{path.relative_to(root)}: symlinks are refused")
                 continue
             if is_directory:
                 directories.append(path)
             elif entry.name.endswith(".md"):
                 files.append(path)
-        lineage = ancestors | {identity}
-        pending.extend((path, lineage) for path in reversed(directories))
+        pending.extend(reversed(directories))
     return sorted(files)
 
 
 def check_opencode_sources(root: Path, tiers: Tiers | None, servers: tuple[str, ...], problems: list[str]) -> None:
     """Refuse a hand-set permission or tier role model on a core/harness/roles.toml role, a hand-set tier
     table, an unparseable config, or a foreign owned-file key. A consumer-owned role owns its permission block."""
+    if (root / ".opencode").is_symlink():
+        problems.append(".opencode: symlinks are refused")
+        return
     mapped = dict(tiers.roles) if tiers else {}
     roles = load_toml(TEMPLATES / "roles.toml")["roles"]  # the shared roles; a role absent here is consumer-owned
     for name in ("opencode.json", "opencode.jsonc", ".opencode/opencode.jsonc"):

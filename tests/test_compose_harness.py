@@ -478,24 +478,22 @@ class ComposeHarnessTest(ComposeCase):
         with unittest.mock.patch.object(compose_harness.os, "scandir", side_effect=fail_nested):
             self.assert_fails(needle=f"{blocked.relative_to(self.root)}: cannot scan")
 
-    def test_nested_agent_scan_stops_at_cycles_and_keeps_aliases(self):
-        base = self.root / ".opencode/agents"
-        shared = self.root / "shared-agent-files"
-        self.write("shared-agent-files/notes.md", "---\nname: reviewer\npermission:\n  edit: allow\n---\n")
-        aliases = (base / "alias-a", base / "alias-b")
-        cycle = base / "team/loop"
-        cycle.parent.mkdir(parents=True)
+    def test_symlinked_scan_paths_fail_closed(self):
+        links = (
+            (".opencode/agents", "outside/root", True),
+            (".opencode/agent/team", "outside/nested", True),
+            (".opencode/mode/team/notes.md", "outside/file.md", False),
+        )
+        for target in ("outside/root/notes.md", "outside/nested/notes.md", "outside/file.md"):
+            self.write(target, "")
         try:
-            for alias in aliases:
-                alias.symlink_to(shared, target_is_directory=True)
-            cycle.symlink_to(base, target_is_directory=True)
+            for link, target, is_directory in links:
+                path = self.root / link
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.symlink_to(self.root / target, target_is_directory=is_directory)
         except (NotImplementedError, OSError) as e:
-            self.skipTest(f"directory symlinks are unavailable: {e}")
-        grant = "permission is hand-set; grant through [harness] in .agentic/agentic.toml"
-        self.assert_fails(needle=(
-            *(f"{alias.relative_to(self.root)}/notes.md: {grant}" for alias in aliases),
-            f"{cycle.relative_to(self.root)}: directory cycle",
-        ))
+            self.skipTest(f"symlinks are unavailable: {e}")
+        self.assert_fails(needle=tuple(f"{link}: symlinks are refused" for link, _, _ in links))
 
     def test_shared_role_permissions_in_mode_directories_fail(self):
         self.composed()

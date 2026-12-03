@@ -417,7 +417,7 @@ consumer roles too. The check matches literal text and does not decode YAML esca
 
 The composer checks Markdown files in `.opencode/agent/`, `.opencode/agents/`, `.opencode/mode/`,
 and `.opencode/modes/`, including subfolders. Frontmatter must open with a plain `---`, or the check
-can miss a grant.
+can miss a grant. The composer refuses symlinks in these folders to prevent reads outside the repository.
 
 Claude subagent wrappers allow only their listed tools. The composer adds each granted MCP server
 to that role's allowlist. Claude principal and director sessions are not subagent wrappers. Codex
