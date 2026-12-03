@@ -10,7 +10,7 @@ Every role reads this file. Each other section is one file in `flow/`, beside th
 
 | Section | File | Purpose |
 |---|---|---|
-| Task types | `core/flow/task-types.md` | Every brief names one task type, and the type selects the pipeline. |
+| Task types | `core/flow/task-types.md` | The task types and the pipeline each one selects. |
 | Roster | `core/flow/roster.md` | Who the roles are, who talks to whom, and what each may do. |
 | Pipelines | `core/flow/pipelines.md` | The stages each task type runs, in order. |
 | Opt-in stages | `core/flow/opt-in-stages.md` | Optional stages that `.agentic/agentic.toml` turns on. |
@@ -23,7 +23,7 @@ Every role reads this file. Each other section is one file in `flow/`, beside th
 | Principal method | `core/flow/principal-method.md` | The steps the principal follows for each task. |
 | Review scale | `core/flow/review-scale.md` | Which reviewer a change gets, by size and risk. |
 | Publication | `core/flow/publication.md` | How the principal commits, pushes, and opens the pull request. |
-| Models per role | `core/flow/models-per-role.md` | Model choice lives in harness config, never in role bodies. |
+| Models per role | `core/flow/models-per-role.md` | Which model tier each role uses. |
 
 ## Configuration levels
 

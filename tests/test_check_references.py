@@ -210,7 +210,7 @@ class CheckReferencesTest(unittest.TestCase):
         self.assertIn(message, r.stdout)
 
     def test_unlisted_citation_fails(self):
-        for cite in ("FLOW **Gates**", "Gate 5", "the **Gates** rule"):
+        for cite in ("FLOW **Gates**", "Gate 5", "the **Gates** rule", "stray ** and FLOW **Gates**"):
             with self.subTest(cite=cite):
                 self.role_fails(NONE + cite + "\n", "does not list core/flow/gates.md")
 
@@ -231,6 +231,10 @@ class CheckReferencesTest(unittest.TestCase):
         self.write("AGENTS.md", "FLOW **Gates**\n")
         r = self.run_check()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_gate_citation_without_gates_heading_fails(self):
+        (self.root / "core/flow/gates.md").unlink()
+        self.role_fails(NONE + "Gate 5\n", "no Gates heading exists")
 
     def test_unreadable_section_file_fails(self):
         (self.root / "core/flow/gates.md").write_bytes(b"\xff")

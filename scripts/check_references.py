@@ -159,13 +159,15 @@ def _role_list_problems(shared: Path, sections: dict[str, str]) -> list[Problem]
             continue
         if lines[0] == "all":
             continue
-        cited = {name for name in BOLD.findall(text) if name in sections}
+        cited = {name for name in (*BOLD.findall(text), *SECTION_REF.findall(text)) if name in sections}
         if GATE_REF.search(text):
+            if "Gates" not in sections:
+                problems.append(Problem("role", rel, "cites a Gate but no Gates heading exists"))
             cited.add("Gates")
         problems.extend(
             Problem("role", rel, f"cites {name!r} but does not list {sections[name]}")
             for name in sorted(cited)
-            if sections[name] != "core/FLOW.md" and f"`{sections[name]}`" not in lines[0]
+            if name in sections and sections[name] != "core/FLOW.md" and f"`{sections[name]}`" not in lines[0]
         )
     return problems
 
