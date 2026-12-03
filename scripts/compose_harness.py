@@ -698,9 +698,9 @@ def _plain_block(front: str) -> bool:
         not body or body[0][:1] not in (" ", "\t"))
 
 
-def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: dict[str, Any], servers: tuple[str, ...],
-                         problems: list[str]) -> None:
-    """Report a hand-set permission or tools block named by the file stem or a provable front-matter `name`
+def _agent_file_problems(root: Path, path: Path, agent_id: str, mapped: dict[str, str], roles: dict[str, Any],
+                         servers: tuple[str, ...], problems: list[str]) -> None:
+    """Report a hand-set permission or tools block named by the agent ID or a provable front-matter `name`
     (an ambiguous name fails closed), non-plain front matter that mentions permission, tools, or a declared
     MCP server name (refused whatever the owner), or a hand-set tier model."""
     try:
@@ -719,20 +719,64 @@ def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: 
     elif keys := re.findall(r"^(permissions?|tools)\s*:", front, re.MULTILINE):
         # The front-matter `name` is the agent ID: one equal to a role rebinds it; unprovable fails closed.
         name, provable = _front_name(front)
-        if path.stem in roles or not provable or name in roles:
+        if agent_id in roles or not provable or name in roles:
             if any(k.startswith("permission") for k in keys):
                 problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
             else:
                 problems.append(f"{path.relative_to(root)}: tools or MCP server is hand-set;"
                                 f" grant through [harness.mcp_grants] in {CONFIG}")
-    if path.stem in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
-        problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
-                        f' set {path.stem} = "none" in [harness.tier_roles] to keep it')
+    if agent_id in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
+        problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[agent_id]!r};'
+                        f' set {agent_id} = "none" in [harness.tier_roles] to keep it')
+
+
+def _opencode_scan_error(root: Path, base: Path, directory: Path, error: OSError, problems: list[str]) -> None:
+    if directory == base and isinstance(error, (FileNotFoundError, NotADirectoryError)):
+        return
+    problems.append(f"{directory.relative_to(root)}: cannot scan: {error}")
+
+
+def _opencode_agent_files(root: Path, folder: str, problems: list[str]) -> list[Path]:
+    base = root / folder
+    if base.is_symlink():
+        problems.append(f"{base.relative_to(root)}: symlinks are refused")
+        return []
+    pending = [base]
+    files: list[Path] = []
+    while pending:
+        directory = pending.pop()
+        try:
+            with os.scandir(directory) as entries:
+                children = sorted(entries, key=lambda entry: entry.name)
+        except OSError as e:
+            _opencode_scan_error(root, base, directory, e, problems)
+            continue
+        directories: list[Path] = []
+        for entry in children:
+            path = Path(entry.path)
+            try:
+                is_symlink = entry.is_symlink()
+                is_directory = entry.is_dir(follow_symlinks=False)
+            except OSError as e:
+                problems.append(f"{path.relative_to(root)}: cannot inspect: {e}")
+                continue
+            if is_symlink:
+                problems.append(f"{path.relative_to(root)}: symlinks are refused")
+                continue
+            if is_directory:
+                directories.append(path)
+            elif entry.name.endswith(".md"):
+                files.append(path)
+        pending.extend(reversed(directories))
+    return sorted(files)
 
 
 def check_opencode_sources(root: Path, tiers: Tiers | None, servers: tuple[str, ...], problems: list[str]) -> None:
     """Refuse a hand-set permission or tier role model on a core/harness/roles.toml role, a hand-set tier
     table, an unparseable config, or a foreign owned-file key. A consumer-owned role owns its permission block."""
+    if (root / ".opencode").is_symlink():
+        problems.append(".opencode: symlinks are refused")
+        return
     mapped = dict(tiers.roles) if tiers else {}
     roles = load_toml(TEMPLATES / "roles.toml")["roles"]  # the shared roles; a role absent here is consumer-owned
     for name in ("opencode.json", "opencode.jsonc", ".opencode/opencode.jsonc"):
@@ -744,8 +788,9 @@ def check_opencode_sources(root: Path, tiers: Tiers | None, servers: tuple[str, 
                             for k in _tier_keys(config))
         _config_agent_problems(name, config, mapped, roles, problems)
     for folder in (".opencode/agents", ".opencode/agent", ".opencode/mode", ".opencode/modes"):
-        for path in sorted((root / folder).glob("*.md")):
-            _agent_file_problems(root, path, mapped, roles, servers, problems)
+        for path in _opencode_agent_files(root, folder, problems):
+            agent_id = path.relative_to(root / folder).with_suffix("").as_posix()
+            _agent_file_problems(root, path, agent_id, mapped, roles, servers, problems)
     if (root / OPENCODE).exists() and not _owned(read_json(root, OPENCODE, problems)):
         problems.append(f"{OPENCODE}: holds content the composer does not own; move it to opencode.jsonc")
 

@@ -437,6 +437,68 @@ class ComposeHarnessTest(ComposeCase):
                 self.assertIn(f"{name}: permission is hand-set", self.err)
                 (self.root / name).unlink()
 
+    def test_nested_agent_files_use_folder_relative_ids(self):
+        grant = "grant through [harness] in .agentic/agentic.toml"
+        cases = (
+            ("team/notes.md", "---\nname: reviewer\npermission:\n  edit: allow\n---\n", False),
+            ("team/reviewer.md", "---\npermission:\n  edit: allow\n---\n", True),
+            ("team/notes.md", '---\n{"permission": {"edit": "allow"}}\n---\n', False),
+        )
+        for folder in ("agents", "agent", "mode", "modes"):
+            for path, text, passes in cases:
+                name = f".opencode/{folder}/{path}"
+                with self.subTest(folder=folder, name=name):
+                    self.write(name, text)
+                    if passes:
+                        self.assertEqual(self.run_main(), 0, self.err)
+                        self.assertEqual(self.run_main("--check"), 0, self.err)
+                        for output in OUTPUTS:
+                            (self.root / output).unlink()
+                    else:
+                        self.assert_fails(needle=f"{name}: permission is hand-set; {grant}")
+                    (self.root / name).unlink()
+
+    def test_nested_agent_scan_treats_root_as_literal_path(self):
+        self.root = self.root / "project[1]"
+        name = ".opencode/agents/team/notes.md"
+        self.write(name, "---\nname: reviewer\npermission:\n  edit: allow\n---\n")
+        self.assert_fails(needle=f"{name}: permission is hand-set")
+
+    def test_nested_agent_scan_reports_directory_errors(self):
+        name = ".opencode/agents/team/notes.md"
+        self.write(name, "---\nname: reviewer\npermission:\n  edit: allow\n---\n")
+        blocked = self.root / ".opencode/agents/team"
+        scandir = compose_harness.os.scandir
+
+        def fail_nested(path):
+            if Path(path) == blocked:
+                raise PermissionError(13, None, str(path))
+            return scandir(path)
+
+        with unittest.mock.patch.object(compose_harness.os, "scandir", side_effect=fail_nested):
+            self.assert_fails(needle=f"{blocked.relative_to(self.root)}: cannot scan")
+
+    def test_symlinked_scan_paths_fail_closed(self):
+        links = (
+            (".opencode/agents", "outside/root", True),
+            (".opencode/agent/team", "outside/nested", True),
+            (".opencode/mode/team/notes.md", "outside/file.md", False),
+        )
+        for target in ("outside/root/opencode.jsonc", "outside/nested/notes.md", "outside/file.md"):
+            self.write(target, "")
+        try:
+            (self.root / ".opencode").symlink_to(self.root / "outside/root", target_is_directory=True)
+            self.assertEqual([self.run_main(), self.err], [2, "error: .opencode: symlinks are refused\n"])
+            self.assertFalse(any((self.root / name).exists() for name in OUTPUTS))
+            (self.root / ".opencode").unlink()
+            for link, target, is_directory in links:
+                path = self.root / link
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.symlink_to(self.root / target, target_is_directory=is_directory)
+        except (NotImplementedError, OSError) as e:
+            self.skipTest(f"symlinks are unavailable: {e}")
+        self.assert_fails(needle=tuple(f"{link}: symlinks are refused" for link, _, _ in links))
+
     def test_shared_role_permissions_in_mode_directories_fail(self):
         self.composed()
         for folder in ("mode", "modes"):
