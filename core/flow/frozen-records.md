@@ -1,0 +1,11 @@
+## Frozen records
+
+Decision records and specs are evidence of what was agreed. They do not drift.
+
+- **Decision records** live where the profile says (default `docs/adr/YYYYMMDD-<decision>.md`). Status moves *Proposed* → *Accepted* (user decision) → *Implemented* (an implementing pull request merged) → *Superseded by <record>*. Once *Implemented*, the body is frozen. The only permitted edit is the status line. A changed decision is a new record that supersedes the old one.
+- **Proposed records** stay on their own branch with their open questions. They reach the default branch when the user accepts them. The change that merges a record sets its status to *Accepted*. The default branch then holds only decided records.
+- **Condensing**: with the user's approval, a long *Implemented* record may be condensed. The condensed text is a new record that supersedes it. The original moves unchanged to the archive folder the profile names (default `docs/adr/archive/`). The move is the only change to the original, which keeps its status line. The new record names it as superseded and links its archived path. Links to it from other frozen records stay as they are.
+- **Specs** merged to the default branch are frozen. Drafts change freely until they merge. Altering or archiving a merged spec needs the user's sign-off, recorded in the change that does it (`Approved-by: <user>, <date>, <reason>`). The preferred path is a **re-spec**: a new change that archives the old spec and writes a replacement, not an edit in place.
+- **OpenSpec**: frozen paths are the main specs, archived changes, and a merged change's proposal, design, and delta specs. After merge, only `tasks.md` checkboxes and a results section may change without the `Approved-by:` line above. An archive, or a sync that applies a MODIFIED, REMOVED, or RENAMED delta, needs the `Approved-by:` line above. When `openspec/` is a symlink, the profile lists each frozen path under both `openspec/` and the real folder. A check can then match either path.
+- An agent that finds a frozen record wrong stops and reports it. It never edits the record to match the code. It never edits the code to match a record it believes is stale. Only the user can change what was agreed.
+- The profile names the frozen paths. The watchdog policy and CI enforce them where the repository has them.

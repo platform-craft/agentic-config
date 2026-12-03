@@ -89,7 +89,7 @@ role map; [harness.tiers.<name>] names each tier's models, price ceiling, contex
 agent.<role>.model for each role whose tier is not "none". A role model or tier set in another OpenCode file is
 an error. A tier whose as_of is older than max_age_days prints a warning; it is not an error. OpenRouter refuses
 a request that no allowed model can serve under the ceiling (404), so a stale list fails rather than spends.
-Following core/FLOW.md "Models per role", security-reviewer, architect-reviewer and review-defender cannot use the
+Following core/flow/models-per-role.md, security-reviewer, architect-reviewer and review-defender cannot use the
 cheapest tier, and performance-reviewer uses the tier of security-reviewer when both have one. An allowed_models
 entry names a literal provider before its /; a wildcard there would reach most of the pool.
 
@@ -143,7 +143,7 @@ JSONC_COMMENT = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.DOTALL)
 JSONC_TRAILING_COMMA = re.compile(r'("(?:[^"\\]|\\.)*")|,(\s*[}\]])')
 SCHEMA = "https://opencode.ai/config.json"
 TIER_KEYS = ("as_of", "allowed_models", "max_price", "limit")
-GATES = ("security-reviewer", "architect-reviewer", "review-defender")  # core/FLOW.md "Models per role"
+GATES = ("security-reviewer", "architect-reviewer", "review-defender")  # core/flow/models-per-role.md
 SAME_TIER = ("performance-reviewer", "security-reviewer")
 PRICES = "https://openrouter.ai/api/v1/models"
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 FIXED = ("core/FLOW.md", "CLAUDE.md", "AGENTS.md", "README.md", ".agentic/profile.md")
-GLOBS = ("core/languages/*.md", "core/roles/*.md", ".claude/agents/*.md")
+GLOBS = ("core/flow/*.md", "core/languages/*.md", "core/roles/*.md", ".claude/agents/*.md")
 PATH_REF = re.compile(r"`([\w./-]+\.(?:md|py|toml))`")
 SECTION_REF = re.compile(r"(?:FLOW(?:'s)?|under|see|follow) \*\*([^*]+)\*\*")
 NAME_FIELD = re.compile(r"^name: *(\S+) *$", re.MULTILINE)
@@ -16,6 +16,11 @@ ROLE_REF = re.compile(r"roles/+(?:\./+)*([\w.-]+?)(?:\.local)?\.md\b", re.IGNORE
 NAME_KEY = re.compile(r"^[ \t]*[\"']?name[\"']?[ \t]*:", re.MULTILINE | re.IGNORECASE)
 UNWRAPPED = frozenset({"principal", "director"})
 HEADING = re.compile(r"^#+ (.+)$", re.MULTILINE)
+SECTIONS_LINE = re.compile(
+    r"FLOW sections: (all|none|`core/flow/[a-z-]+\.md`(?:, `core/flow/[a-z-]+\.md`)*)\.",
+)
+BOLD = re.compile(r"\*\*([^*]+)\*\*")
+GATE_REF = re.compile(r"\bGates? \d")
 OPTIONAL = re.compile(
     r"(local|coding-style|\.agentic/roles/|<|\{|\*|docs/adr|docs/usage/|docs/internal-design"
     r"|opencode|\.codex|agent-artifacts|principal-plan|-todo|-report|-plan|-summary)",
@@ -71,15 +76,19 @@ def _missing_files(root: Path, shared: Path) -> list[Problem]:
     ]
 
 
-def _flow_headings(flow: Path) -> tuple[set[str], Problem | None]:
-    """The headings of core/FLOW.md, and the problem that stops the check when it cannot be read."""
-    try:
-        return {h.strip() for h in HEADING.findall(flow.read_text(encoding="utf-8"))}, None
-    except (OSError, UnicodeError) as exc:
-        return set(), Problem("role", "core/FLOW.md", f"unreadable document: {exc.__class__.__name__}")
+def _flow_sections(shared: Path) -> tuple[dict[str, str], Problem | None]:
+    """Each FLOW heading mapped to the file that holds it, and the problem that stops the check when one cannot be read."""
+    sections: dict[str, str] = {}
+    for rel in ("core/FLOW.md", *(p.relative_to(shared).as_posix() for p in sorted(shared.glob("core/flow/*.md")))):
+        try:
+            text = (shared / rel).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            return {}, Problem("role", rel, f"unreadable document: {exc.__class__.__name__}")
+        sections.update({h.strip(): rel for h in HEADING.findall(text)})
+    return sections, None
 
 
-def _document_problems(owner: Path, doc: str, heads: set[str]) -> list[Problem]:
+def _document_problems(owner: Path, doc: str, heads: dict[str, str]) -> list[Problem]:
     """The path and section references in one document that point at nothing."""
     try:
         text = (owner / doc).read_text(encoding="utf-8")
@@ -93,7 +102,7 @@ def _document_problems(owner: Path, doc: str, heads: set[str]) -> list[Problem]:
     ]
 
 
-def _reference_problems(root: Path, shared: Path, upstream_root: Path | None, heads: set[str]) -> list[Problem]:
+def _reference_problems(root: Path, shared: Path, upstream_root: Path | None, heads: dict[str, str]) -> list[Problem]:
     """The path and section problems in every scanned document, each read from the tree that owns it."""
     problems: list[Problem] = []
     for doc in documents(root, shared if upstream_root is not None else None):
@@ -134,6 +143,37 @@ def _role_problems(root: Path, shared: Path) -> list[Problem]:
     return problems
 
 
+def _role_list_problems(shared: Path, sections: dict[str, str]) -> list[Problem]:
+    """Each role file needs one FLOW sections line that lists the file of every section it cites."""
+    problems: list[Problem] = []
+    for role in sorted(shared.glob("core/roles/*.md")):
+        rel = role.relative_to(shared).as_posix()
+        try:
+            text = role.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        prefixed = re.findall(r"^FLOW sections:.*$", text, re.MULTILINE)
+        match = SECTIONS_LINE.fullmatch(prefixed[0]) if len(prefixed) == 1 else None
+        if match is None:
+            problems.append(Problem("role", rel, "needs exactly one FLOW sections line"))
+            continue
+        listed = match.group(1)
+        if listed == "all":
+            continue
+        cited = {name for name in (*BOLD.findall(text), *SECTION_REF.findall(text)) if name in sections}
+        if GATE_REF.search(text):
+            if "Gates" in sections:
+                cited.add("Gates")
+            else:
+                problems.append(Problem("role", rel, "cites a Gate but no Gates heading exists"))
+        problems.extend(
+            Problem("role", rel, f"cites {name!r} but does not list {sections[name]}")
+            for name in sorted(cited)
+            if sections[name] != "core/FLOW.md" and f"`{sections[name]}`" not in listed
+        )
+    return problems
+
+
 def find_problems(root: Path, upstream_root: Path | None = None) -> list[Problem]:
     """Every broken reference under root; a missing fixed-list file is a problem, never skipped."""
     shared = root
@@ -142,15 +182,15 @@ def find_problems(root: Path, upstream_root: Path | None = None) -> list[Problem
         if problem is not None:
             return [problem]
     problems = _missing_files(root, shared)
-    flow = shared / "core/FLOW.md"
-    if not flow.is_file():
+    if not (shared / "core/FLOW.md").is_file():
         return problems
-    heads, unreadable = _flow_headings(flow)
+    heads, unreadable = _flow_sections(shared)
     if unreadable is not None:
         return [*problems, unreadable]
     if upstream_root is not None and not (shared / "core/roles").is_dir():
         problems.append(Problem("file", "", "core/roles"))
     problems.extend(_reference_problems(root, shared, upstream_root, heads))
+    problems.extend(_role_list_problems(shared, heads))
     problems.extend(_folder_problems(root, shared))
     problems.extend(_wrapper_tree_problems(root, shared, upstream_root))
     problems.extend(_role_problems(root, shared))

@@ -1,5 +1,7 @@
 # implementer
 
+FLOW sections: `core/flow/brief-and-growth-limit.md`, `core/flow/existing-tools-first.md`, `core/flow/frozen-records.md`, `core/flow/gates.md`, `core/flow/publication.md`.
+
 You are the sole **implementer**. Source, tests, and the build config the approved plan names land together.
 
 ## Intake and scope

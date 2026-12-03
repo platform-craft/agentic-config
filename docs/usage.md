@@ -580,7 +580,7 @@ session.
 
 ## Reference check (`scripts/check_references.py`)
 
-The reference check finds missing backticked paths, unknown FLOW headings, and invalid Claude role wrappers.
+The reference check finds missing backticked paths, unknown FLOW headings, role files whose `FLOW sections:` line omits a section they cite, and invalid Claude role wrappers.
 Run it from this repository with:
 
 ```sh
@@ -603,7 +603,10 @@ Shared FLOW, role, and language documents come from the upstream tree.
 Their backticked paths use that tree's root.
 Consumer documents and Claude wrappers come from the consumer tree.
 Their backticked paths use the consumer root, with no fallback for missing local `core/` paths.
-FLOW section references use the selected upstream FLOW.
+FLOW section references use the headings of the selected upstream `core/FLOW.md` and `core/flow/*.md`.
+
+Each role file needs exactly one `FLOW sections:` line. It lists `core/flow/<section>.md` files, or says `all` or `none`.
+The check requires the line to list the file of every FLOW section the role cites, and Gate references count as the Gates section.
 
 Every Claude wrapper must be a regular file with exactly one matching frontmatter `name`.
 It must name its own selected upstream role in its body, not only a project role.
@@ -615,7 +618,7 @@ Run the composer before this check. It writes each consumer Claude wrapper. Hand
 
 Exit code 0 means no problems. Exit code 1 means the checker found missing, unreadable, or invalid inputs.
 
-The scanner reads fixed root documents, `.agentic/profile.md`, shared roles and languages, and `.claude/agents/*.md`.
+The scanner reads fixed root documents, `.agentic/profile.md`, shared FLOW sections, roles, and languages, and `.claude/agents/*.md`.
 It does not scan `docs/`, parse general Markdown links, or validate OpenCode or Codex agent discovery.
 Check relative Markdown links and changed documentation examples manually.
 Use each native harness to check its own agent discovery.

@@ -16,7 +16,9 @@ Planned pieces, each arriving as its own pull request:
 
 Other repositories install the shared agent flow from `core/`, so every repository routes work the same way.
 
-`core/FLOW.md` routes the work. `core/roles/` holds one harness-neutral role per file. `core/languages/` holds one pack per language. A repository turns packs on by name in `.agentic/agentic.toml`, for example `languages = ["python", "rust"]`. FLOW **Configuration levels** says how the configuration levels combine.
+`core/FLOW.md` is the index that routes the work. `core/flow/` holds one file per FLOW section. Each role file lists the sections it reads on a `FLOW sections:` line.
+
+`core/roles/` holds one harness-neutral role per file. `core/languages/` holds one pack per language. A repository turns packs on by name in `.agentic/agentic.toml`, for example `languages = ["python", "rust"]`. FLOW **Configuration levels** says how the configuration levels combine.
 
 List the remotes an agent may push to in `[publication] remotes`, for example `remotes = ["origin"]`. With no list, agents do not push.
 

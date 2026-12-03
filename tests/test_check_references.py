@@ -9,13 +9,15 @@ from scripts.check_references import documents, find_problems, wrapper_problems
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "check_references.py"
 WRAPPER = "---\nname: {name}\n---\n\nYour role brief is **`{path}`**.\n"
+NONE = "FLOW sections: none.\n\n"
 FILES = {
-    "core/FLOW.md": "# Agent flow\n\n## Gates\n",
+    "core/FLOW.md": "# Agent flow\n\n## Configuration levels\n",
     "CLAUDE.md": "",
     "AGENTS.md": "",
     "README.md": "",
     ".agentic/profile.md": "",
-    "core/roles/architect.md": "See `core/FLOW.md` and FLOW **Gates**.\n",
+    "core/flow/gates.md": "## Gates\n",
+    "core/roles/architect.md": NONE + "See `core/FLOW.md` and FLOW **Configuration levels**.\n",
     ".claude/agents/architect.md": WRAPPER.format(name="architect", path="core/roles/architect.md"),
 }
 
@@ -45,14 +47,14 @@ class CheckReferencesTest(unittest.TestCase):
         self.assertTrue(r.stdout.strip().endswith("ok"))
 
     def test_broken_path_fails(self):
-        self.write("core/roles/architect.md", "See `core/roles/missing.md`.\n")
+        self.write("core/roles/architect.md", NONE + "See `core/roles/missing.md`.\n")
         r = self.run_check()
         self.assertEqual(r.returncode, 1)
         self.assertIn("MISSING path", r.stdout)
         self.assertIn("core/roles/missing.md", r.stdout)
 
     def test_broken_section_fails(self):
-        self.write("core/roles/architect.md", "FLOW **No Such Section**\n")
+        self.write("core/roles/architect.md", NONE + "FLOW **No Such Section**\n")
         r = self.run_check()
         self.assertEqual(r.returncode, 1)
         self.assertIn("MISSING section", r.stdout)
@@ -178,8 +180,8 @@ class CheckReferencesTest(unittest.TestCase):
         self.assertIn("no wrapper in .claude/agents", r.stdout)
 
     def test_principal_and_director_need_no_wrapper(self):
-        self.write("core/roles/principal.md", "")
-        self.write("core/roles/director.md", "")
+        self.write("core/roles/principal.md", "FLOW sections: all.\n")
+        self.write("core/roles/director.md", "FLOW sections: all.\n")
         self.assertEqual(self.run_check().returncode, 0)
 
     def test_consumer_upstream_path_passes(self):
@@ -200,6 +202,38 @@ class CheckReferencesTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("MISSING file core/FLOW.md", r.stderr)
         self.assertEqual(r.stdout, "")
+
+    def role_fails(self, text, message):
+        self.write("core/roles/architect.md", text)
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(message, r.stdout)
+
+    def test_unlisted_citation_fails(self):
+        for cite in ("FLOW **Gates**", "Gate 5", "the **Gates** rule", "stray ** and FLOW **Gates**"):
+            with self.subTest(cite=cite):
+                self.role_fails(NONE + cite + "\n", "does not list core/flow/gates.md")
+
+    def test_index_citation_and_all_pass(self):
+        for text in (NONE + "FLOW **Configuration levels**\n", "FLOW sections: all.\n\nFLOW **Gates**, Gate 5.\n",
+                     "FLOW sections: `core/flow/gates.md`.\n\nGate 5.\n"):
+            with self.subTest(text=text):
+                self.write("core/roles/architect.md", text)
+                r = self.run_check()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_sections_line_must_appear_once(self):
+        for text in ("Nothing.\n", NONE + "FLOW sections: all.\n", "FLOW sections: `core/roles/architect.md`.\n"):
+            with self.subTest(text=text):
+                self.role_fails(text, "needs exactly one FLOW sections line")
+
+    def test_gate_citation_without_gates_heading_fails(self):
+        (self.root / "core/flow/gates.md").unlink()
+        self.role_fails(NONE + "Gate 5\n", "no Gates heading exists")
+
+    def test_unreadable_section_file_fails(self):
+        (self.root / "core/flow/gates.md").write_bytes(b"\xff")
+        self.role_fails(NONE, "core/flow/gates.md: unreadable document")
 
 
 class ConsumerReferencesTest(unittest.TestCase):
@@ -238,7 +272,7 @@ class ConsumerReferencesTest(unittest.TestCase):
         self.assertFalse((self.consumer / "core").exists())
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout, "reference check: 7 files, ok\n")
+        self.assertEqual(result.stdout, "reference check: 8 files, ok\n")
         self.assertEqual(result.stderr, "")
         self.assertEqual(find_problems(self.consumer, self.upstream), [])
         self.assertEqual(wrapper_problems(self.consumer, self.wrapper, self.upstream), [])
@@ -306,6 +340,14 @@ class ConsumerReferencesTest(unittest.TestCase):
         self.write(self.consumer, "AGENTS.md", "FLOW **Consumer only**\n")
         self.assert_failure("MISSING section AGENTS.md 'Consumer only'")
 
+    def test_role_list_uses_upstream_sections(self):
+        self.role.write_text("FLOW sections: none.\n\nGate 5.\n", encoding="utf-8")
+        self.write(self.consumer, "core/flow/gates.md", "## Gates\n")
+        self.assert_failure("does not list core/flow/gates.md")
+        self.role.write_text("FLOW sections: `core/flow/gates.md`.\n\nGate 5.\n", encoding="utf-8")
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_consumer_local_core_reference_has_no_fallback(self):
         self.write(self.consumer, "AGENTS.md", "Read `core/FLOW.md`.\n")
         self.assertFalse((self.consumer / "core").exists())
@@ -313,7 +355,7 @@ class ConsumerReferencesTest(unittest.TestCase):
 
     def test_upstream_internal_path_uses_upstream_root(self):
         self.write(self.upstream, "README.md", "")
-        self.role.write_text("Read `core/FLOW.md` and `.agentic/profile.md` and `README.md`.\n", encoding="utf-8")
+        self.role.write_text(NONE + "Read `core/FLOW.md` and `.agentic/profile.md` and `README.md`.\n", encoding="utf-8")
         self.write(self.upstream, ".agentic/profile.md", "")
         (self.consumer / "README.md").write_text("FLOW **Gates**\n", encoding="utf-8")
         result = self.run_check()
@@ -326,7 +368,7 @@ class ConsumerReferencesTest(unittest.TestCase):
         self.assertFalse((self.consumer / "core").exists())
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("8 files, ok", result.stdout)
+        self.assertIn("9 files, ok", result.stdout)
 
     def test_wrong_wrapper_role_fails(self):
         self.wrapper.write_text(WRAPPER.format(name="architect", path=".agentic/upstream/core/roles/reviewer.md"), encoding="utf-8")
@@ -362,7 +404,7 @@ class ConsumerReferencesTest(unittest.TestCase):
         )
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("7 files, ok", result.stdout)
+        self.assertIn("8 files, ok", result.stdout)
 
     def test_valid_upstream_does_not_mask_wrong_alternate_role_paths(self):
         self.write(self.consumer, "other/core/roles/architect.md", "")
@@ -379,7 +421,7 @@ class ConsumerReferencesTest(unittest.TestCase):
                 self.wrapper.write_text(base + f"Also read `{path}`.\n", encoding="utf-8")
                 result = self.run_check()
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("7 files, ok", result.stdout)
+                self.assertIn("8 files, ok", result.stdout)
 
     def test_removed_wrapper_fails(self):
         self.wrapper.unlink()
