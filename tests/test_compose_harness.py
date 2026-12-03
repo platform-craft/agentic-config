@@ -484,9 +484,13 @@ class ComposeHarnessTest(ComposeCase):
             (".opencode/agent/team", "outside/nested", True),
             (".opencode/mode/team/notes.md", "outside/file.md", False),
         )
-        for target in ("outside/root/notes.md", "outside/nested/notes.md", "outside/file.md"):
+        for target in ("outside/root/opencode.jsonc", "outside/nested/notes.md", "outside/file.md"):
             self.write(target, "")
         try:
+            (self.root / ".opencode").symlink_to(self.root / "outside/root", target_is_directory=True)
+            self.assertEqual([self.run_main(), self.err], [2, "error: .opencode: symlinks are refused\n"])
+            self.assertFalse(any((self.root / name).exists() for name in OUTPUTS))
+            (self.root / ".opencode").unlink()
             for link, target, is_directory in links:
                 path = self.root / link
                 path.parent.mkdir(parents=True, exist_ok=True)
