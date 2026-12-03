@@ -760,8 +760,6 @@ def _opencode_agent_files(root: Path, folder: str, problems: list[str]) -> list[
         directories: list[Path] = []
         for entry in children:
             path = Path(entry.path)
-            if entry.name.endswith(".md"):
-                files.append(path)
             try:
                 is_directory = entry.is_dir(follow_symlinks=True)
             except OSError as e:
@@ -769,6 +767,8 @@ def _opencode_agent_files(root: Path, folder: str, problems: list[str]) -> list[
                 continue
             if is_directory:
                 directories.append(path)
+            elif entry.name.endswith(".md"):
+                files.append(path)
         lineage = ancestors | {identity}
         pending.extend((path, lineage) for path in reversed(directories))
     return sorted(files)
