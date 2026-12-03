@@ -613,17 +613,22 @@ def _owned(config: object) -> bool:
 def _config_agent_problems(name: str, config: object, mapped: dict[str, str], roles: dict[str, Any],
                            problems: list[str]) -> None:
     """Report a hand-set permission on a core/harness/roles.toml role, or a hand-set tier role model,
-    in the agent table of one OpenCode config file."""
-    agents = config.get("agent", {}) if isinstance(config, dict) else None
-    if not isinstance(agents, dict):
+    in the agent tables of one OpenCode config file."""
+    if not isinstance(config, dict):
         problems.append(f"{name}: must be an object whose agent is an object")
         return
-    for role, spec in agents.items():
-        if isinstance(spec, dict) and "permission" in spec and role in roles:
-            problems.append(f"{name}: agent.{role}.permission is hand-set; grant through [harness] in {CONFIG}")
-        if isinstance(spec, dict) and "model" in spec and role in mapped:
-            problems.append(f'{name}: agent.{role}.model is hand-set over tier {mapped[role]!r};'
-                            f' set {role} = "none" in [harness.tier_roles] to keep it')
+    for table in ("agent", "agents"):
+        agents = config.get(table, {})
+        if not isinstance(agents, dict):
+            problems.append(f"{name}: must be an object whose {table} is an object")
+            continue
+        for role, spec in agents.items():
+            if isinstance(spec, dict) and role in roles:
+                problems.extend(f"{name}: {table}.{role}.{key} is hand-set; grant through [harness] in {CONFIG}"
+                                for key in ("permission", "permissions") if key in spec)
+            if isinstance(spec, dict) and "model" in spec and role in mapped:
+                problems.append(f'{name}: {table}.{role}.model is hand-set over tier {mapped[role]!r};'
+                                f' set {role} = "none" in [harness.tier_roles] to keep it')
 
 
 def _front_name(front: str) -> tuple[str, bool]:
@@ -666,7 +671,7 @@ def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: 
     if not _plain_block(front):  # quoted, explicit, flow, tab or indented-root YAML defeats both scans
         if "permission" in front:  # no YAML parser: a mention in unprovable matter counts, fail closed
             problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
-    elif re.search(r"^permission\s*:", front, re.MULTILINE):
+    elif re.search(r"^permissions?\s*:", front, re.MULTILINE):
         # The front-matter `name` is the agent ID: one equal to a role rebinds it; unprovable fails closed.
         name, provable = _front_name(front)
         if path.stem in roles or not provable or name in roles:
@@ -689,7 +694,7 @@ def check_opencode_sources(root: Path, tiers: Tiers | None, problems: list[str])
             problems.extend(f"{name}: provider.openrouter.models.{k} is hand-set; define it in [harness.tiers]"
                             for k in _tier_keys(config))
         _config_agent_problems(name, config, mapped, roles, problems)
-    for folder in (".opencode/agents", ".opencode/agent"):
+    for folder in (".opencode/agents", ".opencode/agent", ".opencode/mode", ".opencode/modes"):
         for path in sorted((root / folder).glob("*.md")):
             _agent_file_problems(root, path, mapped, roles, problems)
     if (root / OPENCODE).exists() and not _owned(read_json(root, OPENCODE, problems)):

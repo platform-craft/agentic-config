@@ -422,6 +422,74 @@ class ComposeHarnessTest(ComposeCase):
                     self.assert_fails(needle=f".opencode/agents/ops-notes.md: permission is hand-set; {grant}")
                 (self.root / ".opencode/agents/ops-notes.md").unlink()
 
+    def test_plural_permission_in_agent_front_matter_fails(self):
+        self.composed()
+        cases = {
+            ".opencode/agents/reviewer.md": "permissions: [{action: edit, resource: '*', effect: allow}]\n",
+            ".opencode/agent/notes.md": "name: reviewer\npermissions: [{action: edit, resource: '*', effect: allow}]\n",
+            ".opencode/agents/notes.md": "name: reviewer # ambiguous\n"
+                                         "permissions: [{action: edit, resource: '*', effect: allow}]\n",
+        }
+        for name, front in cases.items():
+            with self.subTest(name=name):
+                self.write(name, f"---\n{front}---\n")
+                self.assertEqual(self.run_main("--check"), 2, self.err)
+                self.assertIn(f"{name}: permission is hand-set", self.err)
+                (self.root / name).unlink()
+
+    def test_shared_role_permissions_in_mode_directories_fail(self):
+        self.composed()
+        for folder in ("mode", "modes"):
+            for key in ("permission", "permissions"):
+                with self.subTest(folder=folder, key=key):
+                    name = f".opencode/{folder}/reviewer.md"
+                    value = "{edit: allow}" if key == "permission" else "[{action: edit, resource: '*', effect: allow}]"
+                    self.write(name, f"---\n{key}: {value}\n---\n")
+                    self.assertEqual(self.run_main("--check"), 2, self.err)
+                    self.assertIn(f"{name}: permission is hand-set", self.err)
+                    (self.root / name).unlink()
+
+    def test_shared_role_permissions_in_config_tables_fail(self):
+        self.composed()
+        for name in ("opencode.json", "opencode.jsonc", ".opencode/opencode.jsonc"):
+            for table, key in (("agent", "permissions"), ("agents", "permission"), ("agents", "permissions")):
+                with self.subTest(name=name, table=table, key=key):
+                    value = {"edit": "allow"} if key == "permission" else [
+                        {"action": "edit", "resource": "*", "effect": "allow"}]
+                    self.write(name, json.dumps({table: {"reviewer": {key: value}}}))
+                    self.assertEqual(self.run_main("--check"), 2, self.err)
+                    self.assertIn(f"{name}: {table}.reviewer.{key} is hand-set", self.err)
+                    (self.root / name).unlink()
+
+    def test_both_config_tables_are_checked(self):
+        self.composed()
+        rules = [{"action": "edit", "resource": "*", "effect": "allow"}]
+        self.write("opencode.jsonc", json.dumps({"agent": {}, "agents": {"reviewer": {"permissions": rules}}}))
+        self.assertEqual(self.run_main("--check"), 2, self.err)
+        self.assertIn("agents.reviewer.permissions is hand-set", self.err)
+        self.write("opencode.jsonc", json.dumps({"agent": [], "agents": {"reviewer": {"permissions": rules}}}))
+        self.assertEqual(self.run_main("--check"), 2, self.err)
+        self.assertIn("agent is an object", self.err)
+        self.assertIn("agents.reviewer.permissions is hand-set", self.err)
+        self.write("opencode.jsonc", json.dumps({"agents": []}))
+        self.assertEqual(self.run_main("--check"), 2, self.err)
+        self.assertIn("agents is an object", self.err)
+
+    def test_consumer_owned_v2_permissions_pass(self):
+        rules = [{"action": "edit", "resource": "*", "effect": "allow"}]
+        cases = {
+            "opencode.jsonc": json.dumps({"agents": {"domain-reviewer": {"permissions": rules}}}),
+            ".opencode/agents/domain-reviewer.md": "---\npermissions: [{action: edit, resource: '*', effect: allow}]\n---\n",
+            ".opencode/mode/domain-reviewer.md": "---\npermission: {edit: allow}\n---\n",
+            ".opencode/modes/domain-reviewer.md": "---\nname: domain-reviewer\n"
+                                                  "permissions: [{action: edit, resource: '*', effect: allow}]\n---\n",
+        }
+        for name, text in cases.items():
+            with self.subTest(name=name):
+                self.write(name, text)
+                self.assertEqual([self.run_main(), self.run_main("--check")], [0, 0], self.err)
+                (self.root / name).unlink()
+
     def test_foreign_or_blocked_output_writes_nothing(self):
         self.write(OUTPUTS[1], json.dumps({"agent": {"reviewer": {"model": "x"}}}))
         self.assertEqual(self.run_main(), 2)
