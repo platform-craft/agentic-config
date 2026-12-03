@@ -112,7 +112,6 @@ import tomllib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
-from glob import glob
 from pathlib import Path
 from typing import Any, Literal, cast, overload
 
@@ -731,6 +730,50 @@ def _agent_file_problems(root: Path, path: Path, agent_id: str, mapped: dict[str
                         f' set {agent_id} = "none" in [harness.tier_roles] to keep it')
 
 
+def _opencode_scan_error(root: Path, base: Path, directory: Path, error: OSError, problems: list[str]) -> None:
+    if directory == base and isinstance(error, (FileNotFoundError, NotADirectoryError)):
+        return
+    problems.append(f"{directory.relative_to(root)}: cannot scan: {error}")
+
+
+def _opencode_agent_files(root: Path, folder: str, problems: list[str]) -> list[Path]:
+    base = root / folder
+    pending: list[tuple[Path, frozenset[tuple[int, int]]]] = [(base, frozenset())]
+    files: list[Path] = []
+    while pending:
+        directory, ancestors = pending.pop()
+        try:
+            info = directory.stat()
+        except OSError as e:
+            _opencode_scan_error(root, base, directory, e, problems)
+            continue
+        identity = (info.st_dev, info.st_ino)
+        if identity in ancestors:
+            problems.append(f"{directory.relative_to(root)}: directory cycle")
+            continue
+        try:
+            with os.scandir(directory) as entries:
+                children = sorted(entries, key=lambda entry: entry.name)
+        except OSError as e:
+            _opencode_scan_error(root, base, directory, e, problems)
+            continue
+        directories: list[Path] = []
+        for entry in children:
+            path = Path(entry.path)
+            if entry.name.endswith(".md"):
+                files.append(path)
+            try:
+                is_directory = entry.is_dir(follow_symlinks=True)
+            except OSError as e:
+                problems.append(f"{path.relative_to(root)}: cannot inspect: {e}")
+                continue
+            if is_directory:
+                directories.append(path)
+        lineage = ancestors | {identity}
+        pending.extend((path, lineage) for path in reversed(directories))
+    return sorted(files)
+
+
 def check_opencode_sources(root: Path, tiers: Tiers | None, servers: tuple[str, ...], problems: list[str]) -> None:
     """Refuse a hand-set permission or tier role model on a core/harness/roles.toml role, a hand-set tier
     table, an unparseable config, or a foreign owned-file key. A consumer-owned role owns its permission block."""
@@ -745,9 +788,7 @@ def check_opencode_sources(root: Path, tiers: Tiers | None, servers: tuple[str, 
                             for k in _tier_keys(config))
         _config_agent_problems(name, config, mapped, roles, problems)
     for folder in (".opencode/agents", ".opencode/agent", ".opencode/mode", ".opencode/modes"):
-        # shortcut: recursive glob does not bound symlink cycles, add cycle handling if repositories can contain them.
-        for file in sorted(glob(str(root / folder / "**" / "*.md"), recursive=True, include_hidden=True)):
-            path = Path(file)
+        for path in _opencode_agent_files(root, folder, problems):
             agent_id = path.relative_to(root / folder).with_suffix("").as_posix()
             _agent_file_problems(root, path, agent_id, mapped, roles, servers, problems)
     if (root / OPENCODE).exists() and not _owned(read_json(root, OPENCODE, problems)):

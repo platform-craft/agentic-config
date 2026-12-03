@@ -458,6 +458,45 @@ class ComposeHarnessTest(ComposeCase):
                         self.assert_fails(needle=f"{name}: permission is hand-set; {grant}")
                     (self.root / name).unlink()
 
+    def test_nested_agent_scan_treats_root_as_literal_path(self):
+        self.root = self.root / "project[1]"
+        name = ".opencode/agents/team/notes.md"
+        self.write(name, "---\nname: reviewer\npermission:\n  edit: allow\n---\n")
+        self.assert_fails(needle=f"{name}: permission is hand-set")
+
+    def test_nested_agent_scan_reports_directory_errors(self):
+        name = ".opencode/agents/team/notes.md"
+        self.write(name, "---\nname: reviewer\npermission:\n  edit: allow\n---\n")
+        blocked = self.root / ".opencode/agents/team"
+        scandir = compose_harness.os.scandir
+
+        def fail_nested(path):
+            if Path(path) == blocked:
+                raise PermissionError(13, None, str(path))
+            return scandir(path)
+
+        with unittest.mock.patch.object(compose_harness.os, "scandir", side_effect=fail_nested):
+            self.assert_fails(needle=f"{blocked.relative_to(self.root)}: cannot scan")
+
+    def test_nested_agent_scan_stops_at_cycles_and_keeps_aliases(self):
+        base = self.root / ".opencode/agents"
+        shared = self.root / "shared-agent-files"
+        self.write("shared-agent-files/notes.md", "---\nname: reviewer\npermission:\n  edit: allow\n---\n")
+        aliases = (base / "alias-a", base / "alias-b")
+        cycle = base / "team/loop"
+        cycle.parent.mkdir(parents=True)
+        try:
+            for alias in aliases:
+                alias.symlink_to(shared, target_is_directory=True)
+            cycle.symlink_to(base, target_is_directory=True)
+        except (NotImplementedError, OSError) as e:
+            self.skipTest(f"directory symlinks are unavailable: {e}")
+        grant = "permission is hand-set; grant through [harness] in .agentic/agentic.toml"
+        self.assert_fails(needle=(
+            *(f"{alias.relative_to(self.root)}/notes.md: {grant}" for alias in aliases),
+            f"{cycle.relative_to(self.root)}: directory cycle",
+        ))
+
     def test_shared_role_permissions_in_mode_directories_fail(self):
         self.composed()
         for folder in ("mode", "modes"):
