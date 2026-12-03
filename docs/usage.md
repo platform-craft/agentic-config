@@ -415,8 +415,9 @@ OpenCode agent files use plain frontmatter for the shared-role source check. The
 non-plain frontmatter containing `tools`, `permission`, or a declared server name. This applies to
 consumer roles too. The check matches literal text and does not decode YAML escapes.
 
-The check reads only top-level files in `.opencode/agents` and the related folders. Keep agent
-files out of subfolders. Frontmatter must open with a plain `---`, or the check can miss a grant.
+The composer checks Markdown files in `.opencode/agent/`, `.opencode/agents/`, `.opencode/mode/`,
+and `.opencode/modes/`, including subfolders. Frontmatter must open with a plain `---`, or the check
+can miss a grant.
 
 Claude subagent wrappers allow only their listed tools. The composer adds each granted MCP server
 to that role's allowlist. Claude principal and director sessions are not subagent wrappers. Codex

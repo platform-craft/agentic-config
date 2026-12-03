@@ -112,6 +112,7 @@ import tomllib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from glob import glob
 from pathlib import Path
 from typing import Any, Literal, cast, overload
 
@@ -698,9 +699,9 @@ def _plain_block(front: str) -> bool:
         not body or body[0][:1] not in (" ", "\t"))
 
 
-def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: dict[str, Any], servers: tuple[str, ...],
-                         problems: list[str]) -> None:
-    """Report a hand-set permission or tools block named by the file stem or a provable front-matter `name`
+def _agent_file_problems(root: Path, path: Path, agent_id: str, mapped: dict[str, str], roles: dict[str, Any],
+                         servers: tuple[str, ...], problems: list[str]) -> None:
+    """Report a hand-set permission or tools block named by the agent ID or a provable front-matter `name`
     (an ambiguous name fails closed), non-plain front matter that mentions permission, tools, or a declared
     MCP server name (refused whatever the owner), or a hand-set tier model."""
     try:
@@ -719,15 +720,15 @@ def _agent_file_problems(root: Path, path: Path, mapped: dict[str, str], roles: 
     elif keys := re.findall(r"^(permissions?|tools)\s*:", front, re.MULTILINE):
         # The front-matter `name` is the agent ID: one equal to a role rebinds it; unprovable fails closed.
         name, provable = _front_name(front)
-        if path.stem in roles or not provable or name in roles:
+        if agent_id in roles or not provable or name in roles:
             if any(k.startswith("permission") for k in keys):
                 problems.append(f"{path.relative_to(root)}: permission is hand-set; grant through [harness] in {CONFIG}")
             else:
                 problems.append(f"{path.relative_to(root)}: tools or MCP server is hand-set;"
                                 f" grant through [harness.mcp_grants] in {CONFIG}")
-    if path.stem in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
-        problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[path.stem]!r};'
-                        f' set {path.stem} = "none" in [harness.tier_roles] to keep it')
+    if agent_id in mapped and re.search(r"^model\s*:", front, re.MULTILINE):
+        problems.append(f'{path.relative_to(root)}: model is hand-set over tier {mapped[agent_id]!r};'
+                        f' set {agent_id} = "none" in [harness.tier_roles] to keep it')
 
 
 def check_opencode_sources(root: Path, tiers: Tiers | None, servers: tuple[str, ...], problems: list[str]) -> None:
@@ -744,8 +745,11 @@ def check_opencode_sources(root: Path, tiers: Tiers | None, servers: tuple[str, 
                             for k in _tier_keys(config))
         _config_agent_problems(name, config, mapped, roles, problems)
     for folder in (".opencode/agents", ".opencode/agent", ".opencode/mode", ".opencode/modes"):
-        for path in sorted((root / folder).glob("*.md")):
-            _agent_file_problems(root, path, mapped, roles, servers, problems)
+        # shortcut: recursive glob does not bound symlink cycles, add cycle handling if repositories can contain them.
+        for file in sorted(glob(str(root / folder / "**" / "*.md"), recursive=True, include_hidden=True)):
+            path = Path(file)
+            agent_id = path.relative_to(root / folder).with_suffix("").as_posix()
+            _agent_file_problems(root, path, agent_id, mapped, roles, servers, problems)
     if (root / OPENCODE).exists() and not _owned(read_json(root, OPENCODE, problems)):
         problems.append(f"{OPENCODE}: holds content the composer does not own; move it to opencode.jsonc")
 

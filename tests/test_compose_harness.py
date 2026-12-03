@@ -437,6 +437,27 @@ class ComposeHarnessTest(ComposeCase):
                 self.assertIn(f"{name}: permission is hand-set", self.err)
                 (self.root / name).unlink()
 
+    def test_nested_agent_files_use_folder_relative_ids(self):
+        grant = "grant through [harness] in .agentic/agentic.toml"
+        cases = (
+            ("team/notes.md", "---\nname: reviewer\npermission:\n  edit: allow\n---\n", False),
+            ("team/reviewer.md", "---\npermission:\n  edit: allow\n---\n", True),
+            ("team/notes.md", '---\n{"permission": {"edit": "allow"}}\n---\n', False),
+        )
+        for folder in ("agents", "agent", "mode", "modes"):
+            for path, text, passes in cases:
+                name = f".opencode/{folder}/{path}"
+                with self.subTest(folder=folder, name=name):
+                    self.write(name, text)
+                    if passes:
+                        self.assertEqual(self.run_main(), 0, self.err)
+                        self.assertEqual(self.run_main("--check"), 0, self.err)
+                        for output in OUTPUTS:
+                            (self.root / output).unlink()
+                    else:
+                        self.assert_fails(needle=f"{name}: permission is hand-set; {grant}")
+                    (self.root / name).unlink()
+
     def test_shared_role_permissions_in_mode_directories_fail(self):
         self.composed()
         for folder in ("mode", "modes"):
