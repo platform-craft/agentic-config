@@ -24,6 +24,8 @@ remotes = ["origin"]
 [harness]
 # Harness files that scripts/compose_harness.py writes from core/harness/. Run it after editing this table.
 targets = ["claude", "opencode"]
+# Only declared servers get role-specific MCP grants.
+mcp_servers = ["gitea"]
 # Pushes to these branches are denied in every harness.
 protected_branches = ["main"]
 # Every role denies curl and wget to these hosts. Claude Code also denies WebFetch to these hosts. Only Claude Code can deny a web fetch per host. OpenCode's webfetch and websearch permissions take one action and no URL patterns, so OpenCode cannot deny either per host. It rejects a per-host map with the schema error "Expected PermissionActionConfig". Host work goes through the integration.
@@ -38,3 +40,7 @@ check = [
 ]
 # Paths the architect may edit for decision records.
 decision_records = ["docs/adr/*"]
+
+[harness.mcp_grants]
+principal = ["gitea"]
+director = ["gitea"]

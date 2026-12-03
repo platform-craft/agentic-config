@@ -521,6 +521,159 @@ class ComposeHarnessTest(ComposeCase):
         self.assert_fails(codex_only, "core/harness/codex.rules")
 
 
+class McpGrantsTest(ComposeCase):
+    SERVERS = 'mcp_servers = ["gitea", "metrics.api"]\n'
+    GRANTS = '\n[harness.mcp_grants]\nprincipal = ["gitea"]\nreviewer = ["metrics.api"]\n'
+
+    def test_role_permissions_and_consumer_owned_role(self):
+        self.write("opencode.jsonc", '{"agent":{"custom":{"tools":{"gitea_*":true}}}}')
+        _, roles = self.composed(harness=HARNESS + self.SERVERS + self.GRANTS)
+        self.assertEqual(roles["principal"]["gitea_*"], "allow")
+        self.assertEqual(roles["principal"]["metrics_api_*"], "deny")
+        self.assertEqual(roles["reviewer"]["metrics_api_*"], "allow")
+        self.assertEqual(roles["reviewer"]["gitea_*"], "deny")
+        self.assertEqual(roles["implementer"]["gitea_*"], "deny")
+        self.assertIn('"gitea_*":true', (self.root / "opencode.jsonc").read_text(encoding="utf-8"))
+        self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS + self.GRANTS), 0, self.err)
+        self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), 1)
+
+    def test_no_declarations_adds_no_server_rules(self):
+        _, roles = self.composed()
+        self.assertNotIn("gitea_*", roles["principal"])
+
+    def test_invalid_declarations_and_grants_fail_without_writes(self):
+        cases = (
+            'mcp_servers = ["a", "a"]\n',
+            'mcp_servers = ["a.b", "a_b"]\n',
+            'mcp_servers = ["a", "a_b"]\n',
+            'mcp_servers = ["a_b", "a"]\n',
+            'mcp_servers = ["a*"]\n',
+            "mcp_servers = [1]\n",
+            self.SERVERS + '\n[harness.mcp_grants]\nmissing = ["gitea"]\n',
+            self.SERVERS + '\n[harness.mcp_grants]\nreviewer = ["other"]\n',
+            self.SERVERS + '\n[harness.mcp_grants]\nreviewer = ["gitea", "gitea"]\n',
+            self.SERVERS + '\n[harness.mcp_grants]\nreviewer = "gitea"\n',
+        )
+        for case in cases:
+            with self.subTest(case=case):
+                self.assert_fails(harness=HARNESS + case, needle="mcp_")
+
+    def test_shared_role_tools_alias_is_refused(self):
+        self.write("opencode.jsonc", '{"agent":{"reviewer":{"tools":{"gitea_*":true}}}}')
+        self.assert_fails(harness=HARNESS + self.SERVERS, needle="tools")
+
+    def test_shared_role_frontmatter_tools_alias_is_refused(self):
+        self.write(".opencode/agents/reviewer.md", "---\ntools:\n  gitea_*: true\n---\n")
+        self.assert_fails(harness=HARNESS + self.SERVERS, needle="hand-set")
+
+    def test_nonplain_tools_on_consumer_role_and_shared_role(self):
+        self.composed(harness=HARNESS + self.SERVERS)
+        path = ".opencode/agents/custom.md"
+        cases = (
+            'name: custom\n"tools": {gitea_*: true}\n',
+            'name: custom\n"tools" :\n  gitea_*: true\n',
+            "name: custom\n\x27tools\x27\t:\n  gitea_*: true\n",
+            'name: reviewer\n"tools": {gitea_*: true}\n',
+            'name: reviewer\n"tools" :\n  gitea_*: true\n',
+            'name: custom\n"name": reviewer\n"tools" :\n  gitea_*: true\n',
+            'name: custom\n"name": reviewer\n"tools": {gitea_*: true}\n',
+            'name: custom\n"na\\u006de": reviewer\n"tools": {gitea_*: true}\n',
+        )
+        for front in cases:
+            with self.subTest(front=front):
+                self.write(path, f"---\n{front}---\n")
+                self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), 2, self.err)
+
+    def test_nonplain_tools_without_server_name_is_refused(self):
+        self.composed(harness=HARNESS + self.SERVERS)
+        self.write(".opencode/agents/reviewer.md", '---\n{"name":"reviewer","tools":{"*":true}}\n---\n')
+        self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), 2)
+        self.assertIn("tools or MCP server is hand-set", self.err)
+
+    def test_plain_consumer_tools_and_nonplain_server_mention(self):
+        self.composed(harness=HARNESS + self.SERVERS)
+        path = ".opencode/agents/custom.md"
+        cases = (
+            ("name: custom\ntools:\n  gitea_*: true\n", 0),
+            ("name: reviewer\ntools:\n  gitea_*: true\n", 2),
+            ('name: custom\n"description": gitea\n', 2),
+            ('name: custom\n"description": unrelated\n', 0),
+        )
+        for front, expected in cases:
+            with self.subTest(front=front):
+                self.write(path, f"---\n{front}---\n")
+                self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), expected, self.err)
+                if expected:
+                    self.assertIn("tools or MCP server is hand-set", self.err)
+
+    def test_unprovable_frontmatter_cannot_hide_shared_role_grant(self):
+        self.composed(harness=HARNESS + self.SERVERS)
+        cases = (
+            ("reviewer", '{"name":"reviewer","\\u0074ools":{"gitea_*":true}}'),
+            ("custom", '{"name":"reviewer","\\u0074ools":{"gitea_*":true}}'),
+            ("custom", 'name: custom\n"\\u006eame": reviewer\n"\\u0074ools": {gitea_*: true}'),
+        )
+        for stem, front in cases:
+            with self.subTest(stem=stem, front=front):
+                path = f".opencode/agents/{stem}.md"
+                self.write(path, f"---\n{front}\n---\n")
+                self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), 2)
+                self.assertIn("MCP server is hand-set", self.err)
+                (self.root / path).unlink()
+
+    def test_claude_wrapper_grants_and_removal(self):
+        harness = HARNESS + self.SERVERS + self.GRANTS
+        self.assertEqual(self.run_main(harness=harness), 0, self.err)
+        reviewer = self.root / ".claude/agents/reviewer.md"
+        content = reviewer.read_text(encoding="utf-8")
+        self.assertIn("tools: [Read, Write, Bash, Grep, Glob, mcp__metrics.api__*]", content)
+        self.assertEqual(self.run_main("--check", harness=harness), 0, self.err)
+        self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), 1)
+        self.assertIn(".claude/agents/reviewer.md", self.err)
+        self.assertEqual(self.run_main(harness=HARNESS + self.SERVERS), 0, self.err)
+        self.assertNotIn("mcp__", reviewer.read_text(encoding="utf-8"))
+
+    def test_claude_wrapper_rejects_ambiguous_frontmatter(self):
+        agents = self.root / "upstream/.claude/agents"
+        agents.mkdir(parents=True)
+        wrapper = agents / "reviewer.md"
+        cases = (
+            '---\nname: reviewer\n"tools": [Read, mcp__gitea__*]\n---\nExample:\ntools: [Read]\n',
+            "Example:\ntools: [Read]\n",
+            "---\nname: reviewer\ntools: [Read]\n",
+            '---\nname: reviewer\ntools: [Read]\n"tools": [Read, mcp__gitea__*]\n---\n',
+            "---\nname: reviewer\ntools: [Read]\ntools: [Read, mcp__gitea__*]\n---\n",
+        )
+        with unittest.mock.patch.object(compose_harness, "UPSTREAM_AGENTS", agents):
+            for content in cases:
+                with self.subTest(content=content):
+                    wrapper.write_text(content, encoding="utf-8")
+                    self.assertEqual(self.run_main(harness=HARNESS + self.SERVERS), 2)
+                    self.assertFalse((self.root / OUTPUTS[1]).exists())
+
+    def test_claude_wrapper_preserves_body_tools_example(self):
+        agents = self.root / "upstream/.claude/agents"
+        agents.mkdir(parents=True)
+        content = "---\nname: reviewer\ntools: [Read]\n---\nExample:\ntools: [Read, Bash]\n"
+        (agents / "reviewer.md").write_text(content, encoding="utf-8")
+        with unittest.mock.patch.object(compose_harness, "UPSTREAM_AGENTS", agents):
+            self.assertEqual(self.run_main(harness=HARNESS + self.SERVERS), 0, self.err)
+        output = (self.root / ".claude/agents/reviewer.md").read_text(encoding="utf-8")
+        self.assertEqual(output, content)
+
+    def test_own_wrapper_drift(self):
+        agents = self.root / ".claude/agents"
+        agents.mkdir(parents=True)
+        shutil.copy(REPO / ".claude/agents/reviewer.md", agents / "reviewer.md")
+        with unittest.mock.patch.object(compose_harness, "UPSTREAM_AGENTS", agents):
+            harness = HARNESS + self.SERVERS + self.GRANTS
+            self.assertEqual(self.run_main("--check", harness=harness), 1)
+            self.assertIn(".claude/agents/reviewer.md", self.err)
+            self.assertEqual(self.run_main(harness=harness), 0, self.err)
+            self.assertEqual(self.run_main("--check", harness=harness), 0, self.err)
+            self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), 1)
+
+
 class SharedDirsTest(ComposeCase):
     """[harness] shared_dirs: validation, each target's grants, role-deny precedence, drift, ownership."""
 

@@ -18,3 +18,8 @@ protection and the watchdog are the real limits.
 
 - Never push to these branches: {branches}. Never force-push, or delete a published branch.
 - Never run `curl` or `wget` against these hosts: {hosts}. Use the host integration.
+
+## Context
+
+Put domain-specific MCP servers in opt-in plugins instead of global settings. Global servers add
+their tool names to each session. Start one session per pull request to limit repeated context.

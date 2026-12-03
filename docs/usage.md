@@ -387,6 +387,42 @@ replaces the list of each request. The composer cannot see that setting.
 Tiers apply to OpenCode only. Claude Code and Codex agents keep their own model settings. The
 rules are in the docstring of `scripts/compose_harness.py`.
 
+### MCP server grants
+
+Declare the MCP servers and grant each server to the shared roles that need it:
+
+```toml
+[harness]
+mcp_servers = ["gitea", "metrics"]
+
+[harness.mcp_grants]
+principal = ["gitea"]
+director = ["gitea"]
+```
+
+OpenCode denies each declared server for shared roles without a grant. A declared name must use
+letters, digits, dot, underscore, or hyphen. OpenCode replaces dots with underscores in tool names.
+The composer rejects duplicate names and names with overlapping sanitized prefixes.
+
+The composer covers the shared roles and OpenCode principal. Consumer-defined roles and roles in
+global configuration remain the user's choice. User global permissions remain the user's choice.
+
+Undeclared servers are outside the grant. An undeclared server or custom tool with an overlapping
+name can match a declared server's rule. Keep their names distinct.
+OpenCode's built-in agents are not composed roles. They keep every MCP server.
+
+OpenCode agent files use plain frontmatter for the shared-role source check. The composer refuses
+non-plain frontmatter containing `tools`, `permission`, or a declared server name. This applies to
+consumer roles too. The check matches literal text and does not decode YAML escapes.
+
+The check reads only top-level files in `.opencode/agents` and the related folders. Keep agent
+files out of subfolders. Frontmatter must open with a plain `---`, or the check can miss a grant.
+
+Claude subagent wrappers allow only their listed tools. The composer adds each granted MCP server
+to that role's allowlist. Claude principal and director sessions are not subagent wrappers. Codex
+custom agents inherit their parent's MCP servers and do not support per-role MCP grants. The composer
+does not enforce these grants for Codex.
+
 ### Supervisory roles
 
 The `director` sits between the user and one principal per task, and the `watchdog` reports each
