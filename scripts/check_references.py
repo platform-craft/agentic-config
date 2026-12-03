@@ -2,7 +2,6 @@
 import argparse
 import re
 import sys
-from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -18,7 +17,7 @@ NAME_KEY = re.compile(r"^[ \t]*[\"']?name[\"']?[ \t]*:", re.MULTILINE | re.IGNOR
 UNWRAPPED = frozenset({"principal", "director"})
 HEADING = re.compile(r"^#+ (.+)$", re.MULTILINE)
 SECTIONS_LINE = re.compile(
-    r"^FLOW sections: (all|none|`core/flow/[a-z-]+\.md`(?:, `core/flow/[a-z-]+\.md`)*)\.$", re.MULTILINE,
+    r"FLOW sections: (all|none|`core/flow/[a-z-]+\.md`(?:, `core/flow/[a-z-]+\.md`)*)\.",
 )
 BOLD = re.compile(r"\*\*([^*]+)\*\*")
 GATE_REF = re.compile(r"\bGates? \d")
@@ -89,7 +88,7 @@ def _flow_sections(shared: Path) -> tuple[dict[str, str], Problem | None]:
     return sections, None
 
 
-def _document_problems(owner: Path, doc: str, heads: Collection[str]) -> list[Problem]:
+def _document_problems(owner: Path, doc: str, heads: dict[str, str]) -> list[Problem]:
     """The path and section references in one document that point at nothing."""
     try:
         text = (owner / doc).read_text(encoding="utf-8")
@@ -103,7 +102,7 @@ def _document_problems(owner: Path, doc: str, heads: Collection[str]) -> list[Pr
     ]
 
 
-def _reference_problems(root: Path, shared: Path, upstream_root: Path | None, heads: Collection[str]) -> list[Problem]:
+def _reference_problems(root: Path, shared: Path, upstream_root: Path | None, heads: dict[str, str]) -> list[Problem]:
     """The path and section problems in every scanned document, each read from the tree that owns it."""
     problems: list[Problem] = []
     for doc in documents(root, shared if upstream_root is not None else None):
@@ -153,21 +152,24 @@ def _role_list_problems(shared: Path, sections: dict[str, str]) -> list[Problem]
             text = role.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
             continue
-        lines = SECTIONS_LINE.findall(text)
-        if len(lines) != 1 or len(re.findall(r"^FLOW sections:", text, re.MULTILINE)) != 1:
+        prefixed = re.findall(r"^FLOW sections:.*$", text, re.MULTILINE)
+        match = SECTIONS_LINE.fullmatch(prefixed[0]) if len(prefixed) == 1 else None
+        if match is None:
             problems.append(Problem("role", rel, "needs exactly one FLOW sections line"))
             continue
-        if lines[0] == "all":
+        listed = match.group(1)
+        if listed == "all":
             continue
         cited = {name for name in (*BOLD.findall(text), *SECTION_REF.findall(text)) if name in sections}
         if GATE_REF.search(text):
-            if "Gates" not in sections:
+            if "Gates" in sections:
+                cited.add("Gates")
+            else:
                 problems.append(Problem("role", rel, "cites a Gate but no Gates heading exists"))
-            cited.add("Gates")
         problems.extend(
             Problem("role", rel, f"cites {name!r} but does not list {sections[name]}")
             for name in sorted(cited)
-            if name in sections and sections[name] != "core/FLOW.md" and f"`{sections[name]}`" not in lines[0]
+            if sections[name] != "core/FLOW.md" and f"`{sections[name]}`" not in listed
         )
     return problems
 
@@ -180,8 +182,7 @@ def find_problems(root: Path, upstream_root: Path | None = None) -> list[Problem
         if problem is not None:
             return [problem]
     problems = _missing_files(root, shared)
-    flow = shared / "core/FLOW.md"
-    if not flow.is_file():
+    if not (shared / "core/FLOW.md").is_file():
         return problems
     heads, unreadable = _flow_sections(shared)
     if unreadable is not None:

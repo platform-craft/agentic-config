@@ -15,11 +15,11 @@ Every role reads this file. Each other section is one file in `flow/`, beside th
 | Pipelines | `core/flow/pipelines.md` | The stages each task type runs, in order. |
 | Opt-in stages | `core/flow/opt-in-stages.md` | Optional stages that `.agentic/agentic.toml` turns on. |
 | Brief and growth limit | `core/flow/brief-and-growth-limit.md` | The six-field brief written before every dispatch, and the growth limit. |
-| Existing tools first | `core/flow/existing-tools-first.md` | Use a dependency or tool that already provides a capability. |
-| Frozen records | `core/flow/frozen-records.md` | Decision records and specs are evidence and do not drift. |
+| Existing tools first | `core/flow/existing-tools-first.md` | Reuse of an existing dependency or tool. |
+| Frozen records | `core/flow/frozen-records.md` | Decision records and specs. |
 | Pull request series | `core/flow/pull-request-series.md` | Ship a large feature as an ordered series of small pull requests. |
 | Decision discipline | `core/flow/decision-discipline.md` | The rule against growth in drafting loops. |
-| Gates | `core/flow/gates.md` | Gates 1 to 14: checked at review, built at implementation. |
+| Gates | `core/flow/gates.md` | The numbered gates (Gate N) and extra gates. |
 | Principal method | `core/flow/principal-method.md` | The steps the principal follows for each task. |
 | Review scale | `core/flow/review-scale.md` | Which reviewer a change gets, by size and risk. |
 | Publication | `core/flow/publication.md` | How the principal commits, pushes, and opens the pull request. |

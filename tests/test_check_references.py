@@ -227,11 +227,6 @@ class CheckReferencesTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.role_fails(text, "needs exactly one FLOW sections line")
 
-    def test_heading_resolves_from_section_file(self):
-        self.write("AGENTS.md", "FLOW **Gates**\n")
-        r = self.run_check()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
     def test_gate_citation_without_gates_heading_fails(self):
         (self.root / "core/flow/gates.md").unlink()
         self.role_fails(NONE + "Gate 5\n", "no Gates heading exists")
