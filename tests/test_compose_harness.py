@@ -145,8 +145,11 @@ def claude(perms, tool, subject):
             name, arg = re.fullmatch(r"(\w+)\((.*)\)", rule).groups()
             if name != tool:
                 continue
-            if tool == "Bash" and wildcard(arg).fullmatch(subject):
-                return decision
+            if tool == "Bash":
+                match = (re.fullmatch(re.escape(arg[:-2]) + r"( .*)?", subject, re.DOTALL)
+                         if arg.endswith(":*") else wildcard(arg).fullmatch(subject))
+                if match:
+                    return decision
             if tool in ("Read", "Edit") and claude_path(arg, subject):
                 return decision
             if tool == "WebFetch" and arg == "domain:" + re.sub(r"^\w+://([^/]+).*", r"\1", subject):
@@ -203,6 +206,27 @@ class ComposeCase(unittest.TestCase):
 
 
 class ComposeHarnessTest(ComposeCase):
+    def test_claude_legacy_prefix_reads_stars_literally(self):
+        perms = {"deny": ["Bash(git push *:*)"], "ask": [], "allow": []}
+        self.assertIsNone(claude(perms, "Bash", "git push origin HEAD:main"))
+        self.assertEqual(claude(perms, "Bash", "git push * branch"), "deny")
+        self.assertIsNone(claude(perms, "Bash", "git push *branch"))
+
+    def test_claude_colon_refspec_pushes(self):
+        self.composed()
+        for cmd in ("git push origin HEAD:main", "git push -u origin HEAD:main", "git push origin :branch",
+                    "git push origin a:b c"):
+            self.assertEqual(claude(self.perms, "Bash", cmd), "deny", cmd)
+        for cmd in ("git push -u origin HEAD", "git push -u origin feat/x"):
+            self.assertEqual(claude(self.perms, "Bash", cmd), "allow", cmd)
+
+    def test_claude_bash_rules_avoid_legacy_colon_suffix(self):
+        self.composed()
+        for rules in self.perms.values():
+            for rule in rules:
+                if rule.startswith("Bash("):
+                    self.assertFalse(rule.endswith(":*)"), rule)
+
     def test_publisher_pushes_own_branch_reader_cannot(self):
         self.composed()
         for cmd in ("git push -u origin feat/x", "git push -u origin feat/x --follow-tags",

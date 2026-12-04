@@ -34,7 +34,7 @@ deny = [
   "Bash(git push * -f *)",
   "Bash(git push +*)",
   "Bash(git push * +*)",
-  "Bash(git push *:*)",
+  "Bash(git push *:**)",
   "Bash(git push *--m*)",
   "Bash(git push *--al*)",
   "Bash(git push *--br*)",
