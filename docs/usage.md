@@ -223,7 +223,7 @@ prompts for routine checks. The composer writes each target file from the shared
 | `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden prefix rules. |
 | `antigravity` | `.agents/rules/agentic-flow.md` | The whole file: one always-on rules file that points at the shared flow. |
 
-Keep models, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission for a
+Keep models and their variants, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission for a
 shared role in `opencode.json`, `opencode.jsonc`, or `.opencode/opencode.jsonc`. The composer checks
 both `agent` and `agents` tables for `permission` or `permissions`. It also checks direct `*.md`
 files in `.opencode/agent/`, `.opencode/agents/`, `.opencode/mode/`, and `.opencode/modes/`.
@@ -231,6 +231,10 @@ files in `.opencode/agent/`, `.opencode/agents/`, `.opencode/mode/`, and `.openc
 A shared role is a role in `core/harness/roles.toml`. The composer grants shared roles through `[harness]`. It
 stops with an error when it finds a hand-set permission for one. A tier role model is the one
 exception (see **Cost tiers**).
+
+You own the model bindings, because each machine runs different models. A repository without a
+`[harness.tiers]` table has no tier, so the composer writes no model for any role. Each role then
+keeps the model of the root `opencode.jsonc`. See **Cost tiers** for what a tier caps.
 
 A role that is not in that table is consumer-owned. It owns its own plain permission block. The
 composer neither writes nor checks it. The name of an agent is its config key, its agent file name,
