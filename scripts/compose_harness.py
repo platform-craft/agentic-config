@@ -80,7 +80,7 @@ entry, deny for write = false and allow for write = true, and permissions.additi
 of the entries that read. A Read rule covers every file-reading tool and an Edit rule every file-editing tool, so
 the composer emits no Write, Glob or Grep rule. OpenCode gets a per-role external_directory allow per entry that
 reads, and an edit entry at position 3: deny for every role when write = false, allow only for the roles whose edit
-mode is ask when write = true. Codex stays unchanged: its rules file holds command forbiddens only, and a file-path
+mode is ask when write = true. Codex stays unchanged: its rules file holds command rules only, and a file-path
 grant is not expressible there.
 
 OpenCode cost tiers (optional). core/harness/tiers.toml names the tiers, the auto-router shape and the default

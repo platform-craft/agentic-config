@@ -966,7 +966,9 @@ DOTNET_DECISIONS = [(cmd, *decisions) for cmds, decisions in (
       "dotnet nuget disable source x", "dotnet nuget trust author x", "dotnet nuget sign a.nupkg",
       "dotnet restore --source https://x.test/v3/index.json", "dotnet restore -s https://x.test/v3/index.json",
       "dotnet restore --configfile x.config", "dotnet build --packages /tmp/p", "dotnet test -p:RestoreSources=https://x.test",
-      "dotnet build -p:NuGetPackageRoot=/tmp/p", "dotnet add package Foo --source https://x.test",
+      "dotnet build -p:NuGetPackageRoot=/tmp/p", "dotnet build -p:RestoreConfigFile=x.config",
+      "dotnet test -p:RestorePackagesPath=/tmp/p", "dotnet build -p:RestoreAdditionalProjectSources=x",
+      "dotnet build -p:RestoreFallbackFolders=/tmp/p", "dotnet build -p:restoresources=x", "dotnet add package Foo --source https://x.test",
       "dotnet package add Foo -s https://x.test"),
      ("deny", "deny", "deny")),
     (("dotnet publish", "dotnet pack"), ("allow", "allow", "deny")),
@@ -999,6 +1001,16 @@ class DotnetFragmentTest(ComposeCase):
                 continue
             for role in SHELL_ROLES:
                 self.assertEqual(self.both(cmd, role), ("deny", "deny"), (role, cmd))
+
+    def test_csharp_codex_rules_have_known_shape(self):
+        text = (compose_harness.LANGUAGES / "csharp" / "codex.rules").read_text(encoding="utf-8")
+        rules = re.findall(r"^prefix_rule\(\n(.*?)^\)", text, re.S | re.M)
+        self.assertGreater(len(rules), 0)
+        for rule in rules:
+            self.assertRegex(rule, r'decision = "(forbidden|prompt)"')
+            self.assertIn("justification = ", rule)
+            self.assertIn("match = [", rule)
+            self.assertIn("not_match = [", rule)
 
     def test_codex_appends_the_csharp_fragment(self):
         self.composed()

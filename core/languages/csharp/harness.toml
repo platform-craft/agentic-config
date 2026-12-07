@@ -10,7 +10,13 @@ deny = [
   # A one-off source, config file or package folder changes where packages come from without a config edit.
   "dotnet* --source*", "dotnet* --add-source*", "dotnet* --configfile*", "dotnet* --packages*",
   "dotnet restore* -s *", "dotnet add* -s *", "dotnet package add* -s *",
-  "dotnet* *RestoreSources*", "dotnet* *NuGetPackageRoot*",
+  # MSBuild property names are not case sensitive, so each has a lowercase form too.
+  "dotnet* *RestoreSources*", "dotnet* *restoresources*",
+  "dotnet* *NuGetPackageRoot*", "dotnet* *nugetpackageroot*",
+  "dotnet* *RestoreConfigFile*", "dotnet* *restoreconfigfile*",
+  "dotnet* *RestorePackagesPath*", "dotnet* *restorepackagespath*",
+  "dotnet* *RestoreAdditionalProjectSources*", "dotnet* *restoreadditionalprojectsources*",
+  "dotnet* *RestoreFallbackFolders*", "dotnet* *restorefallbackfolders*",
 ]
 
 # Claude Code checks deny before ask. Adding a package or tool changes what the build runs, so it asks.

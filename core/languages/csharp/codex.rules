@@ -25,11 +25,19 @@ prefix_rule(
 
 # Codex rules support prompt, so adding a package or a tool asks instead of being forbidden.
 prefix_rule(
-    pattern = ["dotnet", ["add", "package"]],
+    pattern = ["dotnet", "add", "package"],
     decision = "prompt",
     justification = "Adding a package changes what the build runs.",
-    match = ["dotnet add package Foo", "dotnet package add Foo"],
-    not_match = ["dotnet build CsharpUtils.slnx"],
+    match = ["dotnet add package Foo"],
+    not_match = ["dotnet add reference a.csproj", "dotnet build CsharpUtils.slnx"],
+)
+
+prefix_rule(
+    pattern = ["dotnet", "package", "add"],
+    decision = "prompt",
+    justification = "Adding a package changes what the build runs.",
+    match = ["dotnet package add Foo"],
+    not_match = ["dotnet package list"],
 )
 
 prefix_rule(
