@@ -1,0 +1,8 @@
+# C# rules for dotnet, composed when .agentic/agentic.toml lists csharp. Codex matches the first words only.
+prefix_rule(
+    pattern = ["dotnet", "nuget", ["push", "add", "update", "remove", "disable", "enable"]],
+    decision = "forbidden",
+    justification = "A NuGet push or source change moves where packages come from or go to.",
+    match = ["dotnet nuget push a.nupkg", "dotnet nuget add source https://example.test/v3/index.json"],
+    not_match = ["dotnet nuget locals all --list", "dotnet build CsharpUtils.slnx"],
+)
