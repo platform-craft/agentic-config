@@ -1004,7 +1004,7 @@ class DotnetFragmentTest(ComposeCase):
 
     def test_csharp_codex_rules_have_known_shape(self):
         text = (compose_harness.LANGUAGES / "csharp" / "codex.rules").read_text(encoding="utf-8")
-        rules = re.findall(r"^prefix_rule\(\n(.*?)^\)", text, re.S | re.M)
+        rules = re.findall(r"^prefix_rule\(\n(.*?)^\)", text, re.DOTALL | re.MULTILINE)
         self.assertGreater(len(rules), 0)
         for rule in rules:
             self.assertRegex(rule, r'decision = "(forbidden|prompt)"')
