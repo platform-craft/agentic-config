@@ -17,7 +17,7 @@ Applies when `.agentic/agentic.toml` lists `csharp`. The profile names the SDK v
 - A public type has XML documentation. The summary states intent in one or two lines.
 - A file holds one public type. A closed family of variants is the exception and shares one file.
 - A project folder, project file, package id, and root namespace share one name.
-- Central package management holds each package version in `Directory.Packages.props`. A `PackageReference` carries no version.
+- Central package management holds each package version in `Directory.Packages.props`. A `PackageReference` carries no version. Add a package with `dotnet add package` or its .NET 10 form `dotnet package add`. The harness asks before either one runs.
 - `global.json` pins the SDK. The build sets `TargetFramework` and `LangVersion` once in `Directory.Build.props`.
 
 ## Checks
@@ -44,6 +44,7 @@ A new analyzer violation in a touched file is a stop. The profile names the file
 
 - A `PackageReference` with a floating version, a range, or a version outside central package management.
 - A new package source, or a source mapping that lets a private package id resolve on a public feed. A near-miss package id is a typosquat.
+- A script or CI step that sets a one-off source or package folder, such as `dotnet restore --source`, `--configfile`, `--packages`, `-p:RestoreSources`, or `-p:NuGetPackageRoot`. The harness denies these in an agent session. A script still needs review.
 - A change to `NuGet.Config`, `Directory.Packages.props`, or a lock file without a manifest change that explains it. The diff names what moved, transitive packages included.
 - A new or changed MSBuild file, target, or task that runs a command, downloads a file, or reads an environment variable. This covers `Directory.Build.props`, `Directory.Build.targets`, `*.csproj`, `*.targets`, and `*.props`.
 - A new Roslyn analyzer or source generator reference. It runs code in the compiler at build time.

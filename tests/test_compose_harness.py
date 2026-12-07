@@ -951,6 +951,66 @@ class LanguageFragmentTest(ComposeCase):
         self.assertEqual(self.run_main(harness=LANG_HARNESS, languages='["bad"]'), 0, self.err)
 
 
+DOTNET_HARNESS = LANG_HARNESS.replace(
+    'check = [["./gradlew", "check"], ["cargo", "test"], ["cargo", "clippy"]]',
+    'check = [["dotnet", "build"], ["dotnet", "test"], ["dotnet", "format", "--verify-no-changes"]]').replace(
+    'build = [["./gradlew", "build"], ["cargo", "update", "--workspace"]]',
+    'build = [["dotnet", "publish"], ["dotnet", "pack"]]')
+# (command, Claude Code, OpenCode implementer, OpenCode reviewer) for DOTNET_HARNESS.
+DOTNET_DECISIONS = [(cmd, *decisions) for cmds, decisions in (
+    (("dotnet build CsharpUtils.slnx", "dotnet test CsharpUtils.slnx --no-build",
+      "dotnet format --verify-no-changes", "dotnet test -s x.runsettings"),
+     ("allow", "allow", "allow")),
+    (("dotnet nuget push a.nupkg", "dotnet nuget delete x 1.0.0", "dotnet nuget add source https://x.test/v3/index.json",
+      "dotnet nuget remove source x", "dotnet nuget update source x", "dotnet nuget enable source x",
+      "dotnet nuget disable source x", "dotnet nuget trust author x", "dotnet nuget sign a.nupkg",
+      "dotnet restore --source https://x.test/v3/index.json", "dotnet restore -s https://x.test/v3/index.json",
+      "dotnet restore --configfile x.config", "dotnet build --packages /tmp/p", "dotnet test -p:RestoreSources=https://x.test",
+      "dotnet build -p:NuGetPackageRoot=/tmp/p", "dotnet add package Foo --source https://x.test",
+      "dotnet package add Foo -s https://x.test"),
+     ("deny", "deny", "deny")),
+    (("dotnet publish", "dotnet pack"), ("allow", "allow", "deny")),
+    (("dotnet add package Foo", "dotnet add p.csproj package Foo", "dotnet package add Foo",
+      "dotnet tool install x --version 1.0.0", "dotnet tool update x", "dotnet tool restore", "dotnet new install Foo.Templates"),
+     ("ask", "ask", "deny")),
+) for cmd in cmds]
+
+
+class DotnetFragmentTest(ComposeCase):
+    """The csharp fragment composed into all three harness files."""
+
+    def composed(self, **kwargs):
+        return super().composed(harness=DOTNET_HARNESS, languages='["csharp"]', **kwargs)
+
+    def test_csharp_pack_loads_without_problems(self):
+        problems: list[str] = []
+        compose_harness.load_language("csharp", problems)
+        self.assertEqual(problems, [])
+
+    def test_decisions_by_role(self):
+        self.composed()
+        for cmd, in_claude, implementer, reviewer in DOTNET_DECISIONS:
+            self.assertEqual((*self.both(cmd), self.both(cmd, "reviewer")[1]), (in_claude, implementer, reviewer), cmd)
+
+    def test_nuget_and_source_denies_hold_for_every_shell_role(self):
+        self.composed()
+        for cmd, *decisions in DOTNET_DECISIONS:
+            if decisions[0] != "deny":
+                continue
+            for role in SHELL_ROLES:
+                self.assertEqual(self.both(cmd, role), ("deny", "deny"), (role, cmd))
+
+    def test_codex_appends_the_csharp_fragment(self):
+        self.composed()
+        text = (self.root / OUTPUTS[2]).read_text(encoding="utf-8")
+        shared = (compose_harness.TEMPLATES / "codex.rules").read_text(encoding="utf-8")
+        csharp = (compose_harness.LANGUAGES / "csharp" / "codex.rules").read_text(encoding="utf-8")
+        header = PR1_CODEX_HEADER.replace("core/harness/codex.rules", "core/harness/codex.rules,"
+                                          " core/languages/csharp/codex.rules")
+        self.assertEqual(text, header + shared.replace("{branches}", '"main"') + "\n" + csharp)
+
+
+
 class TierTest(ComposeCase):
     """OpenCode cost tiers composed into provider.openrouter.models and each mapped role's model."""
 

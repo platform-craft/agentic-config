@@ -292,12 +292,19 @@ come after the project grants, so a grant cannot lift them.
 |---|---|---|---|
 | `kotlin` | The `wrapper` task and its abbreviations, such as `w` and `:wrap`. Init scripts: `-I`, `--init-script`, `-g`. JVM and Gradle properties: `-Dorg.gradle.*`, `-Dgradle.*`, any `jvmargs`, `-Pkotlin.daemon*`, a `-D` value in its own word, `--system-prop`, `-Dkotlin.*`. Verification and lock changes: `-M`, `--write-verification-metadata`, `-F`, `--dependency-verification`, `--write-locks`, `--update-locks`. | none | Any task name that contains `publish`. |
 | `rust` | `cargo generate-lockfile`. A bare `cargo update`, or one that names a package. Any `--config`. | `cargo update --workspace`. `cargo install` with `--locked` and `--version`. | Every `cargo update` and `cargo install`. |
+| `csharp` | Every `dotnet nuget` write subcommand: `push`, `delete`, `add`, `remove`, `update`, `enable`, `disable`, `trust`, `sign`. A one-off package source or folder: `--source`, `--add-source`, `--configfile`, `--packages`, `restore -s`, `RestoreSources`, `NuGetPackageRoot`. | `dotnet add package`, `dotnet package add`, `dotnet tool install`, `update` and `restore`, `dotnet new install`. | `dotnet pack` and `dotnet publish`. |
 
 Claude Code checks deny before ask. It cannot deny one `cargo update` form and prompt for
 another, so every other `cargo update` and `cargo install` prompts there. Codex forbids every
 `cargo install`.
 
-Grant `./gradlew`, not `gradle`. The Kotlin rules match `./gradlew` only.
+The `dotnet` rules follow the same order. A source override is denied before an add-package prompt,
+so `dotnet add package Foo --source x` is denied. Codex prompts for the add-package and tool
+commands and forbids the `nuget` write subcommands. `dotnet run`, `test` and `build` run repository
+code, and a file edit to `NuGet.Config` or a `.props` file is not a command. The review items in the
+C# pack cover both.
+
+Grant `./gradlew`, not `gradle`. The Kotlin rules match `./gradlew` only. The C# rules match `dotnet` only, and a quoted verb or a global option before the verb is not covered.
 
 ### Shared directories
 
@@ -529,7 +536,7 @@ OpenCode uses the last rule that matches, so the order of each map is the contra
 "*": "deny"                      the default for a read-only role
 "git status": "allow", ...       shared read commands
 "./gradlew check *": "allow", ...  project check grants
-"./gradlew* w *": "deny", ...    Kotlin and Rust rules
+"./gradlew* w *": "deny", ...    Kotlin, Rust and C# rules
 "git *--no-ver*": "deny", ...    shared denies
 "git push*": "deny"              read-only roles cannot stage, commit or push
 "./gradlew *publish*": "deny", ...  language rules for read-only roles
