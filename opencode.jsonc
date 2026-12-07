@@ -1,4 +1,22 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "default_agent": "principal"
+  "default_agent": "principal",
+  // Model bindings live here. The composer writes a model only for a role with
+  // a tier (docs/usage.md, Harness permissions and Cost tiers).
+  "agent": {
+    "principal": { "model": "ai-server/radiance-architect" },
+    "director": { "model": "ai-server/radiance-architect" },
+    "architect": { "model": "ai-server/radiance-architect" },
+    "architect-planner": { "model": "ai-server/radiance-architect" },
+    "reviewer": { "model": "ai-server/radiance-architect" },
+    "implementer": { "model": "ai-server/radiance-coder" },
+    "documenter": { "model": "ai-server/radiance-coder" },
+    "bug-squasher": { "model": "ai-server/radiance-coder" },
+    "reviewer-light": { "model": "ai-server/radiance-coder" },
+    "ponytail-auditor": { "model": "openai/gpt-6.2-sol", "variant": "medium" },
+    "security-reviewer": { "model": "openai/gpt-6.2-sol" },
+    "performance-reviewer": { "model": "openai/gpt-6.2-sol" },
+    "architect-reviewer": { "model": "openai/gpt-6.2-sol", "variant": "medium" },
+    "review-defender": { "model": "openai/gpt-6.2-sol", "variant": "medium" }
+  }
 }

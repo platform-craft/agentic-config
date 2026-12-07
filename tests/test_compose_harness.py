@@ -966,6 +966,29 @@ class TierTest(ComposeCase):
         self.assertEqual({r: v["permission"] for r, v in self.config()["agent"].items()},
                          {r: v["permission"] for r, v in plain["agent"].items()})
 
+    def test_root_models_accepted_and_no_tier_writes_none(self):
+        self.write("opencode.jsonc", """{
+  // operator-owned models; the composer writes no model for a role without a tier
+  "agent": {
+    "principal": { "model": "ai-server/radiance-architect" },
+    "director": { "model": "ai-server/radiance-architect" },
+    "implementer": { "model": "ai-server/radiance-coder" },
+    "reviewer": { "model": "ai-server/radiance-architect" },
+    "security-reviewer": { "model": "openai/gpt-6.2-sol" },
+    "architect-reviewer": { "model": "openai/gpt-6.2-sol", "variant": "medium" }
+  }
+}
+""")
+        self.composed()
+        self.assertEqual(self.run_main("--check"), 0, self.err)
+        self.assertTrue(all("model" not in v for v in self.config()["agent"].values()))
+        self.assertTrue(all(list(v) == ["permission"] for v in self.config()["agent"].values()))
+        self.composed(harness=HARNESS + TIERS)
+        agents = self.config()["agent"]
+        self.assertTrue(all("model" not in agents[r] for r in ("implementer", "security-reviewer",
+                                                               "architect-reviewer")))
+        self.assertEqual(agents["architect"]["model"], "openrouter/tier-architect")
+
     def test_csharp_utils_tiers(self):
         self.composed(harness=HARNESS + TIERS)
         config = self.config()
