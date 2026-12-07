@@ -10,11 +10,11 @@ to `.agentic/upstream/core/`. When the tree has .agentic/upstream, it must resol
 tree. The wrapper stage runs with or without a [harness] table.
 With "opencode" in targets, the composer also writes .opencode/agents/<role>.md: front matter with only
 description and mode: subagent, the generated marker as the first body line, and the body of the matching
-.claude/agents wrapper with the same core/ rewrite. The composed set is the wrappers in .claude/agents/ minus the unwrapped principal and director and
-minus the supervisor roles of core/harness/roles.toml, director and watchdog, because a supervisor is a
-primary or a supervised process, never a dispatched subagent, and the principal is wired by default_agent.
-Both a normal run and
---check refuse a same-named file without the marker, a symlink in the output path, and a non-regular file.
+.claude/agents wrapper with the same core/ rewrite. The composed set is the wrappers in .claude/agents/
+minus the unwrapped principal and director and minus the supervisor roles of core/harness/roles.toml,
+director and watchdog: a supervisor is a primary or a supervised process, never a dispatched subagent,
+and the principal is wired by default_agent. Both a normal run and --check refuse a same-named file
+without the marker, a symlink in the output path, and a non-regular file.
 An agent file in .opencode/agents that hand-sets permission, tools, or an MCP server is refused.
 Exit 0: files written or already in sync, or nothing to do (no [harness] table, and root is this script's own
 repository or its .agentic/upstream resolves to a different tree).
