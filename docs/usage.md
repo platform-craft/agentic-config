@@ -494,7 +494,7 @@ activate `.agentic/upstream`:
 
 ```
 $ python3 <agentic-config>/scripts/compose_harness.py
-compose_harness: 3 files, 3 written
+compose_harness: 41 files, 41 written
 ```
 
 This repository composes both harnesses. Its `[harness]` table lists
@@ -597,7 +597,7 @@ output. It prints each file that differs:
 ```
 $ python3 <agentic-config>/scripts/compose_harness.py --check
 drift: .codex/rules/agentic.rules; run scripts/compose_harness.py
-compose_harness: 3 files, 1 drifted
+compose_harness: 41 files, 1 drifted
 ```
 
 | Exit code | Meaning |
