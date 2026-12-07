@@ -15,11 +15,34 @@ deny = [
   "./gradlew* -D *", "./gradlew* --system-prop*",
   # kotlin.daemon.jvm.options sets the Kotlin daemon's JVM options; the leading * also catches a quoted word.
   "./gradlew* *-Dkotlin.*",
-  # Verification metadata and lockfiles change only when the plan names it; verification stays on.
-  "./gradlew* -M*", "./gradlew* --write-verification-metadata*",
-  "./gradlew* -F*", "./gradlew* --dependency-verification*",
-  "./gradlew* --write-locks*", "./gradlew* --update-locks*",
+  # The verification mode: denied to every role, with any value, in any position of a command that starts
+  # with ./gradlew. Gradle's parser accepts -- with a short option and - with a long option, so each
+  # option carries both dash forms here.
+  # A glob matches raw text and is case-sensitive.
+  # Lock and metadata writes ask; see [claude] and [opencode.tail].
+  "./gradlew* -F*", "./gradlew* --F*", "./gradlew* --dependency-verification*",
+  "./gradlew* -dependency-verification*",
 ]
+
+# Claude Code checks deny before ask, so the mode denies above win even where an ask also matches.
+# Claude Code has one permission set, so these asks cover every role of the session.
+[claude]
+ask = ["./gradlew* -M*", "./gradlew* --write-verification-metadata*",
+       "./gradlew* --write-locks*", "./gradlew* --update-locks*",
+       "./gradlew* --M*", "./gradlew* -write-verification-metadata*",
+       "./gradlew* -write-locks*", "./gradlew* -update-locks*"]
+
+# OpenCode keeps the last match, and the composer adds [shell] deny after this table, so the mode denies
+# still win. A read-only role gets every entry here as deny, so no ask reaches an OpenCode reader.
+[opencode.tail]
+"./gradlew* -M*" = "ask"
+"./gradlew* --write-verification-metadata*" = "ask"
+"./gradlew* --write-locks*" = "ask"
+"./gradlew* --update-locks*" = "ask"
+"./gradlew* --M*" = "ask"
+"./gradlew* -write-verification-metadata*" = "ask"
+"./gradlew* -write-locks*" = "ask"
+"./gradlew* -update-locks*" = "ask"
 
 [opencode]
 # Read-only roles only. A writing role's publish uploads with the user's credentials; Claude Code and Codex

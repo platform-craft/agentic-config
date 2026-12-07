@@ -55,8 +55,9 @@ rules only, so the tail's --amend ask cannot lift its deny; the ask stays in the
 
 A language file core/languages/<lang>/harness.toml holds only denies and asks, as shell globs that both harnesses
 read the same way: [shell] deny for both, [claude] deny and ask, [opencode.tail] and [opencode] reader_deny.
-Claude Code gets each as Bash(<glob>). core/languages/<lang>/codex.rules is appended to the Codex file. A
-language with neither file adds nothing. A languages entry needs core/languages/<lang>.md.
+Claude Code gets each as Bash(<glob>). core/languages/<lang>/codex.rules is appended to the Codex file and holds
+forbidden and prompt rules. A language with neither file adds nothing. A languages entry needs
+core/languages/<lang>.md.
 
 A key that two sources produce in one map is an error. Python dicts and the OpenCode deep merge keep a key's first
 position, so a duplicate would move a deny before later allows. Claude Code checks deny, then ask, then allow, so

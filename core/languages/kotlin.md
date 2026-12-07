@@ -53,7 +53,7 @@ Applies when `.agentic/agentic.toml` lists `kotlin`. The profile names the Kotli
 - An `http` repository or `isAllowInsecureProtocol`.
 - Build-time code that downloads, spawns a process (`providers.exec`, `ExecOperations`, `ProcessBuilder`), or evaluates anything. This covers `*.gradle.kts`, `*.gradle`, `settings.gradle.kts`, `buildSrc/`, convention plugins, included builds, init scripts, and `gradle.properties`, where any JVM argument, `java.home`, or proxy change counts.
 - A new Gradle plugin, or a new KSP or kapt annotation processor.
-- Regenerating `verification-metadata.xml` or `gradle.lockfile` (`--write-verification-metadata`, `--write-locks`) unless the plan names it.
+- Regenerating `verification-metadata.xml` or `gradle.lockfile` (`-M`, `--write-verification-metadata`, `--write-locks`, `--update-locks`, and each one with one dash or two) unless the plan names it.
 - A wrapper `distributionUrl` off `services.gradle.org`, or without a matching `distributionSha256Sum`. A `gradle-wrapper.jar`, `gradlew`, or `gradlew.bat` that differs from the official wrapper for that version. A toolchain version or resolver change, reviewed as a download.
 - With kotlinx.serialization: open polymorphism or `Any` in a wire type. A polymorphic default deserializer counts as open polymorphism. Untrusted input decoded without a size and depth bound. `ignoreUnknownKeys` or `isLenient` without a stated reason.
 - Kotlin source built from outside data with string templates or `String.format`. A KotlinPoet emitter uses `%N` for names and `%S` for strings. It uses `%L` only for trusted code or literals. `%P` takes only trusted template parts.

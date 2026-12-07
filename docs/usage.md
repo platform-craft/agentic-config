@@ -220,7 +220,7 @@ prompts for routine checks. The composer writes each target file from the shared
 |---|---|---|
 | `claude` | `.claude/settings.json` | `permissions.allow`, `ask`, `deny` and `additionalDirectories`, and `attribution`. It keeps every other key. |
 | `opencode` | `.opencode/opencode.json`, `.opencode/agents/<role>.md` | The whole file: one permission map for each role, and the cost tiers. Each role wrapper holds its description, `mode: subagent`, and the body of the matching Claude wrapper. |
-| `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden prefix rules. |
+| `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden and prompt prefix rules. |
 | `antigravity` | `.agents/rules/agentic-flow.md` | The whole file: one always-on rules file that points at the shared flow. |
 
 Keep models and their variants, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission for a
@@ -290,13 +290,27 @@ come after the project grants, so a grant cannot lift them.
 
 | Language | Denied for every role | Prompt | Denied for read-only roles |
 |---|---|---|---|
-| `kotlin` | The `wrapper` task and its abbreviations, such as `w` and `:wrap`. Init scripts: `-I`, `--init-script`, `-g`. JVM and Gradle properties: `-Dorg.gradle.*`, `-Dgradle.*`, any `jvmargs`, `-Pkotlin.daemon*`, a `-D` value in its own word, `--system-prop`, `-Dkotlin.*`. Verification and lock changes: `-M`, `--write-verification-metadata`, `-F`, `--dependency-verification`, `--write-locks`, `--update-locks`. | none | Any task name that contains `publish`. |
+| `kotlin` | The `wrapper` task and its abbreviations, such as `w` and `:wrap`. Init scripts: `-I`, `--init-script`, `-g`. JVM and Gradle properties: `-Dorg.gradle.*`, `-Dgradle.*`, any `jvmargs`, `-Pkotlin.daemon*`, a `-D` value in its own word, `--system-prop`, `-Dkotlin.*`. The verification mode: `-F`, `--F`, `-dependency-verification` and `--dependency-verification`, denied with any value. | Lock and metadata writes: `-M`, `--write-verification-metadata`, `--write-locks` and `--update-locks`, each also with the other dash form. | Any task name that contains `publish`. In OpenCode, the four flags in the Prompt column. |
 | `rust` | `cargo generate-lockfile`. A bare `cargo update`, or one that names a package. Any `--config`. | `cargo update --workspace`. `cargo install` with `--locked` and `--version`. | Every `cargo update` and `cargo install`. |
 | `csharp` | Every `dotnet nuget` write subcommand: `push`, `delete`, `add`, `remove`, `update`, `enable`, `disable`, `trust`, `sign`. A one-off package source or folder: `--source`, `--add-source`, `--configfile`, `--packages`, `restore -s`, and the properties `RestoreSources`, `NuGetPackageRoot`, `RestoreConfigFile`, `RestorePackagesPath`, `RestoreAdditionalProjectSources`, `RestoreFallbackFolders`, in PascalCase or lowercase. A mixed-case spelling is not matched. | `dotnet add package`, `dotnet package add`, `dotnet tool install`, `update` and `restore`, `dotnet new install`. | `dotnet pack` and `dotnet publish`. |
 
-Claude Code checks deny before ask. It cannot deny one `cargo update` form and prompt for
-another, so every other `cargo update` and `cargo install` prompts there. Codex forbids every
-`cargo install`.
+Claude Code checks deny before ask, so a deny wins even when an ask also matches. Claude
+Code holds one permission set for the session, so its asks cover every role there.
+An ask cannot carve an exception out of a deny, so the Kotlin and Rust packs deny the
+blocked forms and let the rest prompt. Codex applies the strictest matching decision, and
+`forbidden` beats `prompt`. Codex rules match tokens in the first position only, so a later
+option and a value attached to `-F` stay out of reach. Codex forbids every `cargo install`.
+
+A Prompt entry is not a human approval in one harness. The OpenCode runner repeats the engine's
+`once` verdict, so a command that only matches an ask runs without a human. Claude Code behaves
+differently: a matching ask rule still prompts there, whatever a hook returns. The engine's
+built-in list holds no Gradle pattern. Add the pattern below to `extra_forbidden`, as described
+above. A harness glob matches raw text and is case-sensitive, so an option typed in another
+case matches no rule.
+
+```toml
+extra_forbidden = ['\./gradlew.*(?:^|\s)-{1,2}([FM]\S*|dependency-verification|write-(locks|verification-metadata)|update-locks)']
+```
 
 The `dotnet` rules follow the same order. A source override is denied before an add-package prompt,
 so `dotnet add package Foo --source x` is denied. Codex prompts for the add-package and tool
@@ -304,7 +318,7 @@ commands and forbids the `nuget` write subcommands. `dotnet run`, `test` and `bu
 code, and a file edit to `NuGet.Config` or a `.props` file is not a command. The review items in the
 C# pack cover both.
 
-Grant `./gradlew`, not `gradle`. The Kotlin rules match `./gradlew` only. The C# rules match `dotnet` only, and a quoted verb or a global option before the verb is not covered.
+Grant `./gradlew`, not `gradle`. The Kotlin rules match a launcher that starts with `./gradlew`. The C# rules match `dotnet` only, and a quoted verb or a global option before the verb is not covered.
 
 ### Shared directories
 
@@ -332,7 +346,7 @@ only for the roles whose edit mode is `ask`. Claude Code has no such role limit,
 one permission set gives every agent the `Edit` allow for a path with `write = true`. Use
 `write = false` for a read-only external directory in Claude Code.
 
-Codex stays unchanged. Its rules file holds command forbiddens only, so a file-path grant is not
+Codex stays unchanged. Its rules file holds command rules only, so a file-path grant is not
 expressible there.
 
 ### Cost tiers (OpenCode)
@@ -444,7 +458,8 @@ principal's stops. The composer writes a least-privilege OpenCode map for each o
 
 Each map denies edits outside the role's iteration directory. Each map denies `webfetch` and
 `websearch`. The watchdog's bash map allows only its two `agentic-director` monitors and one
-`herdr pane read`. The composer denies every other command to it. The director's bash map allows
+`herdr pane read`. The composer denies every other command to it, except a language pack's ask,
+so the four Kotlin write flags prompt there. The director's bash map allows
 the commands that its role file names: read-only git, the worktree lifecycle, and herdr session
 commands. Anything its role file does not name prompts or denies.
 
@@ -536,6 +551,7 @@ OpenCode uses the last rule that matches, so the order of each map is the contra
 "*": "deny"                      the default for a read-only role
 "git status": "allow", ...       shared read commands
 "./gradlew check *": "allow", ...  project check grants
+"./gradlew* -M*": "deny", ...    the Kotlin write rules: asks for writers, denies here
 "./gradlew* w *": "deny", ...    Kotlin, Rust and C# rules
 "git *--no-ver*": "deny", ...    shared denies
 "git push*": "deny"              read-only roles cannot stage, commit or push
@@ -615,13 +631,22 @@ supported use. Each checkout runs its own composer.
 
 ### Limits
 
-The rules match the command text. Shell quoting, `sh -c` and `git -C` reach the same programs.
-A check grant runs repository code, so a read-only role can run code that it wrote in its
-iteration directory. Gradle runs abbreviated task names, so `./gradlew check pTML` passes the
-publish deny. Branch protection on the host and the watchdog are the real limits.
+The rules match the command text. Shell quoting, `sh -c` and `git -C` reach the same
+programs. A check grant runs repository code, so a read-only role can run code that it
+wrote in its iteration directory. Gradle runs abbreviated task names, so `./gradlew check
+pTML` passes the publish deny. The pack matches named options on a `./gradlew` launcher
+only, so `--refresh-keys`, `--export-keys`, a `gradle.properties` mode, and `GRADLE_OPTS`
+sit outside them. Branch protection on the host and the watchdog are the real limits.
 
 Answer OpenCode prompts with "once". An "always" reply overrides a deny for the rest of the
 session.
+
+The Language rules table names the flags that stop the command before it runs: the Prompt column
+prompts, the denied columns block. Whether a subagent's prompt reaches you is unverified, so
+run these flags from the principal. OpenCode binds `down` to `session.child.first`, the subagent
+picker, and `return` to `composer.subagent.select`, the child session. A read-only role gets no
+ask in OpenCode. A watched session can answer that stop itself, and `extra_forbidden` is how you
+add a Gradle stop. Whether a prompt auto-denies in a headless `opencode run` stays unverified.
 
 ## Reference check (`scripts/check_references.py`)
 
@@ -677,7 +702,7 @@ and asks the engine. The request holds a `Bash` command, a file path, or the arg
 
 | Engine verdict | Hook decision | Effect |
 |---|---|---|
-| `once` | `allow` | This one call runs without a prompt. |
+| `once` | `allow` | This one call runs without a prompt if no settings deny or ask rule matches it. |
 | `stop` | `ask` | The normal permission prompt, with the stop kind and detail as its reason. |
 | `deny` | `deny` | The call is refused (only for the project's `deny` list). |
 

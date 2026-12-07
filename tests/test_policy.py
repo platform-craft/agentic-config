@@ -1,5 +1,7 @@
 import datetime as dt
+import re
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -36,6 +38,46 @@ class PolicyTest(unittest.TestCase):
         p = self.load('extra_forbidden = ["^gh release"]')
         self.assertEqual(p.forbidden, ("^gh release",))
         self.assertEqual(p.mode, "denylist")
+
+    def test_docs_extra_forbidden_recipe(self):
+        text = (Path(__file__).resolve().parent.parent / "docs" / "usage.md").read_text(encoding="utf-8")
+        line = next(candidate for candidate in text.splitlines() if candidate.startswith("extra_forbidden = ["))
+        pattern = tomllib.loads(line)["extra_forbidden"][0]
+        rx = re.compile(pattern)
+        for cmd in (
+            "./gradlew check -Msha256",
+            "./gradlew check -M=sha256",
+            "./gradlew check -M sha256",
+            "./gradlew check --M sha256",
+            "./gradlew check --M=sha256",
+            "./gradlew check -write-locks",
+            "./gradlew check --write-locks",
+            "./gradlew check -update-locks a:b",
+            "./gradlew check --update-locks a:b",
+            "./gradlew check -write-verification-metadata sha256",
+            "./gradlew check --write-verification-metadata sha256",
+            "./gradlew check -F off",
+            "./gradlew check --F off",
+            "./gradlew check -Foff",
+            "./gradlew check -dependency-verification off",
+            "./gradlew check --dependency-verification=off",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(rx.search(cmd))
+        for cmd in (
+            "./gradlew check",
+            "./gradlew build -x test",
+            "./gradlew :app:test -i",
+            "./gradlew check --tests com.x.Foo-Method",
+            "./gradlew check -PmyFlag=1",
+            "./gradlew check -m",
+            "./gradlew check --offline",
+            "./gradlew check -Dorg.gradle.x=1",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(rx.search(cmd))
+        project = "extra_forbidden = [" + chr(39) + pattern + chr(39) + "]"
+        self.assertEqual(self.load(project).forbidden, (pattern,))
 
     def test_project_keys(self):
         p = self.load('mode = "allowlist"\nallow = [["git", "status"]]\n')

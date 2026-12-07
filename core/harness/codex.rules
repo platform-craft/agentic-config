@@ -1,4 +1,4 @@
-# Forbidden commands for every Codex session. The strictest matching rule wins.
+# Rules for every Codex session, forbidden or prompt. The strictest matching rule wins.
 # Rules match token prefixes. Later options and abbreviated long options (git accepts `--mir`) are not matched; the watchdog and branch protection cover them.
 
 prefix_rule(
