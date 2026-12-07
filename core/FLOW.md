@@ -47,7 +47,7 @@ Role bodies are harness-neutral and live only in `core/roles/`. Harness files ar
 | Harness | Principal | Spawnable roles |
 |---|---|---|
 | Claude Code | the main session (a subagent cannot spawn) | `.claude/agents/<role>.md` |
-| OpenCode | `principal` (`mode: primary`) | `opencode.jsonc` agents as `mode: subagent` |
+| OpenCode | `principal` (`mode: primary`) | the composed `.opencode/agents/<role>.md` files as `mode: subagent` |
 | Codex | the main session, per `.codex/config.toml` developer instructions | `.codex/agents/<role>.toml` |
 
 Read-only roles write only their own files in the iteration directory they were handed. They never write to a scratch, temp, or shared directory. They never run `git push`, `git commit`, or host API calls. A read-only role then changes nothing outside its own files there. Credentials come from the environment, never committed config. A committed credential leaks.

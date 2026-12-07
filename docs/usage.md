@@ -219,7 +219,7 @@ prompts for routine checks. The composer writes each target file from the shared
 | Target | File | What the composer owns |
 |---|---|---|
 | `claude` | `.claude/settings.json` | `permissions.allow`, `ask`, `deny` and `additionalDirectories`, and `attribution`. It keeps every other key. |
-| `opencode` | `.opencode/opencode.json` | The whole file: one permission map for each role, and the cost tiers. |
+| `opencode` | `.opencode/opencode.json`, `.opencode/agents/<role>.md` | The whole file: one permission map for each role, and the cost tiers. Each role wrapper holds its description, `mode: subagent`, and the body of the matching Claude wrapper. |
 | `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden prefix rules. |
 | `antigravity` | `.agents/rules/agentic-flow.md` | The whole file: one always-on rules file that points at the shared flow. |
 
@@ -494,7 +494,7 @@ activate `.agentic/upstream`:
 
 ```
 $ python3 <agentic-config>/scripts/compose_harness.py
-compose_harness: 3 files, 3 written
+compose_harness: 41 files, 41 written
 ```
 
 This repository composes both harnesses. Its `[harness]` table lists
@@ -569,6 +569,26 @@ other needed settings, delete the unmarked file, and rerun the composer. The
 [Codex subagent documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents) describes
 model selection. A marked file follows normal drift checks and repair.
 
+With `opencode` in `[harness].targets`, the composer also writes `.opencode/agents/<role>.md`. The set
+is the `.claude/agents/` wrappers, minus `principal` and `director`, minus the roles whose `shell` is
+`supervisor` in `core/harness/roles.toml`. A supervisor is a primary or a supervised process, never a
+dispatched subagent, and `default_agent` already selects the principal. Each file holds only
+`description` and `mode: subagent` in its front matter, and the body of the matching Claude wrapper
+under a generated marker. The composer writes the file so a role-list change upstream is drift CI
+catches, not a silent consumer commit.
+
+A normal run and `--check` refuse a same-named file without the marker, before they write anything.
+Move the front matter and body such a file needs to the entry for that role in `opencode.jsonc`, then
+delete it and rerun. For a composed role, the composed file now supplies `prompt`, `mode`,
+`description`, and `tools`, so delete those keys. Keep `model`, `variant`, any deny you still need,
+and repository-specific keys.
+
+Measured with the 1.x templates against OpenCode 2.4.5, the default of `experimental.subagent_depth`
+is 1, so a subagent cannot start a subagent. Dropping `tools.task = false` is your choice. On a
+version with a different default, a subagent can start a subagent, so keep the key there. The
+composer leaves `.opencode/agents/principal.md` hand-written, because `default_agent` selects the
+principal as the primary.
+
 ### Check for drift
 
 CI runs the composer with `--check`. It writes nothing. The composer reports wrapper drift like any other
@@ -577,7 +597,7 @@ output. It prints each file that differs:
 ```
 $ python3 <agentic-config>/scripts/compose_harness.py --check
 drift: .codex/rules/agentic.rules; run scripts/compose_harness.py
-compose_harness: 3 files, 1 drifted
+compose_harness: 41 files, 1 drifted
 ```
 
 | Exit code | Meaning |

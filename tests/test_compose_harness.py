@@ -586,7 +586,7 @@ class ComposeHarnessTest(ComposeCase):
         (self.root / ".opencode").rmdir()
         self.write(".opencode", "a file where a directory belongs")
         self.assertEqual(self.run_main(), 2)
-        self.assertIn(OUTPUTS[1], self.err)
+        self.assertIn(".opencode/agents/", self.err)
         self.assertFalse((self.root / OUTPUTS[0]).exists())
         (self.root / ".opencode").unlink()
         (self.root / OUTPUTS[0]).mkdir(parents=True)
@@ -1164,7 +1164,7 @@ class TierTest(ComposeCase):
                 (self.root / name).unlink()
         self.write("opencode.jsonc", '{"agent": {"implementer": {"model": "openai/x"}},'
                                      ' "provider": {"openrouter": {"options": {"x": 1}}}}')
-        self.write(".opencode/agents/implementer.md", "---\nmodel: openai/x\n---\nbody\n")
+        self.write(".opencode/agent/implementer.md", "---\nmodel: openai/x\n---\nbody\n")
         self.composed(harness=HARNESS + TIERS)
 
     def test_owned_file_takes_only_composer_content(self):
@@ -1547,6 +1547,203 @@ class CodexWrappersTest(ComposeCase):
         self.assertEqual(self.run_main(harness=self.CODEX_ONLY), 2)
         self.assertIn(self.REVIEWER, self.err)
         self.assertFalse((self.root / OUTPUTS[2]).exists())
+
+
+class OpenCodeWrappersTest(ComposeCase):
+    """The OpenCode half of the wrapper pair: a .opencode/agents wrapper for every dispatchable role."""
+
+    OPENCODE_ONLY = HARNESS.replace('"claude", "opencode", "codex"', '"opencode"')
+    REVIEWER = ".opencode/agents/reviewer.md"
+
+    def expected_roles(self):
+        """The dispatchable role set: the .claude/agents wrappers minus unwrapped and supervisor roles."""
+        roles = tomllib.loads(
+            (REPO / "core/harness/roles.toml").read_text(encoding="utf-8"),
+        )["roles"]
+        supervisors = {
+            name for name, spec in roles.items() if spec.get("shell") == "supervisor"
+        }
+        return {
+            p.stem
+            for p in (REPO / ".claude/agents").glob("*.md")
+            if p.stem not in compose_harness.UNWRAPPED and p.stem not in supervisors
+        }
+
+    def test_content_role_set_frontmatter_and_consumer_rewrite(self):
+        self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 0, self.err)
+        wrappers = self.root / ".opencode/agents"
+        self.assertEqual(
+            {p.name for p in wrappers.iterdir()},
+            {role + ".md" for role in self.expected_roles()},
+        )
+        self.assertEqual(
+            {p.name for p in wrappers.iterdir()},
+            {
+                "architect-planner.md",
+                "architect-reviewer.md",
+                "architect.md",
+                "bug-squasher.md",
+                "documenter.md",
+                "implementer.md",
+                "performance-reviewer.md",
+                "ponytail-auditor.md",
+                "review-defender.md",
+                "reviewer-light.md",
+                "reviewer.md",
+                "security-reviewer.md",
+            },
+        )
+        text = (self.root / self.REVIEWER).read_text(encoding="utf-8")
+        lines = text.split("\n")
+        self.assertEqual(lines[0], "---")
+        self.assertEqual(lines[2], "mode: subagent")
+        self.assertEqual(lines[3], "---")
+        self.assertEqual(lines[4], "")
+        self.assertEqual(lines[5], compose_harness.OPENCODE_MARKER)
+        source = (REPO / ".claude/agents" / "reviewer.md").read_text(encoding="utf-8")
+        src_desc = next(
+            line.split("description:", 1)[1].strip()
+            for line in source.split("\n")
+            if line.startswith("description:")
+        )
+        self.assertEqual(json.loads(lines[1].split("description: ", 1)[1]), src_desc)
+        self.assertIn("`.agentic/upstream/core/roles/reviewer.md`", text)
+        self.assertNotIn("`core/", text)
+        harness = compose_harness.load_harness(self.root, date.today())
+        own = next(
+            o
+            for o in compose_harness.compose_wrappers(REPO, harness)
+            if o.path == self.REVIEWER
+        )
+        self.assertIn("`core/roles/reviewer.md`", own.text)
+
+    def test_no_opencode_agents_for_other_targets_or_no_table(self):
+        for harness in (
+            HARNESS.replace('"claude", "opencode", "codex"', '"claude"'),
+            HARNESS.replace('"claude", "opencode", "codex"', '"codex"'),
+            "",
+        ):
+            with self.subTest(harness=harness[:20]):
+                self.assertEqual(self.run_main(harness=harness), 0, self.err)
+                self.assertFalse((self.root / ".opencode/agents").exists())
+
+    def test_drift_repair_and_consumer_only_file(self):
+        self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 0, self.err)
+        path = self.root / self.REVIEWER
+        original = path.read_text(encoding="utf-8")
+        path.write_text(original + "# changed\n", encoding="utf-8")
+        self.write(".opencode/agents/custom.md", "---\nmode: subagent\n---\nmine\n")
+        self.assertEqual(self.run_main("--check", harness=self.OPENCODE_ONLY), 1)
+        self.assertIn("drift: " + self.REVIEWER, self.err)
+        self.assertEqual(path.read_text(encoding="utf-8"), original + "# changed\n")
+        self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 0, self.err)
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+        self.assertEqual(
+            (self.root / ".opencode/agents/custom.md").read_text(encoding="utf-8"),
+            "---\nmode: subagent\n---\nmine\n",
+        )
+        path.unlink()
+        self.assertEqual(self.run_main("--check", harness=self.OPENCODE_ONLY), 1)
+        self.assertIn("drift: " + self.REVIEWER, self.err)
+
+    def test_unmarked_file_refused_before_any_output_is_written(self):
+        self.write(self.REVIEWER, "---\nmodel: openai/x\n---\nbody\n")
+        for args in (("--check",), ()):
+            self.assertEqual(self.run_main(*args, harness=self.OPENCODE_ONLY), 2)
+            for expected in (
+                self.REVIEWER,
+                "unmarked",
+                "opencode.jsonc",
+                "delete",
+                "rerun",
+            ):
+                self.assertIn(expected, self.err)
+            self.assertEqual(
+                (self.root / self.REVIEWER).read_text(encoding="utf-8"),
+                "---\nmodel: openai/x\n---\nbody\n",
+            )
+            self.assertFalse((self.root / OUTPUTS[1]).exists())
+            self.assertFalse((self.root / ".claude").exists())
+        body = "keep this line\n"
+        quoted = "---\nmode: subagent\n---\n" + body + compose_harness.OPENCODE_MARKER + "\n"
+        self.write(self.REVIEWER, quoted)
+        for args in (("--check",), ()):
+            self.assertEqual(self.run_main(*args, harness=self.OPENCODE_ONLY), 2)
+            self.assertIn("unmarked", self.err)
+            self.assertEqual((self.root / self.REVIEWER).read_text(encoding="utf-8"), quoted)
+            self.assertFalse((self.root / OUTPUTS[1]).exists())
+        marked = "---\nmode: subagent\n---\n\n" + compose_harness.OPENCODE_MARKER + "\n" + body
+        self.write(self.REVIEWER, marked)
+        self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 0, self.err)
+        self.assertNotEqual((self.root / self.REVIEWER).read_text(encoding="utf-8"), marked)
+
+    def test_symlink_and_non_regular_destination_are_refused(self):
+        (self.root / ".opencode/agents").mkdir(parents=True)
+        path = self.root / self.REVIEWER
+        path.symlink_to(self.root / "missing")
+        for args in (("--check",), ()):
+            self.assertEqual(self.run_main(*args, harness=self.OPENCODE_ONLY), 2)
+            self.assertIn(self.REVIEWER, self.err)
+        path.unlink()
+        path.mkdir()
+        self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 2)
+        self.assertIn(self.REVIEWER, self.err)
+        self.assertFalse((self.root / OUTPUTS[1]).exists())
+
+    def test_own_tree_generated_text_matches_tracked_files(self):
+        harness = compose_harness.load_harness(REPO, date.today())
+        own = [
+            o
+            for o in compose_harness.compose_wrappers(REPO, harness)
+            if o.path.startswith(".opencode/agents/")
+        ]
+        self.assertEqual(
+            {o.path.rsplit("/", 1)[-1] for o in own},
+            {role + ".md" for role in self.expected_roles()},
+        )
+        for o in own:
+            self.assertEqual(
+                o.text, (REPO / o.path).read_text(encoding="utf-8"), o.path,
+            )
+
+    def test_check_passes_with_generated_files_on_disk(self):
+        self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 0, self.err)
+        self.assertEqual(
+            self.run_main("--check", harness=self.OPENCODE_ONLY), 0, self.err,
+        )
+
+    def test_roles_template_without_roles_table_fails_closed(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        templates = Path(d.name)
+        (templates / "roles.toml").write_text("[shared]\nmax_age_days = 14\n", encoding="utf-8")
+        original = compose_harness.TEMPLATES
+        compose_harness.TEMPLATES = templates
+        self.addCleanup(setattr, compose_harness, "TEMPLATES", original)
+        self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 2)
+        self.assertIn("core/harness template: missing entry 'roles'", self.err)
+        self.assertFalse((self.root / self.REVIEWER).exists())
+
+    def test_broken_front_matter_description_is_refused(self):
+        agents = self.root / "upstream/.claude/agents"
+        agents.mkdir(parents=True)
+        wrapper = agents / "reviewer.md"
+        cases = (
+            '---\nname: reviewer\ndescription: "Reviewer"\ntools: [Read]\n---\nbody\n',
+            "---\nname: reviewer\ndescription: |\n  Reviewer\ntools: [Read]\n---\nbody\n",
+            "---\nname: reviewer\ndescription: >\n  Reviewer\ntools: [Read]\n---\nbody\n",
+            "---\nname: reviewer\ndescription: Reviewer # keep\ntools: [Read]\n---\nbody\n",
+            "---\nname: reviewer\ndescription: Reviewer\n  more\ntools: [Read]\n---\nbody\n",
+            "---\nname: reviewer\ntools: [Read]\n---\nbody\n",
+        )
+        with unittest.mock.patch.object(compose_harness, "UPSTREAM_AGENTS", agents):
+            for content in cases:
+                with self.subTest(content=content):
+                    wrapper.write_text(content, encoding="utf-8")
+                    self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 2)
+                    self.assertIn("description must be one plain line", self.err)
+                    self.assertIn("upstream/.claude/agents/reviewer.md", self.err)
+                    self.assertFalse((self.root / self.REVIEWER).exists())
 
 
 class AntigravityTest(ComposeCase):
