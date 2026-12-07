@@ -1,0 +1,42 @@
+# C# rules for dotnet, composed when .agentic/agentic.toml lists csharp.
+# A NuGet source, push or delete changes where packages come from or go to. Order: scripts/compose_harness.py.
+# The rules match the dotnet command text. A quoted verb or a global option before the verb is not covered.
+[shell]
+deny = [
+  # Every nuget write subcommand. locals and verify only read, so they stay allowed.
+  "dotnet nuget push *", "dotnet nuget delete *", "dotnet nuget add *", "dotnet nuget remove *",
+  "dotnet nuget update *", "dotnet nuget enable *", "dotnet nuget disable *",
+  "dotnet nuget trust *", "dotnet nuget sign *",
+  # A one-off source, config file or package folder changes where packages come from without a config edit.
+  "dotnet* --source*", "dotnet* --add-source*", "dotnet* --configfile*", "dotnet* --packages*",
+  "dotnet restore* -s *", "dotnet add* -s *", "dotnet package add* -s *",
+  # MSBuild property names are not case sensitive, so each has a lowercase form too.
+  "dotnet* *RestoreSources*", "dotnet* *restoresources*",
+  "dotnet* *NuGetPackageRoot*", "dotnet* *nugetpackageroot*",
+  "dotnet* *RestoreConfigFile*", "dotnet* *restoreconfigfile*",
+  "dotnet* *RestorePackagesPath*", "dotnet* *restorepackagespath*",
+  "dotnet* *RestoreAdditionalProjectSources*", "dotnet* *restoreadditionalprojectsources*",
+  "dotnet* *RestoreFallbackFolders*", "dotnet* *restorefallbackfolders*",
+]
+
+# Claude Code checks deny before ask. Adding a package or tool changes what the build runs, so it asks.
+# "dotnet package add" is the .NET 10 form of "dotnet add package".
+[claude]
+ask = [
+  "dotnet add package *", "dotnet add * package *", "dotnet package add *",
+  "dotnet tool install *", "dotnet tool update *", "dotnet tool restore *", "dotnet new install *",
+]
+
+# OpenCode uses the last match. Read-only roles get every entry here as deny.
+[opencode.tail]
+"dotnet add package *" = "ask"
+"dotnet add * package *" = "ask"
+"dotnet package add *" = "ask"
+"dotnet tool install *" = "ask"
+"dotnet tool update *" = "ask"
+"dotnet tool restore *" = "ask"
+"dotnet new install *" = "ask"
+
+[opencode]
+# Read-only roles only. A writing role's pack or publish uses the user's credentials.
+reader_deny = ["dotnet pack *", "dotnet publish *"]

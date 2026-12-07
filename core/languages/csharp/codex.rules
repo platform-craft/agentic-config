@@ -1,0 +1,57 @@
+# C# rules for dotnet, composed when .agentic/agentic.toml lists csharp. Codex matches the first words only.
+prefix_rule(
+    pattern = ["dotnet", "nuget", ["push", "delete", "add", "remove", "update", "enable", "disable", "trust", "sign"]],
+    decision = "forbidden",
+    justification = "A NuGet push, delete or config change moves where packages come from or go to.",
+    match = ["dotnet nuget push a.nupkg", "dotnet nuget delete x 1.0.0", "dotnet nuget add source https://example.test/v3/index.json"],
+    not_match = ["dotnet nuget locals all --list", "dotnet build CsharpUtils.slnx"],
+)
+
+prefix_rule(
+    pattern = ["dotnet", "restore", ["--source", "-s", "--configfile", "--packages"]],
+    decision = "forbidden",
+    justification = "A one-off source, config file or package folder changes where packages come from.",
+    match = ["dotnet restore --source https://example.test/v3/index.json"],
+    not_match = ["dotnet restore CsharpUtils.slnx"],
+)
+
+prefix_rule(
+    pattern = ["dotnet", ["build", "test", "pack", "publish"], ["--source", "--configfile", "--packages"]],
+    decision = "forbidden",
+    justification = "A one-off source, config file or package folder changes where packages come from.",
+    match = ["dotnet build --source https://example.test/v3/index.json"],
+    not_match = ["dotnet test CsharpUtils.slnx --no-build"],
+)
+
+# Codex rules support prompt, so adding a package or a tool asks instead of being forbidden.
+prefix_rule(
+    pattern = ["dotnet", "add", "package"],
+    decision = "prompt",
+    justification = "Adding a package changes what the build runs.",
+    match = ["dotnet add package Foo"],
+    not_match = ["dotnet add reference a.csproj", "dotnet build CsharpUtils.slnx"],
+)
+
+prefix_rule(
+    pattern = ["dotnet", "package", "add"],
+    decision = "prompt",
+    justification = "Adding a package changes what the build runs.",
+    match = ["dotnet package add Foo"],
+    not_match = ["dotnet package list"],
+)
+
+prefix_rule(
+    pattern = ["dotnet", "tool", ["install", "update", "restore"]],
+    decision = "prompt",
+    justification = "A tool runs code with the user's rights.",
+    match = ["dotnet tool install -g x --version 1.0.0", "dotnet tool restore"],
+    not_match = ["dotnet tool list"],
+)
+
+prefix_rule(
+    pattern = ["dotnet", "new", "install"],
+    decision = "prompt",
+    justification = "A template pack runs code with the user's rights.",
+    match = ["dotnet new install Foo.Templates"],
+    not_match = ["dotnet new list"],
+)
