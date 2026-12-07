@@ -44,7 +44,7 @@ A new analyzer violation in a touched file is a stop. The profile names the file
 
 - A `PackageReference` with a floating version, a range, or a version outside central package management.
 - A new package source, or a source mapping that lets a private package id resolve on a public feed. A near-miss package id is a typosquat.
-- A script or CI step that sets a one-off source or package folder, such as `dotnet restore --source`, `--configfile`, `--packages`, `-p:RestoreSources`, or `-p:NuGetPackageRoot`. The harness denies these in an agent session. A script still needs review.
+- A script or CI step that sets a one-off source or package folder, such as `dotnet restore --source`, `--configfile`, `--packages`, `-p:RestoreSources`, `-p:NuGetPackageRoot`, `-p:RestoreConfigFile`, `-p:RestorePackagesPath`, `-p:RestoreAdditionalProjectSources`, or `-p:RestoreFallbackFolders`. The harness denies these in an agent session, in PascalCase or lowercase. A mixed-case spelling such as `RESTORESOURCES` is not matched. A script still needs review.
 - A change to `NuGet.Config`, `Directory.Packages.props`, or a lock file without a manifest change that explains it. The diff names what moved, transitive packages included.
 - A new or changed MSBuild file, target, or task that runs a command, downloads a file, or reads an environment variable. This covers `Directory.Build.props`, `Directory.Build.targets`, `*.csproj`, `*.targets`, and `*.props`.
 - A new Roslyn analyzer or source generator reference. It runs code in the compiler at build time.
