@@ -638,6 +638,7 @@ class ComposeHarnessTest(ComposeCase):
 class McpGrantsTest(ComposeCase):
     SERVERS = 'mcp_servers = ["gitea", "metrics.api"]\n'
     GRANTS = '\n[harness.mcp_grants]\nprincipal = ["gitea"]\nreviewer = ["metrics.api"]\n'
+    DENIES = '\n[harness.mcp_denies]\ngitea = ["commit_write", "delete_file"]\n'
 
     def test_role_permissions_and_consumer_owned_role(self):
         self.write("opencode.jsonc", '{"agent":{"custom":{"tools":{"gitea_*":true}}}}')
@@ -651,6 +652,19 @@ class McpGrantsTest(ComposeCase):
         self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS + self.GRANTS), 0, self.err)
         self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), 1)
 
+    def test_granted_role_gets_allow_then_per_tool_denies(self):
+        _, roles = self.composed(harness=HARNESS + self.SERVERS + self.GRANTS + self.DENIES)
+        principal = roles["principal"]
+        keys = list(principal)
+        allow = keys.index("gitea_*")
+        self.assertEqual(principal["gitea_*"], "allow")
+        self.assertEqual(keys[allow + 1:allow + 3], ["gitea_commit_write", "gitea_delete_file"])
+        self.assertEqual(principal["gitea_commit_write"], "deny")
+        self.assertEqual(principal["gitea_delete_file"], "deny")
+        self.assertEqual(opencode(principal, "gitea_commit_write"), "deny")
+        self.assertEqual(opencode(principal, "gitea_delete_file"), "deny")
+        self.assertEqual(opencode(principal, "gitea_pull_request_write"), "allow")
+
     ALIASES = '\n[harness.opencode_mcp_aliases]\ngitea = ["gitea-mcp", "git.host"]\n'
 
     def test_alias_gets_the_grant_and_deny_of_its_server(self):
@@ -659,6 +673,26 @@ class McpGrantsTest(ComposeCase):
             self.assertEqual(roles["principal"][key], "allow")
             self.assertEqual(roles["reviewer"][key], "deny")
             self.assertEqual(roles["implementer"][key], "deny")
+
+    def test_alias_gets_the_per_tool_denies_of_its_server(self):
+        _, roles = self.composed(harness=HARNESS + self.SERVERS + self.GRANTS + self.ALIASES + self.DENIES)
+        principal = roles["principal"]
+        for prefix in ("gitea", "gitea-mcp", "git_host"):
+            with self.subTest(prefix=prefix):
+                keys = list(principal)
+                allow = keys.index(prefix + "_*")
+                self.assertEqual(principal[prefix + "_*"], "allow")
+                self.assertEqual(keys[allow + 1:allow + 3], [prefix + "_commit_write", prefix + "_delete_file"])
+                self.assertEqual(principal[prefix + "_commit_write"], "deny")
+                self.assertEqual(principal[prefix + "_delete_file"], "deny")
+
+    def test_role_without_the_grant_keeps_only_the_wildcard_deny(self):
+        _, roles = self.composed(harness=HARNESS + self.SERVERS + self.GRANTS + self.DENIES)
+        for role in ("reviewer", "implementer"):
+            with self.subTest(role=role):
+                self.assertEqual(roles[role]["gitea_*"], "deny")
+                for tool in ("commit_write", "delete_file"):
+                    self.assertNotIn("gitea_" + tool, roles[role])
 
     def test_alias_changes_no_claude_output(self):
         def claude_files():
@@ -689,6 +723,33 @@ class McpGrantsTest(ComposeCase):
         for block, needle in cases:
             with self.subTest(block=block):
                 self.assert_fails(harness=HARNESS + self.SERVERS + block, needle=needle)
+
+    def test_invalid_denies_fail_without_writes(self):
+        self.assert_fails(harness=HARNESS + self.SERVERS + 'mcp_denies = ["commit_write"]\n',
+                          needle="mcp_denies: must be a table")
+        table = "\n[harness.mcp_denies]\n"
+        shape = "must be a non-empty list of tool names"
+        cases = (
+            (table + 'other = ["x"]\n', "other: undeclared server"),
+            (table + 'gitea = "commit_write"\n', shape),
+            (table + "gitea = []\n", shape),
+            (table + "gitea = [1]\n", shape),
+            (table + 'gitea = ["commit*write"]\n', "bad tool name 'commit*write'"),
+            (table + 'gitea = ["commit.write"]\n', "bad tool name 'commit.write'"),
+            (table + 'gitea = ["commit-write"]\n', "bad tool name 'commit-write'"),
+            (table + 'gitea = ["Commit"]\n', "bad tool name 'Commit'"),
+            (table + 'gitea = ["commit_write", "commit_write"]\n', "duplicate tool 'commit_write'"),
+        )
+        for block, needle in cases:
+            with self.subTest(block=block):
+                self.assert_fails(harness=HARNESS + self.SERVERS + self.GRANTS + block, needle=needle)
+        self.assert_fails(harness=HARNESS + self.SERVERS + self.GRANTS + self.ALIASES + table
+                          + 'gitea-mcp = ["x"]\n',
+                          needle="gitea-mcp: is an alias of gitea")
+
+    def test_deny_of_a_server_no_role_holds_is_a_problem(self):
+        self.assert_fails(harness=HARNESS + self.SERVERS + '\n[harness.mcp_denies]\n"metrics.api" = ["query"]\n',
+                          needle="metrics.api: no [harness.mcp_grants] role holds it")
 
     def test_alias_is_a_server_name_in_the_source_check(self):
         self.write(".opencode/agents/custom.md", '---\nname: custom\n"description": git.host\n---\n')
@@ -778,6 +839,35 @@ class McpGrantsTest(ComposeCase):
                 self.assertIn("MCP server is hand-set", self.err)
                 (self.root / path).unlink()
 
+    def test_mcp_key_colliding_with_an_existing_permission_key_fails(self):
+        shared = (HARNESS + 'mcp_servers = ["external"]\n' + SHARED
+                  + '\n[harness.mcp_grants]\nprincipal = ["external"]\nimplementer = ["external"]\n'
+                  + '\n[harness.mcp_denies]\nexternal = ["directory"]\n')
+        self.assert_fails(harness=shared, needle=(
+            (".opencode/opencode.json agent.principal: mcp key 'external_directory'"
+             " collides with the existing permission key"),
+            (".opencode/opencode.json agent.implementer: mcp key 'external_directory'"
+             " collides with the existing permission key")))
+        autonomous = (HARNESS + 'autonomous = true\nmcp_servers = ["doom"]\n'
+                      + '\n[harness.mcp_grants]\ndirector = ["doom"]\n'
+                      + '\n[harness.mcp_denies]\ndoom = ["loop"]\n')
+        self.assert_fails(harness=autonomous,
+                          needle=".opencode/opencode.json agent.director: mcp key 'doom_loop'"
+                                 " collides with the existing permission key")
+
+    def test_non_colliding_mcp_tool_name_still_composes(self):
+        harness = (HARNESS + 'mcp_servers = ["external"]\n' + SHARED
+                   + '\n[harness.mcp_grants]\nprincipal = ["external"]\n'
+                   + '\n[harness.mcp_denies]\nexternal = ["query"]\n')
+        _, roles = self.composed(harness=harness)
+        principal = roles["principal"]
+        keys = list(principal)
+        allow = keys.index("external_*")
+        self.assertEqual(principal["external_*"], "allow")
+        self.assertEqual(keys[allow + 1:allow + 2], ["external_query"])
+        self.assertEqual(principal["external_query"], "deny")
+        self.assertEqual(opencode(principal, "external_query"), "deny")
+
     def test_claude_wrapper_grants_and_removal(self):
         harness = HARNESS + self.SERVERS + self.GRANTS
         self.assertEqual(self.run_main(harness=harness), 0, self.err)
@@ -829,6 +919,43 @@ class McpGrantsTest(ComposeCase):
             self.assertEqual(self.run_main(harness=harness), 0, self.err)
             self.assertEqual(self.run_main("--check", harness=harness), 0, self.err)
             self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), 1)
+
+    OWN_TOOLS = ("create_or_update_file", "delete_file", "commit_write", "branch_write", "tag_write",
+                 "package_write", "release_write", "repo_write", "create_organization",
+                 "actions_run_write", "actions_config_write", "wiki_write", "project_write", "notification_write")
+
+    def test_own_composed_map_denies_the_named_tools(self):
+        roles = {role: v["permission"] for role, v in
+                 json.loads((REPO / ".opencode/opencode.json").read_text(encoding="utf-8"))["agent"].items()}
+        for role in ("principal", "director"):
+            with self.subTest(role=role):
+                grant = roles[role]
+                for prefix in ("gitea", "gitea-mcp"):
+                    keys = list(grant)
+                    allow = keys.index(prefix + "_*")
+                    self.assertEqual(grant[prefix + "_*"], "allow")
+                    self.assertEqual(keys[allow + 1:allow + 1 + len(self.OWN_TOOLS)],
+                                     [prefix + "_" + tool for tool in self.OWN_TOOLS])
+                    for tool in self.OWN_TOOLS:
+                        self.assertEqual(grant[prefix + "_" + tool], "deny")
+                        self.assertEqual(opencode(grant, prefix + "_" + tool), "deny")
+                self.assertEqual(opencode(grant, "gitea_pull_request_write"), "allow")
+                self.assertEqual(opencode(grant, "gitea-mcp_pull_request_write"), "allow")
+        reader = roles["reviewer"]
+        self.assertEqual(reader["gitea_*"], "deny")
+        self.assertEqual(reader["gitea-mcp_*"], "deny")
+        for prefix in ("gitea", "gitea-mcp"):
+            for tool in self.OWN_TOOLS:
+                self.assertNotIn(prefix + "_" + tool, reader)
+
+        def actions(value):
+            if isinstance(value, dict):
+                return {a for v in value.values() for a in actions(v)}
+            return {value}
+
+        for role, grant in roles.items():
+            with self.subTest(role=role):
+                self.assertNotIn("ask", actions(grant))
 
 
 class SharedDirsTest(ComposeCase):

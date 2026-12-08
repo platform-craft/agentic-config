@@ -47,6 +47,13 @@ decision_records = ["docs/adr/*"]
 principal = ["gitea"]
 director = ["gitea"]
 
+[harness.mcp_denies]
+gitea = [
+  "create_or_update_file", "delete_file", "commit_write", "branch_write", "tag_write",
+  "package_write", "release_write", "repo_write", "create_organization",
+  "actions_run_write", "actions_config_write", "wiki_write", "project_write", "notification_write",
+]
+
 # Other names under which OpenCode registers a declared server (docs/usage.md "MCP server grants").
 [harness.opencode_mcp_aliases]
 gitea = ["gitea-mcp"]

@@ -430,8 +430,43 @@ OpenCode denies each declared server for shared roles without a grant. A declare
 letters, digits, dot, underscore, or hyphen. OpenCode replaces dots with underscores in tool names.
 The composer rejects duplicate names and names with overlapping sanitized prefixes.
 
+Deny the named tools of a granted server in `[harness.mcp_denies]`. Each key is a declared server
+name. Each value is a non-empty list of tool names:
+
+```toml
+[harness.mcp_denies]
+gitea = ["commit_write"]
+```
+
+The denies reach every role that holds the grant for that server. A per-role list is not a feature.
+
+The composer emits the `<name>_*` key set to `allow` for each granted role. It emits one
+`<name>_<tool>` key set to `deny` after that key, per named tool, in configuration order. OpenCode
+takes the last matching rule, so each deny wins over the allow. A role without the grant is
+unchanged: one `<name>_*` key set to `deny`, no per-tool keys.
+
+The key changes OpenCode output only. The Claude wrapper keeps `mcp__<server>__*` in its allowlist,
+because that harness prompts per call. Codex is unchanged.
+
+The composer validates each entry and stops with an error on:
+
+- `mcp_denies` is not a table
+- a key that is an alias name or an undeclared server name
+- a value that is not a non-empty list of tool names
+- a tool name outside `[a-z][a-z0-9_]*`
+- a duplicate tool under one server
+- a server that no role of `[harness.mcp_grants]` holds
+- a generated MCP key that equals an existing permission key in a role map
+
+The error names the colliding key and the role, and the run writes nothing. A deny that lands
+before the wildcard allow does nothing, and the key it replaces loses its meaning.
+
 A name must equal the name under which each harness registers the server. A mismatch is silent: no
 grant and no deny applies. The composer cannot see the registered names.
+
+The composer cannot see the tools of a running server, so two cases deny nothing. The composer
+accepts a tool name the server does not expose. A server that holds a grant but appears in no row
+of the table denies nothing.
 
 OpenCode can register a server under a second name. List that name in the alias table:
 
@@ -441,8 +476,9 @@ gitea = ["gitea-mcp"]
 ```
 
 Each key is a name in `mcp_servers`. Each value is a non-empty list of other OpenCode names. An alias
-gets the same `allow` or `deny` as its server, here `gitea-mcp_*` as well as `gitea_*`. The name
-rules above also apply to aliases. The table changes no Claude Code or Codex output.
+gets the same `allow` or `deny` as its server, here `gitea-mcp_*` as well as `gitea_*`. The same
+per-tool denies follow each alias prefix: `gitea-mcp_commit_write` denies as `gitea_commit_write`
+does. The name rules above also apply to aliases. The table changes no Claude Code or Codex output.
 
 The composer covers the shared roles and OpenCode principal. Consumer-defined roles and roles in
 global configuration remain the user's choice. User global permissions remain the user's choice.
@@ -596,7 +632,8 @@ Autonomous mode is an accident guard and not a security boundary:
 - An opened role has your network access and the tokens in its environment. It can read or send a
   token. `export -p` and `declare -p` print the environment, and no rule can stop them.
 - Other destructive commands run, such as `git reset --merge` and `rm -vr`.
-- The `gitea` MCP grant includes merge and direct file writes.
+- The `gitea` MCP grant includes merge, because merge lives in the same pull-request tool as
+  creating one. This repository's rule is that the user merges.
 - An opened role can drive other panes and sessions, including answering their prompts. Only role
   text forbids it.
 - `agentic-director watch` judges permission prompts only. These roles raise none for a shell
