@@ -677,6 +677,13 @@ dispatched subagent, and `default_agent` already selects the principal. Each fil
 under a generated marker. The composer writes the file so a role-list change upstream is drift CI
 catches, not a silent consumer commit.
 
+Some machines' global gitignore hides `.opencode/`, and this repository's `.gitignore` shows the
+fix. Un-ignore the folder, ignore its contents, then negate each path the composer writes:
+`!.opencode/`, `.opencode/*`, `!.opencode/agents/`, and `!.opencode/opencode.json`. Those four are
+the OpenCode case, and the set follows `[harness] targets`: **Harness permissions** names the files
+each target writes. FLOW **Configuration levels** owns that rule. A composed file that stays out of
+the commit can pass a working-tree run and fail the gate. **Check for drift** names that gate.
+
 A normal run and `--check` refuse a same-named file without the marker, before they write anything.
 Move the front matter and body such a file needs to the entry for that role in `opencode.jsonc`, then
 delete it and rerun. For a composed role, the composed file now supplies `prompt`, `mode`,
@@ -708,6 +715,13 @@ compose_harness: 41 files, 1 drifted
 
 A `--check` run from a store path covers the consumer wrappers too, as `lib.harnessCheck` does. A
 store copy of this repository holds no `.agentic/upstream` link.
+
+A consumer treats the Nix `lib.harnessCheck` run as its drift gate. The composer compares the files
+on disk under `--root`, which defaults to the current directory. A working-tree run then reports no
+drift while a generated file sits there untracked. When a flake source is under git, Nix puts only
+tracked files in the store copy, so the untracked wrapper fails there. This repository exposes no
+`checks` output. Its gate is the CI working-tree check on a fresh checkout, where git writes only
+tracked files.
 
 The composer treats only the checkout it runs from as its own repository. Running it with `--root` at
 another checkout or worktree of this repository treats that tree as a consumer tree, which is not a
