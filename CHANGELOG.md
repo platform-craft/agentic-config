@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `[harness.opencode_mcp_aliases]` for a server that OpenCode registers under another name. Each alias gets the grants and denies of its server. This repository adds `gitea-mcp` for `gitea`, because the `gitea_*` rules did not match that name.
 - Fix an OpenCode rule that denied every push of a branch name with a slash, such as `feat/x`. OpenCode reads a backslash in a rule as a slash. A push to `heads/<protected branch>` stays denied.
 - Add `[harness] autonomous`. The OpenCode principal, director and writing subagents then run without permission prompts, and every remaining `ask` becomes `deny`. This repository turns it on.
 - Add the C# language pack. It denies `dotnet nuget` write commands and one-off package sources, asks before a package or tool is added, and denies `dotnet pack` and `dotnet publish` for read-only roles.

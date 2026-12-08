@@ -430,6 +430,20 @@ OpenCode denies each declared server for shared roles without a grant. A declare
 letters, digits, dot, underscore, or hyphen. OpenCode replaces dots with underscores in tool names.
 The composer rejects duplicate names and names with overlapping sanitized prefixes.
 
+A name must equal the name under which each harness registers the server. A mismatch is silent: no
+grant and no deny applies. The composer cannot see the registered names.
+
+OpenCode can register a server under a second name. List that name in the alias table:
+
+```toml
+[harness.opencode_mcp_aliases]
+gitea = ["gitea-mcp"]
+```
+
+Each key is a name in `mcp_servers`. Each value is a non-empty list of other OpenCode names. An alias
+gets the same `allow` or `deny` as its server, here `gitea-mcp_*` as well as `gitea_*`. The name
+rules above also apply to aliases. The table changes no Claude Code or Codex output.
+
 The composer covers the shared roles and OpenCode principal. Consumer-defined roles and roles in
 global configuration remain the user's choice. User global permissions remain the user's choice.
 

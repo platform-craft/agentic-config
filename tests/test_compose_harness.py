@@ -651,6 +651,49 @@ class McpGrantsTest(ComposeCase):
         self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS + self.GRANTS), 0, self.err)
         self.assertEqual(self.run_main("--check", harness=HARNESS + self.SERVERS), 1)
 
+    ALIASES = '\n[harness.opencode_mcp_aliases]\ngitea = ["gitea-mcp", "git.host"]\n'
+
+    def test_alias_gets_the_grant_and_deny_of_its_server(self):
+        _, roles = self.composed(harness=HARNESS + self.SERVERS + self.GRANTS + self.ALIASES)
+        for key in ("gitea-mcp_*", "git_host_*"):
+            self.assertEqual(roles["principal"][key], "allow")
+            self.assertEqual(roles["reviewer"][key], "deny")
+            self.assertEqual(roles["implementer"][key], "deny")
+
+    def test_alias_changes_no_claude_output(self):
+        def claude_files():
+            return {p.relative_to(self.root): p.read_bytes() for p in (self.root / ".claude").rglob("*") if p.is_file()}
+
+        self.composed(harness=HARNESS + self.SERVERS + self.GRANTS)
+        before = claude_files()
+        self.composed(harness=HARNESS + self.SERVERS + self.GRANTS + self.ALIASES)
+        self.assertEqual(claude_files(), before)
+
+    def test_invalid_aliases_fail_without_writes(self):
+        table = "\n[harness.opencode_mcp_aliases]\n"
+        shape = "must be a non-empty list of server names"
+        overlap = "duplicate or overlapping sanitized names"
+        cases = (
+            ('opencode_mcp_aliases = ["gitea-mcp"]\n', "opencode_mcp_aliases: must be a table"),
+            (table + 'other = ["x"]\n', "other: undeclared server"),
+            (table + 'gitea = "gitea-mcp"\n', shape),
+            (table + "gitea = []\n", shape),
+            (table + "gitea = [1]\n", shape),
+            (table + 'gitea = ["a*"]\n', shape),
+            (table + 'gitea = ["gitea"]\n', overlap),
+            (table + 'gitea = ["x", "x"]\n', overlap),
+            (table + 'gitea = ["metrics_api"]\n', overlap),
+            (table + 'gitea = ["gitea_mcp"]\n', overlap),
+            (table + 'gitea = ["x"]\n"metrics.api" = ["x_y"]\n', overlap),
+        )
+        for block, needle in cases:
+            with self.subTest(block=block):
+                self.assert_fails(harness=HARNESS + self.SERVERS + block, needle=needle)
+
+    def test_alias_is_a_server_name_in_the_source_check(self):
+        self.write(".opencode/agents/custom.md", '---\nname: custom\n"description": git.host\n---\n')
+        self.assert_fails(harness=HARNESS + self.SERVERS + self.ALIASES, needle="MCP server is hand-set")
+
     def test_no_declarations_adds_no_server_rules(self):
         _, roles = self.composed()
         self.assertNotIn("gitea_*", roles["principal"])

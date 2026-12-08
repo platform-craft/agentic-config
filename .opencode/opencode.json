@@ -252,7 +252,8 @@
           "*": "deny"
         },
         "doom_loop": "deny",
-        "gitea_*": "allow"
+        "gitea_*": "allow",
+        "gitea-mcp_*": "allow"
       }
     },
     "implementer": {
@@ -504,7 +505,8 @@
           "*": "deny"
         },
         "doom_loop": "deny",
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "bug-squasher": {
@@ -756,7 +758,8 @@
           "*": "deny"
         },
         "doom_loop": "deny",
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "documenter": {
@@ -1008,7 +1011,8 @@
           "*": "deny"
         },
         "doom_loop": "deny",
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "reviewer": {
@@ -1160,7 +1164,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "security-reviewer": {
@@ -1312,7 +1317,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "performance-reviewer": {
@@ -1464,7 +1470,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "architect-reviewer": {
@@ -1616,7 +1623,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "architect": {
@@ -1664,7 +1672,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "architect-planner": {
@@ -1711,7 +1720,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "review-defender": {
@@ -1758,7 +1768,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "reviewer-light": {
@@ -1805,7 +1816,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "ponytail-auditor": {
@@ -1852,7 +1864,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     },
     "director": {
@@ -2098,7 +2111,8 @@
         },
         "external_directory": "allow",
         "doom_loop": "deny",
-        "gitea_*": "allow"
+        "gitea_*": "allow",
+        "gitea-mcp_*": "allow"
       }
     },
     "watchdog": {
@@ -2236,7 +2250,8 @@
           "~/.config/opencode/*": "deny",
           "~/.local/share/opencode/*": "deny"
         },
-        "gitea_*": "deny"
+        "gitea_*": "deny",
+        "gitea-mcp_*": "deny"
       }
     }
   }
