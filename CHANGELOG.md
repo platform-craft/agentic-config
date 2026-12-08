@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix an OpenCode rule that denied every push of a branch name with a slash, such as `feat/x`. OpenCode reads a backslash in a rule as a slash. A push to `heads/<protected branch>` stays denied.
+- Add `[harness] autonomous`. The OpenCode principal, director and writing subagents then run without permission prompts, and every remaining `ask` becomes `deny`. This repository turns it on.
 - Add the C# language pack. It denies `dotnet nuget` write commands and one-off package sources, asks before a package or tool is added, and denies `dotnet pack` and `dotnet publish` for read-only roles.
 - Fix Claude Code's deny rule for pushes with colon refspecs.
 - The principal records what each completed task introduced in the changelog.

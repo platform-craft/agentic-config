@@ -272,6 +272,7 @@ decision_records = ["docs/adr/*"]
 | `build` | Command prefixes that only writing roles run without a prompt. |
 | `decision_records` | Paths that the architect can edit. |
 | `shared_dirs` | Directories outside the repository that the composer grants by path, with a read and a write flag per directory. |
+| `autonomous` | `true` composes OpenCode maps that never prompt (see **Autonomous mode**). The default is `false`. |
 
 A grant has two tokens or more. The composer refuses a shell, a wrapper such as `xargs`, and
 inline Python. The grant `["cargo", "test", "--locked"]` becomes `cargo test --locked *`. It
@@ -463,6 +464,8 @@ so the four Kotlin write flags prompt there. The director's bash map allows
 the commands that its role file names: read-only git, the worktree lifecycle, and herdr session
 commands. Anything its role file does not name prompts or denies.
 
+**Autonomous mode** changes the director map and turns the watchdog's prompts into denies.
+
 Claude Code permissions apply to the whole session and every subagent, so these roles get no
 per-role Claude map. The director is a primary, never a Claude subagent, so it stays unwrapped for
 consumers (see the wrapper rule in **Reference check**). Models for both roles stay in your root
@@ -501,6 +504,87 @@ approximating:
 - Cost tiers. Tiers apply to OpenCode only. Antigravity adds nothing new.
 - Workflows. Not written, and not a gap: workflows are deprecated and Agent skills are the
   successor (https://www.antigravity.google/docs/ide/workflows).
+
+### Autonomous mode
+
+Use autonomous mode when you want to review pull requests and not permission prompts. Add one key
+under `[harness]`, then run the composer:
+
+```toml
+[harness]
+targets = ["claude", "opencode"]
+autonomous = true
+```
+
+It changes OpenCode only. The Claude Code and Codex files stay the same.
+
+| Role | Shell | Edit tools | Read and edit tools outside the repository |
+|---|---|---|---|
+| `principal`, `implementer`, `bug-squasher`, `documenter` | Runs every command that no rule denies. | Allowed, except the agent configuration and secret paths. The `principal` also cannot edit a worktree under `agent-artifacts/`. | Only the `shared_dirs` that read. |
+| `director` | Runs every command that no rule denies. It cannot push. | Its iteration directory only. | Allowed. |
+| Read-only roles and `watchdog` | No new command. | No change. | No change. |
+
+For example, the `principal` map composes these decisions:
+
+| Command | Decision |
+|---|---|
+| `herdr agent list` | runs |
+| `git push -u origin feat/x` | runs |
+| `git push -u origin HEAD` | denied |
+| `git push origin feat/x` | denied |
+| `git push -u upstream feat/x` | denied |
+| `git -C ../x push` | denied |
+| `git commit --amend` | denied |
+
+No composed map holds an `ask`. A rule that prompts without this mode denies with it. This includes
+the Gradle lock and metadata writes, and the package and tool commands of the language packs. Run
+those yourself when a task needs them. A repeated tool call (`doom_loop`) stops.
+
+Autonomous mode needs the branch name in a push. Write `git push -u origin <branch>`, because
+`HEAD`, `@` and a push with no branch can push `main`.
+
+The mode also denies these commands to the roles that it opens:
+
+- a plain `git push` in any other form, and a push with `--tags`, `--follow-tags`, `HEAD` or `@`
+- a push after a variable assignment, `timeout`, `nix`, `command` or a path to `git`
+- `push`, `clean`, `reset --hard`, `checkout -f`, bulk `add` and `remote add` after a global option
+  such as `git -C <path>`
+- forced forms of `git branch`, `git switch`, `git checkout` and `git worktree remove`
+- `git reset --hard`, `git checkout .` and `git restore .`
+- bare `git stash`, and `git stash drop`, `clear` and `pop`
+- recursive removal such as `rm -r`
+- `git tag`, `git filter-branch`, `git config`, `git remote add` and `git remote set-url`
+- `sudo`, `su`, `set` and `env -*`
+- a command that names a `_TOKEN` or `_API_KEY` variable, a process environment file, or the `tea`
+  or `gh` configuration
+- `tea api`, `tea pr merge` with its `m` alias, and `gh pr merge`
+
+The global option rules match the verb after a space, anywhere in the command. A path such as
+`../chore_cleanup` does not match.
+
+The edit tools cannot change `.opencode/`, `opencode.json*` or `.claude/settings.json`. Change agent
+permissions through `core/harness/` and the composer. A shell command can write past this rule.
+
+The outside-directory limit covers the read and edit tools, `cd`, and the working directory of a
+command. Other shell arguments reach any path that your user account can reach. List each outside
+directory that a role needs in `shared_dirs`. A consumer must list the target of
+`.agentic/upstream` when OpenCode treats it as outside the repository.
+
+Autonomous mode is an accident guard and not a security boundary:
+
+- The rules match the command text. `sh -c`, `python3 -c`, shell quoting and scripts pass them.
+  Other prefixes and option orders can pass them too.
+- No operating system isolation exists.
+- An opened role has your network access and the tokens in its environment. It can read or send a
+  token. `export -p` and `declare -p` print the environment, and no rule can stop them.
+- Other destructive commands run, such as `git reset --merge` and `rm -vr`.
+- The `gitea` MCP grant includes merge and direct file writes.
+- An opened role can drive other panes and sessions, including answering their prompts. Only role
+  text forbids it.
+- `agentic-director watch` judges permission prompts only. These roles raise none for a shell
+  command or an edit, so its forbidden list does not see them.
+
+Protect `main` on the host. Branch protection is the real merge gate.
 
 ### Run it
 
@@ -637,6 +721,9 @@ wrote in its iteration directory. Gradle runs abbreviated task names, so `./grad
 pTML` passes the publish deny. The pack matches named options on a `./gradlew` launcher
 only, so `--refresh-keys`, `--export-keys`, a `gradle.properties` mode, and `GRADLE_OPTS`
 sit outside them. Branch protection on the host and the watchdog are the real limits.
+
+OpenCode reads a backslash as a slash, so no OpenCode rule can match one. A shell escape in a
+branch name can pass the push denies there.
 
 Answer OpenCode prompts with "once". An "always" reply overrides a deny for the rest of the
 session.

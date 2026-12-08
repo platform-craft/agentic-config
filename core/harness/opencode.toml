@@ -49,9 +49,10 @@ publish = ["git add -- *", "git commit *", "git push -u origin *", "mkdir *"]
 "git push* {branch}" = "deny"
 "git push* {branch} *" = "deny"
 "git push*refs/heads/{branch}*" = "deny"
+"git push* heads/{branch}*" = "deny"
 "git push*'*" = "deny"
 "git push*\"*" = "deny"
-"git push*\\*" = "deny"
+# OpenCode reads a backslash as "/" in a rule and a command, so no backslash rule can exist here.
 "git push*$*" = "deny"
 "git push*`*" = "deny"
 "git push*{*" = "deny"
@@ -104,6 +105,124 @@ publish = ["git add -- *", "git commit *", "git push -u origin *", "mkdir *"]
 "git commit*" = "deny"
 "git push*" = "deny"
 
+# [harness] autonomous = true only, for publishers and the director, whose "*" default becomes allow.
+[autonomous]
+# Edit denies before the secret denies. Agent configuration changes through core/harness/ and the composer.
+edit_deny = [".opencode/*", "opencode.json*", ".claude/settings.json"]
+
+# Right after the "*" default. A publisher's [shell] publish allow "git push -u origin *" follows and wins, and the
+# shared tail still wins over that. The director never pushes, so it gets no such allow.
+# No glob says "a remote other than origin", so every other push form is denied here.
+[autonomous.head]
+"git push*" = "deny"
+
+# After the shared tail. Each entry closes a command that the "ask" default stopped.
+# A trailing " *" also matches the bare command.
+[autonomous.tail]
+# Global options before the verb pass the shared tail. The space before the verb keeps a path from matching.
+"git -* push*" = "deny"
+"git -* reset*--hard*" = "deny"
+"git -* clean*" = "deny"
+"git -* add* -A*" = "deny"
+"git -* add* --all*" = "deny"
+"git -* add* -u*" = "deny"
+"git -* add* . *" = "deny"
+"git -* remote add*" = "deny"
+# Pushes without the "git push -u origin <branch>" form, and tag pushes.
+"git push" = "deny"
+"git push origin*" = "deny"
+"git push*--ta*" = "deny"
+"git push*--fol*" = "deny"
+# A push that does not name its branch can push a protected one.
+"git push -u origin" = "deny"
+"git push -u origin -*" = "deny"
+"git push -u origin 2>*" = "deny"
+"git push -u origin >*" = "deny"
+"git push* HEAD *" = "deny"
+"git push* @ *" = "deny"
+# A prefix before git passes [autonomous.head]. A broad "* git push*" would deny a message that quotes the command.
+"*=* git push*" = "deny"
+"timeout * git push*" = "deny"
+"nix * git push*" = "deny"
+"command git push*" = "deny"
+"*/git push*" = "deny"
+# Discards in another option order.
+"git reset*--hard*" = "deny"
+"git checkout* -f*" = "deny"
+"git -* checkout* -f*" = "deny"
+"git switch* -f*" = "deny"
+"git switch*--discard-changes*" = "deny"
+"git worktree remove* -f*" = "deny"
+"git worktree remove*--fo*" = "deny"
+"git -* worktree remove* -f*" = "deny"
+"git -* worktree remove*--fo*" = "deny"
+"git -* switch* -f*" = "deny"
+"git -* switch*--discard-changes*" = "deny"
+# Tokens and host credentials. export -p and declare -p run no shell check, so no rule here can stop them.
+"*_TOKEN*" = "deny"
+"*_API_KEY*" = "deny"
+"*/proc/*environ*" = "deny"
+"*.config/tea*" = "deny"
+"*.config/gh/*" = "deny"
+"set" = "deny"
+"env -*" = "deny"
+# Forced branch forms, as in claude.toml.
+"git branch -rD*" = "deny"
+"git branch -D*" = "deny"
+"git branch * -D*" = "deny"
+"git branch -dD*" = "deny"
+"git branch -df*" = "deny"
+"git branch -f*" = "deny"
+"git branch * -f*" = "deny"
+"git branch *--forc*" = "deny"
+"git -* branch* -rD*" = "deny"
+"git -* branch* -D*" = "deny"
+"git -* branch* -dD*" = "deny"
+"git -* branch* -df*" = "deny"
+"git -* branch* -f*" = "deny"
+"git -* branch*--forc*" = "deny"
+# Discarding the whole working tree.
+"git checkout* . *" = "deny"
+"git checkout* ./ *" = "deny"
+"git restore* . *" = "deny"
+"git restore* ./ *" = "deny"
+"git -* checkout* . *" = "deny"
+"git -* checkout* ./ *" = "deny"
+"git -* restore* . *" = "deny"
+"git -* restore* ./ *" = "deny"
+# The stash is shared by every worktree.
+"git stash" = "deny"
+"git stash drop*" = "deny"
+"git stash clear*" = "deny"
+"git stash pop*" = "deny"
+"git -* stash" = "deny"
+"git -* stash drop*" = "deny"
+"git -* stash clear*" = "deny"
+"git -* stash pop*" = "deny"
+# Recursive removal.
+"rm -r*" = "deny"
+"rm -R*" = "deny"
+"rm -fR*" = "deny"
+"rm -* -r*" = "deny"
+"rm -* -R*" = "deny"
+"rm *--recursive*" = "deny"
+"git tag *" = "deny"
+"git *filter-branch*" = "deny"
+"sudo *" = "deny"
+"su *" = "deny"
+"tea pr merge*" = "deny"
+"tea pulls merge*" = "deny"
+"tea pull merge*" = "deny"
+"tea pr m *" = "deny"
+"tea pulls m *" = "deny"
+"tea pull m *" = "deny"
+"tea api*" = "deny"
+"* tea pr merge*" = "deny"
+"gh pr merge*" = "deny"
+"git config *" = "deny"
+"git remote add*" = "deny"
+"git remote set-url*" = "deny"
+
 # Read and edit paths denied for every role, after the global read map and after the edit mode.
 [secrets]
 paths = [
@@ -115,7 +234,8 @@ paths = [
 
 [supervisor]
 # Only what each role file says the role itself runs. Everything else defaults:
-# the director prompts (ask), the watchdog is blocked (deny). Bash globs match raw text.
+# the director prompts (ask, or allow under [harness] autonomous), the watchdog is blocked (deny).
+# Bash globs match raw text.
 director = { default = "ask", allow = [
   # core/roles/director.md: fetch the base (line 7), read state (lines 10, 14, 29),
   "git fetch *", "git status *", "git -C * status *",

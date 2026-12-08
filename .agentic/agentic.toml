@@ -24,6 +24,8 @@ remotes = ["origin"]
 [harness]
 # Harness files that scripts/compose_harness.py writes from core/harness/. Run it after editing this table.
 targets = ["claude", "opencode"]
+# OpenCode writing roles and the director never prompt (docs/usage.md "Autonomous mode").
+autonomous = true
 # Only declared servers get role-specific MCP grants.
 mcp_servers = ["gitea"]
 # Pushes to these branches are denied in every harness.

@@ -135,8 +135,9 @@ def opencode(rules, subject):
     if isinstance(rules, str):
         return rules
     found = None
+    subject = subject.replace("\\", "/")  # OpenCode converts the pattern and the subject
     for pattern, action in rules.items():
-        if wildcard(pattern).fullmatch(subject):
+        if wildcard(pattern.replace("\\", "/")).fullmatch(subject):
             found = action
     return found
 
@@ -251,11 +252,26 @@ class ComposeHarnessTest(ComposeCase):
         for cmd in ("git push -u origin main", "git push -u origin fix:main", "git push -u origin HEAD:refs/heads/main",
                     "git push -u origin main -v", "git push origin refactor", "git push -u origin 'main'",
                     'git push -u origin "main"', "git push -u origin ma''in", "git push -u origin $B",
-                    "git push origin ma\\in", "git push origin {main,x}", "git push origin [m]ain",
+                    "git push origin {main,x}", "git push origin [m]ain",
                     "git push origin `echo main`", f"curl https://{HOST}/api/v1/repos", f"wget {HOST}"):
             for role in SHELL_ROLES:
                 self.assertEqual(self.both(cmd, role), ("deny", "deny"), (role, cmd))
         self.assertEqual(claude(self.perms, "WebFetch", f"https://{HOST}/api/v1/repos"), "deny")
+
+    def test_slash_branch_pushes_and_protected_forms(self):
+        for harness in (HARNESS, HARNESS + "autonomous = true\n"):
+            self.composed(harness=harness)
+            for role in ("principal", "implementer", "bug-squasher", "documenter"):
+                for cmd in ("git push -u origin feat/x", "git push -u origin chore/autonomous-permissions",
+                            "git push -u origin feat/main"):
+                    self.assertEqual(self.both(cmd, role), ("allow", "allow"), (role, cmd))
+                for cmd in ("git push -u origin main", "git push -u origin heads/main",
+                            "git push -u origin refs/heads/main", "git push -u origin HEAD:main",
+                            "git push -u origin HEAD:refs/heads/main", "git push -u origin heads/refactor"):
+                    self.assertEqual(self.both(cmd, role)[1], "deny", (role, cmd))
+            for permission in self.roles.values():
+                rules = permission["bash"]
+                self.assertFalse([key for key in rules if "\\" in key] if isinstance(rules, dict) else [])
 
     def test_force_delete_abbreviations_and_program_options_denied(self):
         self.composed()
@@ -1387,6 +1403,214 @@ class SupervisoryRolesTest(ComposeCase):
         agents = json.loads((self.root / OUTPUTS[1]).read_text(encoding="utf-8"))["agent"]
         self.assertEqual(agents["director"]["permission"]["bash"]["git worktree add *"], "allow")
         self.assertEqual(self.run_main("--check", harness=opencode_only), 0, self.err)
+
+
+class AutonomousTest(ComposeCase):
+    """[harness] autonomous: no prompt in any OpenCode map, and the denies that replace the "ask" default."""
+
+    ON = HARNESS + "autonomous = true\n"
+    PUBLISHERS = ("principal", "implementer", "bug-squasher", "documenter")
+    OPENED = (*PUBLISHERS, "director")
+    # per [autonomous.head] and [autonomous.tail] entry: a command it denies and a nearby one that stays allowed
+    CASES = {
+        "git push*": ("git push upstream feat/x", "git push -u origin feat/x"),
+        "git -* push*": ("git -C /w/x push -u origin feat/y", "git -C /x/chore_clean-push status --ignored --porcelain"),
+        "git -* reset*--hard*": ("git -C /w/x reset -q --hard", "git -C /w/x reset --soft HEAD~1"),
+        "git -* clean*": ("git -C /w/x clean -fd", "git -C /x/fix_cleanup log -3"),
+        "git -* add* -A*": ("git -C /w/x add -A", "git -C /w/x add -- src/a.py"),
+        "git -* add* --all*": ("git -C /w/x add --all", "git -C /w/x add -- all.txt"),
+        "git -* add* -u*": ("git -C /w/x add -u", "git -C /w/x add -- a-u"),
+        "git -* add* . *": ("git -C /w/x add -- .", "git -C /w/x add -- .gitignore"),
+        "git -* remote add*": ("git -C /w/x remote add up url", "git -C /w/x remote -v"),
+        "git push -u origin": ("git push -u origin", "git push -u origin x"),
+        "git push* HEAD *": ("git push -u origin HEAD", "git push -u origin HEAD-fix"),
+        "git push* @ *": ("git push -u origin @", "git push -u origin user@x"),
+        "*=* git push*": ("GIT_TERMINAL_PROMPT=0 git push origin main", "GIT_PAGER=cat git log -3"),
+        "timeout * git push*": ("timeout 60 git push origin main", "timeout 60 git fetch origin"),
+        "nix * git push*": ("nix develop -c git push origin main", "nix develop -c ruff check ."),
+        "command git push*": ("command git push origin main", "command -v git"),
+        "*/git push*": ("/usr/bin/git push origin main", "/usr/bin/git status"),
+        "git reset*--hard*": ("git reset origin/main --hard", "git reset --soft HEAD~1"),
+        "git checkout* -f*": ("git checkout -f main", "git checkout fix-f"),
+        "git -* checkout* -f*": ("git -C ../x checkout -f", "git -C ../x checkout feat/y"),
+        "git switch* -f*": ("git switch -f main", "git switch fix-f"),
+        "git switch*--discard-changes*": ("git switch --discard-changes main", "git switch -c feat/x"),
+        "git worktree remove* -f*": ("git worktree remove -f ../x", "git worktree remove ../x-f"),
+        "git worktree remove*--fo*": ("git worktree remove --force ../x", "git worktree remove ../x"),
+        "*_TOKEN*": ("echo $GITEA_AI_ACCESS_TOKEN", "echo $HOME"),
+        "*_API_KEY*": ("echo $OPENAI_API_KEY", "echo $PATH"),
+        "*/proc/*environ*": ("cat /proc/self/environ", "cat src/environment.py"),
+        "*.config/tea*": ("cat ~/.config/tea/config.yml", "cat ~/.config/git/ignore"),
+        "*.config/gh/*": ("cat ~/.config/gh/hosts.yml", "ls ~/.config/ghostty"),
+        "set": ("set", "set -e"),
+        "env -*": ("env -0", "env FOO=1 ls"),
+        "tea api*": ("tea api -X POST /repos/o/r/pulls/1/merge", "tea pr create"),
+        "* tea pr merge*": ("nix shell nixpkgs#tea -c tea pr merge 1", "nix shell nixpkgs#tea -c tea pr create"),
+        "gh pr merge*": ("gh pr merge 1", "gh pr view 1"),
+        "git push": ("git push", "git push -u origin feat/push"),
+        "git push origin*": ("git push origin feat/x", "git push -u origin origin-fix"),
+        "git push*--ta*": ("git push -u origin x --tags", "git push -u origin feat/tags"),
+        "git push*--fol*": ("git push -u origin feat/x --fol", "git push -u origin feat/x"),
+        "git branch -rD*": ("git branch -rD origin/x", "git branch -r"),
+        "git branch -D*": ("git branch -D x", "git branch -d x"),
+        "git branch * -D*": ("git branch -q -D x", "git branch -d feat/x-D"),
+        "git branch -dD*": ("git branch -dD x", "git branch -d dD"),
+        "git branch -df*": ("git branch -df x", "git branch -d df"),
+        "git branch -f*": ("git branch -f x main", "git branch --list"),
+        "git branch * -f*": ("git branch x -f main", "git branch -d fix-f"),
+        "git branch *--forc*": ("git branch -d --force x", "git branch --format=x"),
+        "git -* branch* -rD*": ("git -C /w/x branch -rD origin/y", "git -C /w/x branch -r"),
+        "git -* branch* -D*": ("git -C /w/x branch -D y", "git -C /w/x branch -d y"),
+        "git -* branch* -dD*": ("git -C /w/x branch -dD y", "git -C /w/x branch --show-current"),
+        "git -* branch* -df*": ("git -C /w/x branch -df y", "git -C /w/x-df branch"),
+        "git -* branch* -f*": ("git -C /w/x branch -f y main", "git -C /w/x-f branch"),
+        "git -* branch*--forc*": ("git -C /w/x branch -d --force y", "git -C /w/x branch --format=y"),
+        "git checkout* . *": ("git checkout -- .", "git checkout -- .gitignore"),
+        "git checkout* ./ *": ("git checkout ./", "git checkout ./src/a.py"),
+        "git restore* . *": ("git restore .", "git restore .gitignore"),
+        "git restore* ./ *": ("git restore ./", "git restore ./src/a.py"),
+        "git -* checkout* . *": ("git -C /w/x checkout .", "git -C /w/x checkout .gitignore"),
+        "git -* checkout* ./ *": ("git -C /w/x checkout -- ./", "git -C /w/x checkout feat/y"),
+        "git -* restore* . *": ("git -C /w/x restore .", "git -C /w/x restore .gitignore"),
+        "git -* restore* ./ *": ("git -C /w/x restore ./", "git -C /w/x restore ./a"),
+        "git stash": ("git stash", "git stash list"),
+        "git stash drop*": ("git stash drop", "git stash show"),
+        "git stash clear*": ("git stash clear", "git stash list"),
+        "git stash pop*": ("git stash pop", "git stash apply abc123"),
+        "git -* stash": ("git -C /w/x stash", "git -C /w/x stash list"),
+        "git -* stash drop*": ("git -C /w/x stash drop", "git -C /w/x stash show"),
+        "git -* stash clear*": ("git -C /w/x stash clear", "git -C /w/x stash list"),
+        "git -* stash pop*": ("git -C /w/x stash pop", "git -C /w/x stash apply abc123"),
+        "rm -r*": ("rm -r -f x", "rm x"),
+        "rm -R*": ("rm -R x", "rm -f x"),
+        "rm -fR*": ("rm -fR x", "rm -f Readme"),
+        "rm -* -r*": ("rm -f -r x", "rm -f a-r"),
+        "rm -* -R*": ("rm -f -R x", "rm -f a-R"),
+        "rm *--recursive*": ("rm --recursive x", "rm --force x"),
+        "git tag *": ("git tag v1", "git log --tags"),
+        "git *filter-branch*": ("git filter-branch --all", "git branch --list"),
+        "sudo *": ("sudo ls", "sudoedit-help"),
+        "su *": ("su root", "sum x"),
+        "tea pr merge*": ("tea pr merge 1", "tea pr create"),
+        "tea pulls merge*": ("tea pulls merge 1", "tea pulls list"),
+        "tea pull merge*": ("tea pull merge 1", "tea pull list"),
+        "tea pr m *": ("tea pr m 1", "tea pr list"),
+        "tea pulls m *": ("tea pulls m 1", "tea pulls create"),
+        "tea pull m *": ("tea pull m 1", "tea pull create"),
+        "git config *": ("git config user.name x", "git commit -m config"),
+        "git remote add*": ("git remote add up url", "git remote -v"),
+        "git remote set-url*": ("git remote set-url origin url", "git remote get-url origin"),
+        "git -* worktree remove* -f*": ("git -C ../main worktree remove -f ../x", "git -C ../main worktree remove ../x-f"),
+        "git -* worktree remove*--fo*": ("git -C ../main worktree remove --force ../x",
+                                         "git -C ../main worktree remove ../x"),
+        "git -* switch* -f*": ("git -C ../x switch -f main", "git -C ../x switch fix-f"),
+        "git -* switch*--discard-changes*": ("git -C ../x switch --discard-changes main", "git -C ../x switch -c feat/x"),
+        "git push -u origin -*": ("git push -u origin -q", "git push -u origin feat-x"),
+        "git push -u origin 2>*": ("git push -u origin 2>&1", "git push -u origin feat/x 2>&1"),
+        "git push -u origin >*": ("git push -u origin >log", "git push -u origin feat/x >log"),
+    }
+    # more forms that the entries above must also stop
+    DENIED = ("git -c a=b push", "git push origin", "git push -q", "git push -v origin x", "git push --tags",
+              "git push --follow-tags", "git push -q -u origin x", "git push -u upstream x", "git push -uq origin x",
+              "git tag", "git tag -a v1 -m x", "git -C /w/x filter-branch", "su",
+              "git config --global core.hooksPath x", "git checkout .", "git checkout HEAD -- .", "tea pr m",
+              "rm -rf x", "rm -v -r x", "git push -u origin --quiet", "git push -u origin feat/x --follow-tags")
+    RUNS = ("herdr agent start t --kind opencode --pane 1", "herdr pane run 3 ls", "codex --help",
+            "echo done", "head -20 x", "sed -n 1,9p x", "git commit -m x",
+            "git add -- x", "git fetch origin", "git -C /w/x status --ignored --porcelain",
+            "git worktree add /w/x -b feat/y origin/main", "git worktree remove /w/x", "git branch -d feat/y",
+            "git remote -v", "tea pr create", "git add -- config/environments/prod.rb")
+
+    def test_every_new_deny_stops_its_command_and_spares_a_neighbour(self):
+        _, roles = self.composed(harness=self.ON)
+        table = compose_harness.load_toml(compose_harness.TEMPLATES / "opencode.toml")["autonomous"]
+        self.assertEqual(set(self.CASES), {*table["head"], *table["tail"]})
+        for role in self.OPENED:
+            bash = roles[role]["bash"]
+            for pattern, (denied, allowed) in self.CASES.items():
+                self.assertTrue(wildcard(pattern).fullmatch(denied), pattern)
+                self.assertEqual(opencode(bash, denied), "deny", (role, denied))
+                # the director never pushes
+                expected = "deny" if role == "director" and allowed.startswith("git push") else "allow"
+                self.assertEqual(opencode(bash, allowed), expected, (role, allowed))
+            for cmd in ("git -C /w/x worktree add /w/y -b feat/z origin/main", "git -C /w/x add -- src/a.py",
+                        'git -C /w/x commit -m "fix: add x"'):
+                self.assertEqual(opencode(bash, cmd), "allow", (role, cmd))
+            for cmd in self.DENIED:
+                self.assertEqual(opencode(bash, cmd), "deny", (role, cmd))
+        for role in (*READERS, "watchdog"):
+            self.assertFalse(set(table["tail"]) & set(roles[role]["bash"]), role)
+
+    def test_opened_roles_run_their_work_and_keep_the_shared_denies(self):
+        _, roles = self.composed(harness=self.ON)
+        for role in self.OPENED:
+            for cmd in self.RUNS:
+                self.assertEqual(opencode(roles[role]["bash"], cmd), "allow", (role, cmd))
+            push = "deny" if role == "director" else "allow"
+            self.assertEqual(opencode(roles[role]["bash"], "git push -u origin feat/x"), push, role)
+            for cmd in ("git commit --amend", "git push -u origin main", "git push -f origin x", "git add -A",
+                        "git reset --hard", "git commit -m x --no-verify", "rm -rf x", "cat .env",
+                        f"curl https://{HOST}/api"):
+                self.assertEqual(opencode(roles[role]["bash"], cmd), "deny", (role, cmd))
+        for cmd in ("git worktree remove -f /w/x", "git worktree add /w/x --force", "git branch -d -D x"):
+            self.assertEqual(opencode(roles["director"]["bash"], cmd), "deny", cmd)
+
+    def test_no_ask_remains_and_language_asks_deny(self):
+        _, roles = self.composed(harness=LANG_HARNESS + "autonomous = true\n" + SHARED_RW,
+                                 languages='["kotlin", "rust", "csharp", "python"]')
+        for role, permission in roles.items():
+            for key, value in permission.items():
+                actions = value.values() if isinstance(value, dict) else [value]
+                self.assertNotIn("ask", actions, (role, key))
+        for role in (*self.OPENED, "watchdog"):
+            for cmd in ("./gradlew check --write-locks", "./gradlew check -M sha256", "cargo update --workspace",
+                        "dotnet add package X"):
+                self.assertEqual(opencode(roles[role]["bash"], cmd), "deny", (role, cmd))
+
+    def test_edit_directories_and_doom_loop(self):
+        _, roles = self.composed(harness=self.ON + SHARED)
+        config = (".opencode/opencode.json", ".opencode/agents/x.md", "opencode.json", "opencode.jsonc",
+                  ".claude/settings.json", ".env")
+        for role in self.OPENED:
+            for path in config:
+                self.assertEqual(opencode(roles[role]["edit"], path), "deny", (role, path))
+            keys = list(roles[role]["edit"])
+            self.assertLess(keys.index(".claude/settings.json"), keys.index(".env*"), role)
+            self.assertEqual(roles[role]["doom_loop"], "deny", role)
+        for role in self.PUBLISHERS:
+            self.assertEqual(opencode(roles[role]["edit"], "src/x.py"), "allow", role)
+            external = roles[role]["external_directory"]
+            self.assertEqual(opencode(external, "/etc/passwd"), "deny", role)
+            self.assertEqual(opencode(external, f"{HOME}/dev/ro/x"), "allow", role)
+        self.assertEqual(opencode(roles["principal"]["edit"], "agent-artifacts/iteration-1/worktree/x"), "deny")
+        self.assertEqual(opencode(roles["director"]["edit"], "src/x.py"), "deny")
+        self.assertEqual(opencode(roles["director"]["edit"], "agent-artifacts/iteration-1/r"), "allow")
+        self.assertEqual(roles["director"]["external_directory"], "allow")
+        self.assertEqual((roles["director"]["webfetch"], roles["director"]["websearch"]), ("deny", "deny"))
+        _, roles = self.composed(harness=self.ON)
+        self.assertEqual(roles["implementer"]["external_directory"], {"*": "deny"})
+
+    def test_other_roles_and_other_harnesses_are_unchanged(self):
+        _, before = self.composed(harness=HARNESS + SHARED_RW)
+        files = [(self.root / name).read_text(encoding="utf-8") for name in OUTPUTS]
+        _, roles = self.composed(harness=HARNESS + SHARED_RW + "autonomous = false\n")
+        self.assertEqual([(self.root / name).read_text(encoding="utf-8") for name in OUTPUTS], files)
+        _, roles = self.composed(harness=self.ON + SHARED_RW)
+        for index in (0, 2):
+            self.assertEqual((self.root / OUTPUTS[index]).read_text(encoding="utf-8"), files[index])
+        for role, permission in before.items():
+            if role in self.OPENED:
+                continue
+            # the one difference: the overridden --amend ask of a reader map reads as the deny it already was
+            if "git commit* --amend*" in permission.get("bash", {}):
+                permission["bash"]["git commit* --amend*"] = "deny"
+            self.assertEqual(roles[role], permission, role)
+
+    def test_non_boolean_fails_closed(self):
+        for value in ('"true"', "1", "[]"):
+            self.assertEqual(self.run_main(harness=HARNESS + f"autonomous = {value}\n"), 2, value)
+            self.assertIn("[harness] autonomous: must be a boolean", self.err)
+            self.assertFalse((self.root / OUTPUTS[1]).exists(), value)
 
 
 class ConsumerWrappersTest(ComposeCase):
