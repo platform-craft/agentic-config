@@ -220,7 +220,7 @@ prompts for routine checks. The composer writes each target file from the shared
 | Target | File | What the composer owns |
 |---|---|---|
 | `claude` | `.claude/settings.json` | `permissions.allow`, `ask`, `deny` and `additionalDirectories`, and `attribution`. It keeps every other key. |
-| `opencode` | `.opencode/opencode.json`, `.opencode/agents/<role>.md` | The whole file: one permission map for each role, and the cost tiers. Each role wrapper holds its description, `mode: subagent`, and the body of the matching Claude wrapper. |
+| `opencode` | `.opencode/opencode.json`, `.opencode/agents/<role>.md` | The whole file: one permission map for each role, and the cost tiers. Each role wrapper holds its description, `mode: subagent`, and the body of the matching Claude wrapper. The director wrapper is `mode: primary`. |
 | `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden and prompt prefix rules. |
 | `antigravity` | `.agents/rules/agentic-flow.md` | The whole file: one always-on rules file that points at the shared flow. |
 
@@ -518,9 +518,10 @@ commands. Anything its role file does not name prompts or denies.
 **Autonomous mode** changes the director map and turns the watchdog's prompts into denies.
 
 Claude Code permissions apply to the whole session and every subagent, so these roles get no
-per-role Claude map. The director is a primary, never a Claude subagent, so it stays unwrapped for
-consumers (see the wrapper rule in **Reference check**). Models for both roles stay in your root
-`opencode.jsonc`, because their default tier is `none`.
+per-role Claude map. The director is a primary, never a Claude subagent, so it has no Claude
+wrapper (see the wrapper rule in **Reference check**). On OpenCode the composer writes the director
+wrapper as a primary, and you select it with Tab. The watchdog gets no wrapper. Models for both
+roles stay in your root `opencode.jsonc`, because their default tier is `none`.
 
 ### Antigravity
 
@@ -736,6 +737,12 @@ dispatched subagent, and `default_agent` already selects the principal. Each fil
 `description` and `mode: subagent` in its front matter, and the body of the matching Claude wrapper
 under a generated marker. The composer writes the file so a role-list change upstream is drift CI
 catches, not a silent consumer commit.
+
+The composer also writes `.opencode/agents/director.md` from `core/harness/opencode-director.md`.
+It holds `description` and `mode: primary`, the same marker, and a body that points at
+`core/roles/director.md`. The OpenCode TUI has no `--agent` flag, so press Tab to select the
+director. A consumer's `"mode": "primary"` entry for the director in `opencode.jsonc` is no longer
+needed. Keep its `model`. The composer writes no Claude Code or Codex director wrapper.
 
 Some machines' global gitignore hides `.opencode/`, and this repository's `.gitignore` shows the
 fix. Un-ignore the folder, ignore its contents, then negate each path the composer writes:

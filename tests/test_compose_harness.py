@@ -1566,12 +1566,14 @@ class SupervisoryRolesTest(ComposeCase):
     def test_consumer_wires_director_primary(self):
         (self.root / ".agentic").mkdir(parents=True)
         os.symlink(REPO, self.root / ".agentic" / "upstream")
-        self.write("opencode.jsonc", '{"agent": {"director": {"mode": "primary",'
-                                     ' "model": "anthropic/claude-opus-4"}}}')
+        # the composed wrapper sets mode: primary, so the consumer entry keeps only the model
+        self.write("opencode.jsonc", '{"agent": {"director": {"model": "anthropic/claude-opus-4"}}}')
         opencode_only = (f'[harness]\ntargets = ["opencode"]\nprotected_branches = ["main"]\nhost_api = ["{HOST}"]\n')
         self.assertEqual(self.run_main(harness=opencode_only), 0, self.err)
         agents = json.loads((self.root / OUTPUTS[1]).read_text(encoding="utf-8"))["agent"]
         self.assertEqual(agents["director"]["permission"]["bash"]["git worktree add *"], "allow")
+        wrapper = (self.root / ".opencode/agents/director.md").read_text(encoding="utf-8")
+        self.assertIn("\nmode: primary\n", wrapper)
         self.assertEqual(self.run_main("--check", harness=opencode_only), 0, self.err)
 
 
@@ -2010,7 +2012,7 @@ class OpenCodeWrappersTest(ComposeCase):
     REVIEWER = ".opencode/agents/reviewer.md"
 
     def expected_roles(self):
-        """The dispatchable role set: the .claude/agents wrappers minus unwrapped and supervisor roles."""
+        """The composed role set: the .claude/agents wrappers minus unwrapped and supervisor roles, plus the director primary."""
         roles = tomllib.loads(
             (REPO / "core/harness/roles.toml").read_text(encoding="utf-8"),
         )["roles"]
@@ -2021,7 +2023,7 @@ class OpenCodeWrappersTest(ComposeCase):
             p.stem
             for p in (REPO / ".claude/agents").glob("*.md")
             if p.stem not in compose_harness.UNWRAPPED and p.stem not in supervisors
-        }
+        } | {"director"}
 
     def test_content_role_set_frontmatter_and_consumer_rewrite(self):
         self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 0, self.err)
@@ -2037,6 +2039,7 @@ class OpenCodeWrappersTest(ComposeCase):
                 "architect-reviewer.md",
                 "architect.md",
                 "bug-squasher.md",
+                "director.md",
                 "documenter.md",
                 "implementer.md",
                 "performance-reviewer.md",
@@ -2070,6 +2073,36 @@ class OpenCodeWrappersTest(ComposeCase):
             if o.path == self.REVIEWER
         )
         self.assertIn("`core/roles/reviewer.md`", own.text)
+
+    def test_director_primary_wrapper(self):
+        path = ".opencode/agents/director.md"
+        self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 0, self.err)
+        text = (self.root / path).read_text(encoding="utf-8")
+        lines = text.split("\n")
+        self.assertEqual(lines[0], "---")
+        self.assertTrue(json.loads(lines[1].split("description: ", 1)[1]))
+        self.assertEqual(lines[2:6], ["mode: primary", "---", "", compose_harness.OPENCODE_MARKER])
+        self.assertIn("`.agentic/upstream/core/roles/director.md`", text)
+        self.assertNotIn("`core/", text)
+        self.assertFalse((self.root / ".opencode/agents/watchdog.md").exists())
+        self.assertFalse((self.root / ".claude/agents/director.md").exists())
+        harness = compose_harness.load_harness(self.root, date.today())
+        own = next(o for o in compose_harness.compose_wrappers(REPO, harness) if o.path == path)
+        self.assertIn("**`core/roles/director.md`**", own.text)
+        # drift is reported and repaired
+        (self.root / path).write_text(text + "# changed\n", encoding="utf-8")
+        self.assertEqual(self.run_main("--check", harness=self.OPENCODE_ONLY), 1)
+        self.assertIn("drift: " + path, self.err)
+        self.assertEqual(self.run_main(harness=self.OPENCODE_ONLY), 0, self.err)
+        self.assertEqual((self.root / path).read_text(encoding="utf-8"), text)
+        # a hand-written director file without the marker is refused and kept
+        hand = "---\nmode: primary\n---\nmine\n"
+        self.write(path, hand)
+        for args in (("--check",), ()):
+            self.assertEqual(self.run_main(*args, harness=self.OPENCODE_ONLY), 2)
+            self.assertIn(path, self.err)
+            self.assertIn("unmarked", self.err)
+            self.assertEqual((self.root / path).read_text(encoding="utf-8"), hand)
 
     def test_no_opencode_agents_for_other_targets_or_no_table(self):
         for harness in (
