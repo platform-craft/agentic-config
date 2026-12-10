@@ -127,6 +127,18 @@ class HookTest(unittest.TestCase):
         self.assertEqual([entry["verdict"] for entry in lines], ["stop", "once", "once"])
         self.assertEqual(lines[0]["kind"], "forbidden")
 
+    def test_unlisted_stop_logs_only_the_safe_prefix(self):
+        log = self.dir / "state" / "log.jsonl"
+        env = {**os.environ, "PYTHONPATH": str(ROOT), "AGENTIC_DIRECTOR_CONFIG": str(self.dir / "allow.toml"),
+               "AGENTIC_DIRECTOR_LOG": str(log)}
+        event = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git status && make install MARKER"},
+                            "cwd": "/w/a"})
+        subprocess.run([sys.executable, "-P", "-s", "-m", "agentic_director", "claude-hook"], input=event,
+                       capture_output=True, text=True, env=env, cwd=ROOT, check=True)
+        self.assertNotIn("MARKER", log.read_text())
+        entry = json.loads(log.read_text())
+        self.assertEqual((entry["kind"], entry["prefix"]), ("unlisted", ["make", "install"]))
+
     def test_new_log_is_private(self):
         log = self.dir / "state" / "log.jsonl"
         self.run_hook("git status", log)

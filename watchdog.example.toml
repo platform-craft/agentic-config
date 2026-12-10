@@ -14,6 +14,8 @@ unpublished_exclude = ["*/reachability-metadata.json", "*.lock"]
 # Base for a branch with no upstream when origin/HEAD is absent: origin/<default_branch>.
 default_branch = "main"
 log = "~/.local/state/agent-watchdog/interpraxis.log"
+# JSONL decision log that `agentic-director census` reads. Never holds full command text.
+log_jsonl = "~/.local/state/agent-watchdog/opencode.jsonl"
 
 # Added to the built-in forbidden list (agentic_director/engine.py BASE_FORBIDDEN); never removes from it.
 extra_forbidden = []

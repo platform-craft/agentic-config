@@ -7,7 +7,7 @@ Each repository runs the harness composer.
 
 One command runs every tool on this page. `agentic-director watch` is the OpenCode runner.
 `agentic-director herdr` watches Claude Code and Codex. `agentic-director claude-hook` is the Claude
-Code hook.
+Code hook. `agentic-director census` reads the decision logs and ranks the stops (**Prompt census**).
 
 Each command takes its own arguments. Exit code 10 is a stop. Exit code 0 is a quiet slice.
 
@@ -166,7 +166,8 @@ The OpenCode runner reads no grants file, because an agent in the worktree can w
 
 Run it in slices (`--slice 480`) under whatever supervises the director: a model session that reads
 the STOP line and reports, or a user service. Exit code 10 is a stop. Exit code 0 is a slice that
-ended quietly. Configuration: `watchdog.example.toml`. Keep real configurations out of the
+ended quietly. Each decision also goes to the JSONL log `log_jsonl` (**Prompt census**).
+Configuration: `watchdog.example.toml`. Keep real configurations out of the
 repository, since they hold machine paths.
 
 ## Layered policy (`agentic_director/policy.py`)
@@ -885,7 +886,8 @@ decision is appended to a JSONL log (`AGENTIC_DIRECTOR_LOG`). The target is the 
 `worktree` contains the call's cwd. A cwd under no target is a stop.
 
 A log line holds the time, tool, target label, file path (file tools only), verdict, stop kind, and
-the matched rule or grant id. It never holds command text, MCP arguments, or a cd target.
+the matched rule or grant id. An `unlisted` shell stop also holds a safe command prefix (**Prompt census**).
+It never holds the full command text, MCP arguments, or a cd target.
 
 The hook creates a new log as `0o600` in a `0o700` folder, and sets an existing log it owns to `0o600`. A log
 written before this version can hold command text and secrets. Delete it, and run `chmod 700` on an older log folder. The hook refuses a log
@@ -920,6 +922,58 @@ applies its own permission mode, and bypass mode lets every call through.
 
 The hook passes the target's worktree as the request `root`. It maps `Edit`, `MultiEdit` and
 `NotebookEdit` to `edit`, and `Write` to `write`, so the engine stops a write outside the worktree.
+
+## Prompt census (`agentic_director/census.py`)
+
+The census shows which permission prompts stop most often, so that one allow-rule change can remove
+most of them.
+
+Both adapters append one JSONL line for each decision (`agentic_director/decision_log.py`). The Claude Code
+hook writes to `AGENTIC_DIRECTOR_LOG`. The OpenCode runner writes to `log_jsonl` in its configuration, which
+defaults to `~/.local/state/agent-watchdog/opencode.jsonl`. The runner keeps its text `log` of approvals
+too. An OpenCode line also holds the prompt id, so a prompt that stops in many slices counts once.
+
+What a line holds:
+
+- The time, tool, target label, verdict, and stop kind.
+- The file path for a file tool, and the rule or grant id that matched.
+- For an `unlisted` shell stop, a `prefix`: at most the first two words of the command that stopped.
+  A word is kept only when it is a plain word of at most 32 characters that matches no secret pattern.
+  A plain word holds letters, digits, `.`, `_`, `/` and `-`, and has no `=`.
+  The second word must also be a subcommand: lower-case letters and `-` only.
+  The first word that fails ends the prefix, and no word follows `cd` or `pushd`.
+  So `FOO=bar make` gives no prefix, `python3 -m x` gives `python3`, and `mytool hunter2Pass` gives `mytool`.
+- On OpenCode, the path only for the `read`, `edit`, `write` and `list` tools. A URL or a search pattern is not logged.
+
+What a line never holds: the full command text, MCP arguments, a cd target, or a second word with digits or capitals.
+A second word that is a short lower-case password can still be logged. Read each row before you copy it into a policy file.
+The log never changes a verdict. A log that cannot be written gives a message on stderr, and
+the decision stands.
+
+Run it:
+
+```
+agentic-director census                       # both default logs; a missing log is skipped
+agentic-director census a.jsonl b.jsonl       # named logs
+agentic-director census --since 2026-12-01    # lines from this date on
+```
+
+The output gives the totals per verdict, and the count of lines and logs it skipped. Then it gives one row for each
+group of stops (kind, tool, prefix, label), most frequent first. Each row names the setting that would cover it:
+
+```
+     2  unlisted  tool=bash  prefix=git push  label=A  ->  allow = [["git", "push"]]
+     1  unlisted  tool=mcp__gitea__issue_write  prefix=-  label=A  ->  allow = [["mcp__gitea__issue_write"]]
+     1  forbidden  tool=bash  prefix=-  label=A  ->  forbidden: needs the user
+```
+
+The census only prints. It never edits a policy file. The director turns the output into one change for the user:
+
+1. Run the census over the logs since the last allow-rule change.
+2. Take the `unlisted` rows at the top. Drop a one-word prefix unless the full command is safe for every argument.
+   Drop an interpreter or script prefix, such as `bash run.sh` or `python3 x.py`: the agent can change the script.
+3. Put the chosen `allow` entries in one pull request against the project policy file, with the count for each row.
+4. The user approves or edits that pull request. `forbidden` and `outside` rows always stay with the user.
 
 ## Herdr liveness (`agentic_director/liveness/herdr.py`)
 

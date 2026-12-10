@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from agentic_director import cli
+from agentic_director import census, cli
 from agentic_director.adapters import claude_hook, opencode
 from agentic_director.liveness import herdr
 
@@ -21,7 +21,7 @@ class Dispatch(unittest.TestCase):
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as raised:
             cli.main(["--help"])
         self.assertEqual(raised.exception.code, 0)
-        for word in ("watch", "herdr", "claude-hook"):
+        for word in ("watch", "herdr", "claude-hook", "census"):
             self.assertIn(word, out.getvalue())
 
     def test_unknown_word_exits_2(self):
@@ -30,7 +30,7 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
 
     def test_each_word_reaches_only_its_module_with_the_rest_unchanged(self):
-        modules = {"watch": opencode, "herdr": herdr, "claude-hook": claude_hook}
+        modules = {"watch": opencode, "herdr": herdr, "claude-hook": claude_hook, "census": census}
         for word in modules:
             with self.subTest(word=word):
                 mocks = {w: mock.patch.object(m, "main", return_value=7) for w, m in modules.items()}

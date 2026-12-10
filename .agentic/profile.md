@@ -17,7 +17,8 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 | `agentic_director/policy.py` | layered policy and user grants |
 | `agentic_director/adapters/` | one harness adapter per file |
 | `agentic_director/liveness/` | liveness stops per source |
-| `agentic_director/cli.py`, `__main__.py` | the `agentic-director` command: `watch`, `herdr`, `claude-hook` |
+| `agentic_director/decision_log.py`, `census.py` | the shared JSONL decision log, and the census that ranks its stops |
+| `agentic_director/cli.py`, `__main__.py` | the `agentic-director` command: `watch`, `herdr`, `claude-hook`, `census` |
 | `pyproject.toml` | package metadata and the build backend pin |
 | `core/` | shared flow, roles, and language packs |
 | `.agentic/`, `.claude/` | this repository's own configuration and wrappers |

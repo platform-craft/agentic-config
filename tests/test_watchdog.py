@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import subprocess
 import tempfile
@@ -22,11 +23,12 @@ class WatchdogRun(unittest.TestCase):
     def run_watchdog(self, toml: str, prompts: list, reply, slice_s: int = 5, grants: str | None = None,
                      raw: bool = False, second_target: bool = False, status=None, target_extra: str = ""):
         """Run one slice against a stub server; return (exit code, stdout)."""
-        tmp = Path(tempfile.mkdtemp())
+        tmp = self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
         cfg = tmp / "w.toml"
         cfg.write_text(toml if raw else f'poll_seconds = 1\nidle_stop_seconds = 1\nmin_free_gb = 0\n'
                        f'disk_paths = ["{tmp}"]\nmax_unpublished_lines = 0\nlog = "{tmp}/log"\n'
+                       f'log_jsonl = "{tmp}/state/log.jsonl"\n'
                        f'{toml}\n[[target]]\nlabel = "A"\ndirectory = "{tmp}"\n{target_extra}'
                        + (f'[[target]]\nlabel = "B"\ndirectory = "{tmp}/b"\n' if second_target else ""))
         env = {k: v for k, v in os.environ.items() if k != "AGENTIC_DIRECTOR_GRANTS"}
@@ -136,6 +138,29 @@ class WatchdogRun(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(reply.called)
         self.assertIn("SLICE END", out)
+
+    def decisions(self) -> list[dict]:
+        return [json.loads(line) for line in (self.tmp / "state" / "log.jsonl").read_text().splitlines()]
+
+    def test_stop_and_approval_are_logged_without_command_text(self):
+        allow = 'mode = "allowlist"\nallow = [["git", "status"]]'
+        code, _out = self.run_watchdog(allow, [prompt("p1", "git status MARKER")], mock.Mock(), slice_s=2)
+        self.assertEqual(code, 0)
+        self.assertEqual({(e["verdict"], e["id"], e["label"]) for e in self.decisions()}, {("once", "p1", "A")})
+        code, out = self.run_watchdog(allow, [prompt("p2", "make install SECRET123")], mock.Mock())
+        self.assertIn("STOP unlisted", out)
+        [entry] = self.decisions()
+        self.assertEqual((entry["verdict"], entry["kind"], entry["tool"], entry["prefix"]),
+                         ("stop", "unlisted", "bash", ["make", "install"]))
+        self.assertNotIn("SECRET123", (self.tmp / "state" / "log.jsonl").read_text())
+
+    def test_log_failure_keeps_the_stop(self):
+        with mock.patch.object(watchdog, "append_log", side_effect=PermissionError("x")), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            code, out = self.run_watchdog('deny = ["^git status"]', [prompt("p1", "git status")], mock.Mock())
+        self.assertEqual(code, watchdog.STOP_EXIT)
+        self.assertIn("STOP denied", out)
+        self.assertIn("log not written (PermissionError)", err.getvalue())
 
     def test_failing_reply_ends_in_reply_failed(self):
         reply = mock.Mock(side_effect=OSError("boom"))
@@ -277,7 +302,7 @@ class WatchdogRun(unittest.TestCase):
         self.assertIn("STOP unpublished-no-base label=A", buf.getvalue())
 
     def repo(self) -> Path:
-        tmp = Path(tempfile.mkdtemp())
+        tmp = self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
         run = lambda *a, cwd=tmp: subprocess.run(["git", "-C", str(cwd), *a], check=True, capture_output=True)  # noqa: E731
         run("init", "-q", "-b", "work")
@@ -343,7 +368,7 @@ class WatchdogRun(unittest.TestCase):
 
     def test_idle_timer_resets_when_the_session_turns_busy(self):
         seq = iter([{}, {"me": {"type": "busy"}}, {}, {}, {}, {}])
-        tmp = Path(tempfile.mkdtemp())
+        tmp = self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
         cfg = tmp / "w.toml"
         cfg.write_text(f'poll_seconds = 1\nidle_stop_seconds = 2\nmin_free_gb = 0\ndisk_paths = ["{tmp}"]\n'
@@ -488,7 +513,7 @@ class WatchdogRun(unittest.TestCase):
         self.assertEqual(watchdog.unpublished_lines(str(repo), []), 2)
 
     def test_unexpected_check_error_is_a_stop(self):
-        tmp = Path(tempfile.mkdtemp())
+        tmp = self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
         cfg = tmp / "w.toml"
         cfg.write_text(f'poll_seconds = 1\nidle_stop_seconds = 1\nmin_free_gb = 0\ndisk_paths = ["{tmp}"]\n'

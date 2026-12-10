@@ -52,6 +52,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, NoReturn, overload
 
+from agentic_director.decision_log import append_log, log_entry
 from agentic_director.engine import ONCE, REJECT, decide
 from agentic_director.liveness import (
     harness_of,
@@ -317,15 +318,26 @@ def forget_finished(reply_failures: dict[tuple[str, str], int], label: str, pend
         del reply_failures[key]
 
 
-def answer(server: str, policy: Policy, log: Path, approvals: dict[str, int],
+def record(jsonl: Path, req: dict[str, Any], pid: str, verdict: str, kind: str, detail: str) -> None:
+    """Append the decision to the JSONL log; a log failure is reported on stderr and never changes the decision."""
+    try:
+        append_log(jsonl, {**log_entry({"request": req, "verdict": verdict, "kind": kind, "detail": detail}),
+                           "id": pid})
+    except Exception as e:  # noqa: BLE001 - a log failure never changes the decision
+        print(f"agentic-director: log not written ({type(e).__name__})", file=sys.stderr)
+
+
+def answer(server: str, policy: Policy, log: Path, jsonl: Path, approvals: dict[str, int],
            reply_failures: dict[tuple[str, str], int], rejects: dict[tuple[str, str], int],
            reject_total: dict[tuple[str, str], int], label: str, directory: str, p: dict[str, Any],
            rejected_now: set[tuple[str, str]]) -> None:
     """Reply to one prompt, or stop when its verdict says a human must act."""
     pats = p.get("patterns") or []
     skey = (label, str(p.get("sessionID") or ""))
-    verdict, kind, why = decide(opencode_request(p, label, directory, policy.worktree_for(label)), policy)
+    req = opencode_request(p, label, directory, policy.worktree_for(label))
+    verdict, kind, why = decide(req, policy)
     if verdict not in (ONCE, REJECT):
+        record(jsonl, req, p["id"], verdict, kind or "forbidden", why)
         note = " (already rejected by the session cascade)" if skey in rejected_now else ""
         stop(kind or "forbidden", f"label={label} id={p['id']} patterns={pats} matched={why}{note}")
     if skey in rejected_now:  # the session's reject already answered this prompt
@@ -343,6 +355,7 @@ def answer(server: str, policy: Policy, log: Path, approvals: dict[str, int],
             stop("reply-failed", f"label={label} id={p['id']} failures={n} error={e}")
         return
     reply_failures.pop((label, p["id"]), None)
+    record(jsonl, req, p["id"], verdict, kind, why)
     if verdict == REJECT:
         rejected_now.add(skey)
         n = rejects[skey] = rejects.get(skey, 0) + 1
@@ -376,7 +389,7 @@ def idle_check(sessions: dict[str, str | None], idle_since: dict[str, float], id
         idle_since.pop(label, None)
 
 
-def ask_server(server: str, policy: Policy, log: Path, sessions: dict[str, str | None], approvals: dict[str, int],
+def ask_server(server: str, policy: Policy, log: Path, jsonl: Path, sessions: dict[str, str | None], approvals: dict[str, int],
                reply_failures: dict[tuple[str, str], int], rejects: dict[tuple[str, str], int],
                reject_total: dict[tuple[str, str], int], idle_since: dict[str, float], idle_stop: float,
                target: dict[str, Any]) -> None:
@@ -401,7 +414,7 @@ def ask_server(server: str, policy: Policy, log: Path, sessions: dict[str, str |
     forget_finished(reply_failures, label, pending)
     rejected_now: set[tuple[str, str]] = set()  # sessions OpenCode already cascaded a reject to
     for p in prompts:
-        answer(server, policy, log, approvals, reply_failures, rejects, reject_total, label, directory, p,
+        answer(server, policy, log, jsonl, approvals, reply_failures, rejects, reject_total, label, directory, p,
                rejected_now)
     idle_check(sessions, idle_since, idle_stop, label, status)
 
@@ -439,6 +452,7 @@ def main(argv: list[str] | None = None) -> None:
         approvals = {t["label"]: 0 for t in polled}
         log = Path(_name(cfg, "log", str(Path.home() / ".local/state/agent-watchdog/approvals.log"))).expanduser()
         log.parent.mkdir(parents=True, exist_ok=True)
+        jsonl = Path(_name(cfg, "log_jsonl", str(Path.home() / ".local/state/agent-watchdog/opencode.jsonl"))).expanduser()
     except Exception as e:  # noqa: BLE001 - process boundary: a bad policy or setting is a stop
         stop("policy", f"error={e!r}")
     next_unpublished = 0.0
@@ -454,7 +468,7 @@ def main(argv: list[str] | None = None) -> None:
             next_unpublished = time.time() + unpublished_every
             check_unpublished(targets, unpublished_exclude, default_branch, max_unpublished)
         for t in polled:
-            ask_server(server, policy, log, sessions, approvals, reply_failures, rejects, reject_total,
+            ask_server(server, policy, log, jsonl, sessions, approvals, reply_failures, rejects, reject_total,
                        idle_since, idle_stop, t)
         time.sleep(poll)
 
