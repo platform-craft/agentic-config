@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Add `[harness.mcp_denies]` to deny the named tools of a granted server to every role that holds the grant. The composer rejects a generated name that collides with an existing permission key. This repository denies the file-writing and destructive tools of `gitea`, while merge stays open inside the pull-request tool. See **MCP server grants** in `docs/usage.md`.
-- State in `docs/usage.md` when a recomposed OpenCode permission map takes effect. A running OpenCode session keeps the map it was created with, so a role that must run new rules needs a new session. An open session keeps enforcing the previous map after a rerun with `autonomous = true`, and a refusal from it names no rule.
+- State in `docs/usage.md` when a recomposed OpenCode permission map takes effect. A running session's permission decisions come from the map it was created with. An open session keeps enforcing the previous map after a rerun with `autonomous = true`, and a refusal from it names no rule.
+- Separate in `docs/usage.md` the tools OpenCode offers a running session from the permission decisions that session makes. The decisions come from the map the session was created with, so a role that must run new decisions needs a new session. A tool that the composed file newly denies disappears from a running session.
 - Add `[harness.opencode_mcp_aliases]` for a server that OpenCode registers under another name. Each alias gets the grants and denies of its server. This repository adds `gitea-mcp` for `gitea`, because the `gitea_*` rules did not match that name.
 - Fix an OpenCode rule that denied every push of a branch name with a slash, such as `feat/x`. OpenCode reads a backslash in a rule as a slash. A push to `heads/<protected branch>` stays denied.
 - Add `[harness] autonomous`. The OpenCode principal, director and writing subagents then run without permission prompts, and every remaining `ask` becomes `deny`. This repository turns it on.

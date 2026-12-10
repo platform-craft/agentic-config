@@ -590,9 +590,9 @@ No composed map holds an `ask`. A rule that prompts without this mode denies wit
 the Gradle lock and metadata writes, and the package and tool commands of the language packs. Run
 those yourself when a task needs them. A repeated tool call (`doom_loop`) stops.
 
-After you run the composer with `autonomous = true`, sessions already open still enforce the
-previous map, so they keep prompting or keep refusing. A refusal from that map is indistinguishable
-from policy, because a refusal names no rule.
+After you run the composer with `autonomous = true`, an open session keeps the permission decisions
+of the map it was created with (see **Run it**). A refusal from that map is indistinguishable from
+policy, because a refusal names no rule.
 
 Autonomous mode needs the branch name in a push. Write `git push -u origin <branch>`, because
 `HEAD`, `@` and a push with no branch can push `main`.
@@ -666,8 +666,10 @@ The root `opencode.jsonc` sets `default_agent`, so a new session starts as the
 The composer writes each file to a temporary file in the same folder, then replaces the outputs one
 by one. If a replace fails, the error names the path that failed and lists the outputs already
 replaced, and the composer removes its temporary files. The set is not atomic, so a failure can leave
-a partial update. Fix the cause and rerun the composer. A rerun reconciles the files. A running
-OpenCode session keeps the map it was created with, so a role that must run new rules needs a new
+a partial update. Fix the cause and rerun the composer. A rerun reconciles the files.
+
+A tool that the composed file newly denies disappears from a running session. Its permission
+decisions come from the map it was created with, so a role that must run new decisions needs a new
 session.
 
 For the example above, `.claude/settings.json` gets these allows:
