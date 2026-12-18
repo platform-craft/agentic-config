@@ -199,6 +199,23 @@ class LinkUpstreamTests(unittest.TestCase):
             else:
                 self.assertEqual(os.readlink(link), src)
 
+    def test_symlinked_skills_folder_is_skipped(self):
+        src = self.curated_source()
+        external = self.other / "external skills"
+        external.mkdir()
+        harness = self.root / ".opencode"
+        harness.mkdir()
+        (harness / "skills").symlink_to(external)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("agentic-config:", result.stderr)
+        self.assertEqual(list(external.iterdir()), [])
+        for link in self.skill_links():
+            if ".opencode" in link.parts:
+                self.assertFalse(os.path.lexists(link))
+            else:
+                self.assertEqual(os.readlink(link), src)
+
 
 if __name__ == "__main__":
     unittest.main()

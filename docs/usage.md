@@ -1033,9 +1033,10 @@ in its own hook. A consumer can export `AGENTIC_CONFIG_REV` and `AGENTIC_CONFIG_
 hook.
 
 On each shell entry the hook also links the curated `herdr-core` skill into `.claude/skills/`,
-`.agents/skills/` and `.opencode/skills/`. The link source is the curated copy under
-`.agentic/upstream/.rulesync/skills/.curated/herdr-core`. A stale link is refreshed. The script
-never copies.
+`.agents/skills/` and `.opencode/skills/`. The link source is the curated copy under the pinned
+input, the absolute target folder the script receives. In a consumer dev shell that input is a Nix
+store path. The script reads that source directly, so skill links do not depend on the
+`.agentic/upstream` tree link. A stale link is refreshed and the script never copies.
 
 A consumer-owned folder of that name wins with a warning and is skipped. A symlinked harness
 directory or `skills` folder is skipped. Every skip exits 0.
@@ -1050,7 +1051,8 @@ each worktree gets its own link.
 | Link to the pinned tree | None |
 | Missing, link to another folder, or broken link | Link to the pinned tree |
 | Real folder or file | Warn on stderr and leave it. Move it away to get the link. |
-| Not in a repository, or `.agentic` is a file or a link | Warn on stderr and write nothing |
+| Not in a repository | Warn on stderr and write nothing |
+| `.agentic` is a file or a link | Warn on stderr, skip the upstream tree link, and still link the curated skill into the three harness roots |
 
 The script exits 0 in each of these cases, so a shell hook under `set -e` still starts. It exits 2
 unless it gets exactly one argument, an absolute path to an existing folder.
@@ -1084,3 +1086,5 @@ rulesync install && rulesync generate  # syncs the rulesync.jsonc sources
 ```
 
 Run these in the dev shell. Today the sync commands run by hand.
+
+`install` produces the tracked lock and curated copies. `generate` is a separate harness-output step and can also write a harness config file such as the root `opencode.jsonc`.
