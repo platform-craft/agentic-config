@@ -35,11 +35,13 @@ build time. The Nix package does not.
 
 ### Nix
 
-The flake in this repository builds the command and gives a dev shell. Its one input is nixpkgs, and
-the build takes `uv_build` from nixpkgs. The `rulesync` package is the one exception. See **Rulesync (pinned tooling)**.
+The [flake](../flake.nix) builds the command with `uv_build` from nixpkgs.
+See **Rulesync (pinned tooling)** for the separate Rulesync pin.
+Only the default development shell provides `betterbench` and `qualitybench`.
+See [external benchmarks](../model-reportcard/reports/README.md#external-benchmarks) for setup and report paths.
 
 ```sh
-nix develop <agentic-config>          # agentic-director, python3, git, uv, ruff, mypy and rulesync
+nix develop <agentic-config>          # enter the default development shell
 nix run <agentic-config> -- --help    # run once without installing
 nix build <agentic-config> --out-link ~/.local/state/agentic-director/current
 ```

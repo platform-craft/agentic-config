@@ -29,3 +29,29 @@ Each row links one run to its evidence.
 
 Keep blocked SRE trials in the scheduled count. Omit sensitive metrics and endpoint details from the index.
 Compare SRE grades or means that include SRE only for identical UTC windows and identical authorized, sanitized observation tables.
+
+## External benchmarks
+
+Wait for the user's exact approved call site before any live run.
+Use the teacher tasks for the first run. You can add a separate BetterBench `run` smoke test with `--quick`.
+Skip QualityBench and its setup for the first run. Keep benchmark results separate from teacher grades.
+
+Use the [default development shell](../../flake.nix). Shell entry starts neither setup nor benchmarks.
+Set `BETTERBENCH_HOME` and `QUALITYBENCH_HOME` to private directories outside the checkout for each run.
+
+For a later approved QualityBench run, run `qualitybench setup` manually once per cache.
+Setup uses Git and uv. Supply Docker or Podman for code tasks.
+The flake does not pin the external harness environments, datasets or container image that setup downloads.
+
+Stage raw files in a private directory outside the checkout. Use these relative paths there.
+For later runs, insert `{run}/` after `{model}/` in both paths.
+
+| Tool | Output option | Adjacent files |
+|---|---|---|
+| BetterBench | `--out model-reportcard/reports/{model}/betterbench.json` | `betterbench.html` |
+| QualityBench | `--out model-reportcard/reports/{model}/qualitybench.json` | `qualitybench.html` and private per-item data in `qualitybench.qb/` |
+
+Keep the entire `.qb/` directory private. Remove secrets, endpoint details and raw prompts from exports.
+Both tools generate HTML with scripts. Publish only sanitized JSON at the same relative paths in the checkout by default.
+Include sanitized HTML only after you remove all scripts, other active content and external resources.
+Keep the `not-run` placeholders for skipped benchmarks.

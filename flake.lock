@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "betterbench": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797477425,
+        "narHash": "sha256-UCKkE2QHMKfH/pbiFQKqbwYkNz98E0/vlDZCl3adEtc=",
+        "owner": "GGZ14",
+        "repo": "BetterBench",
+        "rev": "a8269df081461ad1eb520660bbeaf259850614ca",
+        "type": "github"
+      },
+      "original": {
+        "owner": "GGZ14",
+        "repo": "BetterBench",
+        "rev": "a8269df081461ad1eb520660bbeaf259850614ca",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795911899,
@@ -16,9 +33,28 @@
         "type": "github"
       }
     },
+    "qualitybench": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795651776,
+        "narHash": "sha256-8L8A0U6CmzocaoqtcrUceFcYq/U6vnjLv4k3xDM4CKo=",
+        "owner": "launch80",
+        "repo": "QualityBench",
+        "rev": "8d23e2f45e99b9b62391d862d296dd82a913a5c0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "launch80",
+        "repo": "QualityBench",
+        "rev": "8d23e2f45e99b9b62391d862d296dd82a913a5c0",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "betterbench": "betterbench",
+        "nixpkgs": "nixpkgs",
+        "qualitybench": "qualitybench"
       }
     }
   },

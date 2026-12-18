@@ -34,6 +34,11 @@ List all trials before starting. Link the task report for each row and retain fa
 
 ## External benchmarks
 
-[BetterBench HTML](betterbench.html) and [BetterBench JSON](betterbench.json) accompany [QualityBench JSON](qualitybench.json).
-For each real export, record tool revision, dataset and settings, UTC interval, status and sanitized command.
+| Tool | Status | Files beside this report |
+|---|---|---|
+| BetterBench | not-run | [JSON](betterbench.json) and [HTML](betterbench.html). Publish HTML only after sanitization. |
+| QualityBench | not-run | [JSON](qualitybench.json). Link `qualitybench.html` only after sanitization. |
+
+Keep placeholders for skipped benchmarks. If you withhold HTML after a BetterBench run, remove its HTML placeholder and link from the run directory.
+Update the status for each attempt. Record tool revision, dataset and settings, UTC interval and sanitized options.
 Identify input and output token counts, throughput, latency, score and units where available.

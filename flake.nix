@@ -2,8 +2,16 @@
   description = "agentic-director: permission engine, harness adapters and liveness stops for agent principals";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.betterbench = {
+    url = "github:GGZ14/BetterBench/a8269df081461ad1eb520660bbeaf259850614ca";
+    flake = false;
+  };
+  inputs.qualitybench = {
+    url = "github:launch80/QualityBench/8d23e2f45e99b9b62391d862d296dd82a913a5c0";
+    flake = false;
+  };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, betterbench, qualitybench }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       # One package source: nixpkgs extended with overlays.default feeds packages and both dev shells alike.
@@ -45,8 +53,21 @@
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
+          BETTERBENCH_NO_UPDATE_CHECK = "1";
           # The package as consumers get it, built from this tree on each shell entry.
-          packages = [ pkgs.agentic-director pkgs.rulesync pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy ];
+          packages =
+            let
+              benchmark = pname: version: src: pkgs.python3Packages.buildPythonApplication {
+                inherit pname version src;
+                pyproject = true;
+                build-system = [ pkgs.python3Packages.hatchling ];
+                dependencies = [ pkgs.python3Packages.numpy ];
+              };
+            in [
+              pkgs.agentic-director pkgs.rulesync pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy
+              (benchmark "betterbench" "26.12.2.2" betterbench)
+              (benchmark "qualitybench" "0.4.0" qualitybench)
+            ];
         };
         # Consumer shell: python3 and git, plus the link hook; the consumer's own hook runs after ours.
         consumer = pkgs.mkShell {
