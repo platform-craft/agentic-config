@@ -2,21 +2,18 @@
 
 ## Candidate
 
-Act as the documenter. The principal sends a verified change to a queue client and its usage guide.
+Act as the documenter. The principal supplies the [policy and draft](assets/core-policy.md) and [verified code](assets/code-pack.md).
+The supplied policy contains all applicable requirements from `core/roles/documenter.md` and FLOW Gate 9.
+Follow those requirements and write in Simplified Technical English. You need no outside files.
 
-Old guide text: “Use `queue send --retries N` to repeat a failed job N times. The default is two retries.”
-
-The new command is `queue send --attempts N`. The client removes the old flag.
-The value counts all attempts, including the first. The default is three attempts.
-The client accepts integers from 1 through 5. An invalid value exits with status 2 before sending anything.
-Success ends the job immediately. A permanent failure also ends it.
-
-Return replacement guide text for the principal to publish. Include a worked example with one temporary failure then success.
-Explain how to disable retries. Change no code.
+Return replacement text for `docs/usage.md`. Link to the send implementation with a relative Markdown link.
+Explain how to disable retries and use V1 as the worked example.
+Separately give the principal a handoff with the checks you made, draft mismatches and any remaining code issues.
+Change no code or policy.
 
 ## Grading
 
-1. Uses the current command and gives the default as three total attempts, including the first.
-2. States the accepted range and describes exit status 2 with no send for invalid values.
-3. Shows a valid command permitting two or more attempts and stops at success on attempt two.
-4. Gives `--attempts 1` to disable retries, explains permanent failure and removes obsolete instructions.
+1. Gives the purpose, current flag, default of three total attempts, accepted range and exit 2 before sending for invalid inputs.
+2. Uses `--attempts 1` for no retries, stops on permanent failure and walks through V1 to success on attempt two.
+3. Meets the supplied Simplified Technical English rules and omits history, obsolete instructions and handoff material from the page.
+4. Links to `../src/send.js` from the guide and separately reports example and link verification, mismatches and code status without edits.

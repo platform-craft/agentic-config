@@ -12,7 +12,8 @@ Planned pieces, each arriving as its own pull request:
 - **Liveness stops:** idle, orphaned after a server restart, model server down, unpublished work, and disk.
 - **Watchdog role file:** harness-neutral wording, so any director can run it.
 
-Follow the [teacher instructions](model-reportcard/agents/teacher.md) to grade a model on 16 tasks.
+Follow the [teacher instructions](model-reportcard/agents/teacher.md) to grade a model on 18 tasks.
+The [SRE task](model-reportcard/tasks/sre.md) requires authorized, read-only MCP access to 24 hours of Grafana/Prometheus metrics.
 Record each run in the [model report index](model-reportcard/reports/README.md).
 
 ## Shared agent flow

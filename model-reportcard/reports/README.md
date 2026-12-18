@@ -26,3 +26,6 @@ Each row links one run to its evidence.
    Include a trial only if its last dispatch has three valid ballots.
    Show graded and scheduled counts even when the mean is unavailable. Use `n/a` when no trial has a grade.
    Never compare runs with different task revisions or grader rosters.
+
+Keep blocked SRE trials in the scheduled count. Omit sensitive metrics and endpoint details from the index.
+Compare SRE grades or means that include SRE only for identical UTC windows and identical authorized, sanitized observation tables.

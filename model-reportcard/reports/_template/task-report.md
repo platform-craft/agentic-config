@@ -4,10 +4,12 @@ Use one report per scheduled trial. Keep the [score sheet](score-sheet.md) besid
 Link to the model's hardware report and any previous trial when you fill this copy.
 
 - Run, trial, task file and revision, mode and role
-- Exact candidate prompt, upstream handoff and expected deliverable
+- Exact candidate prompt, listed asset paths at the task revision, upstream handoff and expected deliverable
 - Requested and served model, client session IDs, teacher and grader roster
 - Limits, effective window, cache state and initial conditions
 - Evidence sources, units and missing measurements with reasons
+- For SRE, record the approved service alias, observation window, interval, coverage and sanitized aggregate evidence or blocked reason.
+  Exclude raw MCP output, credentials and endpoint details.
 
 ## Dispatch history
 
