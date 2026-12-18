@@ -12,7 +12,8 @@ Planned pieces, each arriving as its own pull request:
 - **Liveness stops:** idle, orphaned after a server restart, model server down, unpublished work, and disk.
 - **Watchdog role file:** harness-neutral wording, so any director can run it.
 
-Use the [model report card](docs/usage.md#model-report-card) to measure the cost of each autonomous approval or one-shot pass from recorded trials.
+Follow the [teacher instructions](model-reportcard/agents/teacher.md) to grade a model on 16 tasks.
+Record each run in the [model report index](model-reportcard/reports/README.md).
 
 ## Shared agent flow
 

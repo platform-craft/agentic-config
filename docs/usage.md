@@ -5,7 +5,7 @@ Each repository runs the harness composer.
 
 ## The `agentic-director` command
 
-`agentic-director watch` is the OpenCode runner.
+One command runs every tool on this page. `agentic-director watch` is the OpenCode runner.
 `agentic-director herdr` watches Claude Code and Codex. `agentic-director claude-hook` is the Claude
 Code hook. `agentic-director census` reads the decision logs and ranks the stops (**Prompt census**).
 
@@ -974,84 +974,6 @@ The census only prints. It never edits a policy file. The director turns the out
    Drop an interpreter or script prefix, such as `bash run.sh` or `python3 x.py`: the agent can change the script.
 3. Put the chosen `allow` entries in one pull request against the project policy file, with the count for each row.
 4. The user approves or edits that pull request. `forbidden` and `outside` rows always stay with the user.
-
-## Model report card
-
-The [report command](../agentic_director/reportcard/__main__.py) measures how much work each autonomous success costs.
-It reads one run offline. It cannot authenticate evidence, verify a live reviewer roster or compare runs.
-It runs no models or benchmarks.
-
-Run this example from the root of a trusted checkout. Use a new output directory each time.
-
-```sh
-python3 -m agentic_director.reportcard tests/fixtures/reportcard.json card
-```
-
-Open `card/report.html` to see the chart and summary. The directory also contains `report.svg`, `summary.txt` and `result.json`.
-In the [example input](../tests/fixtures/reportcard.json), one trial takes 32 minutes to reach approval after two dispatches.
-The other exhausts its context after eight minutes. The cost per approval is 2,400 seconds across three dispatches.
-One of two trials reaches approval by round two.
-
-### Prepare a run
-
-Remove secrets and private data first. The report retains the supplied metadata.
-Use one UTF-8 JSON object of at most 8 MiB. The [input checks](../agentic_director/reportcard/evidence.py) reject duplicate keys and unknown fields.
-
-Use identifiers of at most 96 characters. Start with an ASCII letter or digit.
-The remaining characters can also include `.`, `_`, `:`, `/`, `+` and `-`.
-
-- Set `version` to 1. Give the run an identifier in `run` and the approval authority in `signer`.
-- List 1 to 100 distinct check names in `gates`. List 1 to 1,000 distinct trial identifiers in `schedule`.
-- Set `lineup` to an object that maps `implementer`, `bug-squasher` or both to model identifiers.
-- For `mode` of `workflow`, set `round_cap` to an integer from 1 to 100.
-  For `one_shot`, use one slot, a cap of 1 and at most one model call per trial.
-- Set `energy_scope` to an identifier for the inference host measurement and method.
-- Optionally include `metadata` groups for `hardware`, `server`, `models`, `QualityBench` and `BetterBench`.
-  Each group maps one or more identifiers to nonnegative numbers, printable strings of up to 256 characters or `null`.
-
-### Record trials
-
-Supply a `trials` array with at most one entry per scheduled `id`. Missing entries remain pending.
-For a trial that cannot start, supply only its `id` and a `stop` of `blocked`.
-For each started trial, supply `id`, `stop` and integer counts for `human_messages`, `off_script` and `permission_prompts`.
-A human message or an unscripted correction makes a trial assisted. A permission prompt alone does not.
-
-List builder requests in order in `dispatches`. Give each request a unique `id`, a lineup `slot` and a `pass` number.
-Start at pass 1 and increase by one for each new pass. Each distinct request counts as one round, including repairs within a pass.
-An identical replay counts once.
-
-Set `rejected_by` to the gate that rejected the work. Otherwise omit the field.
-If you lack dispatch records for an unsuccessful trial, use `null` for `dispatches`.
-
-- Use `approved` for workflow success or `passed` for one-shot success.
-- Supply success evidence only for these two outcomes.
-  Set `artifact` to the lowercase SHA-256 digest. Map every gate in `checks` to that digest.
-  In `approval`, supply the same `digest` and `signer` and the final dispatch identifier in `dispatch`.
-  The final dispatch must have no rejection. An optional boolean `recheck_passed` records an independent check without changing the outcome.
-- Only `server_overflow` and `window_stop` confirm context exhaustion. Use `length` or `unknown` for ambiguous stops.
-  Other stops include `output_cap`, `timeout`, `budget`, `rejected` and `disputed`.
-- Pending, blocked, `aborted`, `incomplete` and `infrastructure` trials leave the run incomplete.
-
-### Read the costs
-
-The [scoring rules](../agentic_director/reportcard/score.py) divide costs across all started trials by the number of autonomous successes.
-Assisted and failed trials contribute costs only. Omit unknown measurements or use `null`.
-Missing measurements or zero successes leave the affected ratio undefined. The report gives coverage and known totals.
-
-- Measure `seconds` from the first dispatch through sign-off or stop. Include reviews and waits. Count overlapping time once.
-- Use `wh` for gross inference host energy in watt-hours. Never add overlapping meter readings.
-  Separate `review_wh` and `orchestration_wh` can cover other hosts. Identify their scope in `metadata`.
-  Record `review_seconds` and `orchestration_seconds` separately. The command keeps these costs separate from gross costs.
-- Supply candidate `input_tokens` and `output_tokens`. Include `reasoning_tokens` in the output count.
-  Use `review_tokens` and `orchestration_tokens` for the other roles.
-  Record `peak_tokens` and the effective `window` to show context use.
-
-Record `compactions`, `truncations` and `evictions` to measure context pressure. Any positive count indicates pressure.
-The report needs all three counts to show no pressure.
-
-Set `reasoning_cutoff` to true only when a limit interrupts reasoning before delivery or tool use.
-Supply positive `reasoning_tokens`, zero `tool_turns` and no `delivery_seconds`.
-The stop must be `output_cap`, `budget`, `window_stop` or `server_overflow`.
 
 ## Herdr liveness (`agentic_director/liveness/herdr.py`)
 
