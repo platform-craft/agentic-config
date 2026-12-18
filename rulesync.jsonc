@@ -1,13 +1,18 @@
 {
   "$schema": "https://github.com/dyoshikawa/rulesync/releases/latest/download/config-schema.json",
   "targets": ["claudecode", "opencode"],
-  "features": ["rules"],
+  "features": ["rules", "skills"],
   "sources": [
     {
       "source": "DietrichGebert/ponytail",
       "ref": "v5.3.3",
-      "commit": "7801d061243d7b753bad0e0b3c057cd250b11755",
-      "rules": ["*"]
+      "rulesPath": ".kiro/steering",
+      "rules": ["ponytail"]
+    },
+    {
+      "source": "herdrdev/herdr-core",
+      "ref": "v0.1.23",
+      "skills": ["herdr-core"]
     }
   ]
 }
