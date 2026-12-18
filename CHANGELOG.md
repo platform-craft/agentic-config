@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `python3 -m agentic_director.reportcard` to show the cost per autonomous approval or one-shot pass. The report includes costs from failed trials.
 - Add `agentic-director census`. It ranks the logged stops by kind, tool, command prefix and target, and names the `allow` entry that would cover each. It only prints. The OpenCode runner now also writes the JSONL decision log (`log_jsonl`). An `unlisted` shell stop logs at most its first two plain words, never the full command. See **Prompt census** in `docs/usage.md`.
 - Add `[harness.mcp_denies]` to deny the named tools of a granted server to every role that holds the grant. The composer rejects a generated name that collides with an existing permission key. This repository denies the file-writing and destructive tools of `gitea`, while merge stays open inside the pull-request tool. See **MCP server grants** in `docs/usage.md`.
 - State in `docs/usage.md` when a recomposed OpenCode permission map takes effect. A running session's permission decisions come from the map it was created with. An open session keeps enforcing the previous map after a rerun with `autonomous = true`, and a refusal from it names no rule.

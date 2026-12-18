@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "run": "synthetic-example",
+  "mode": "workflow",
+  "round_cap": 4,
+  "lineup": {"implementer": "example-A", "bug-squasher": "example-B"},
+  "signer": "example-principal",
+  "gates": ["tests", "review"],
+  "energy_scope": "synthetic-whole-host",
+  "metadata": {
+    "hardware": {"cpu": "example", "memory_gb": 64},
+    "server": {"engine": "example", "context": 8192},
+    "models": {"example-A": "demo", "example-B": "demo"},
+    "QualityBench": {"status": "not-run"},
+    "BetterBench": {"status": "not-run"}
+  },
+  "schedule": ["debug-1", "debug-2"],
+  "trials": [
+    {
+      "id": "debug-1", "stop": "approved",
+      "dispatches": [
+        {"id": "d1", "slot": "implementer", "pass": 1, "rejected_by": "review"},
+        {"id": "d2", "slot": "bug-squasher", "pass": 1}
+      ],
+      "artifact": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "checks": {
+        "tests": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "approval": {
+        "dispatch": "d2", "signer": "example-principal",
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "human_messages": 0, "off_script": 0, "permission_prompts": 0,
+      "seconds": 1920, "wh": 40, "input_tokens": 4000, "output_tokens": 2000,
+      "reasoning_tokens": 1500, "review_tokens": 800, "tool_turns": 6, "calls": 9,
+      "peak_tokens": 5100, "window": 8192, "compactions": 1
+    },
+    {
+      "id": "debug-2", "stop": "server_overflow",
+      "dispatches": [{"id": "d3", "slot": "implementer", "pass": 1}],
+      "human_messages": 0, "off_script": 0, "permission_prompts": 0,
+      "seconds": 480, "wh": 10, "input_tokens": 2192, "output_tokens": 6000,
+      "reasoning_tokens": 6000, "review_tokens": 0, "tool_turns": 0, "calls": 1,
+      "peak_tokens": 8192, "window": 8192, "compactions": 0
+    }
+  ]
+}

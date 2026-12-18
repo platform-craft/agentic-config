@@ -12,6 +12,8 @@ Planned pieces, each arriving as its own pull request:
 - **Liveness stops:** idle, orphaned after a server restart, model server down, unpublished work, and disk.
 - **Watchdog role file:** harness-neutral wording, so any director can run it.
 
+Use the [model report card](docs/usage.md#model-report-card) to measure the cost of each autonomous approval or one-shot pass from recorded trials.
+
 ## Shared agent flow
 
 Other repositories install the shared agent flow from `core/`, so every repository routes work the same way.
