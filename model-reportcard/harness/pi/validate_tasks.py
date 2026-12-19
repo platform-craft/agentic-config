@@ -58,14 +58,14 @@ def check_label(lines: list[str], candidate_at: int) -> list[str]:
 
 def check_checks(lines: list[str], grading_at: int) -> list[str]:
     """Check that Grading holds exactly four numbered checks."""
-    checks: list[int] = []
+    checks: list[str] = []
     for line in lines[grading_at + 1 :]:
         if line.startswith("#"):
             break
         found = CHECK_RE.match(line)
         if found is not None:
-            checks.append(int(found.group(1)))
-    if checks != list(range(1, EXPECTED_CHECKS + 1)):
+            checks.append(found.group(1))
+    if checks != ["1", "2", "3", "4"]:
         return [f"expected checks 1 to {EXPECTED_CHECKS}, found {checks}"]
     return []
 
