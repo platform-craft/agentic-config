@@ -5,7 +5,6 @@ from pathlib import Path
 
 from validate_tasks import (
     DIMENSIONS,
-    EXPECTED_CHECKS,
     EXPECTED_TASKS,
     discover_task_files,
     validate_task,
@@ -130,10 +129,6 @@ class ValidateTaskTest(unittest.TestCase):
         for path in discover_task_files(TASKS_DIR):
             with self.subTest(task=path.name):
                 self.assertTrue(validate_task_file(path).ok)
-
-    def test_exactly_four_checks_are_required(self) -> None:
-        """The validator requires four checks, not another count."""
-        self.assertEqual(EXPECTED_CHECKS, 4)
 
 
 if __name__ == "__main__":

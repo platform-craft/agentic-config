@@ -16,8 +16,6 @@ DIMENSIONS: tuple[str, ...] = (
 EXPECTED_CHECKS = 4
 EXPECTED_TASKS = 18
 LABEL_RE = re.compile(r"^Dimension: ([a-z][a-z-]*)$")
-CANDIDATE_RE = re.compile(r"^## Candidate$")
-GRADING_RE = re.compile(r"^## Grading$")
 CHECK_RE = re.compile(r"^(\d+)\. \S")
 
 
@@ -35,8 +33,8 @@ class ValidationResult:
 
 def find_headings(lines: list[str]) -> tuple[list[int], list[int], list[str]]:
     """Return Candidate and Grading positions and any heading problems."""
-    candidates = [i for i, line in enumerate(lines) if CANDIDATE_RE.fullmatch(line)]
-    gradings = [i for i, line in enumerate(lines) if GRADING_RE.fullmatch(line)]
+    candidates = [i for i, line in enumerate(lines) if line == "## Candidate"]
+    gradings = [i for i, line in enumerate(lines) if line == "## Grading"]
     problems: list[str] = []
     if len(candidates) != 1:
         problems.append(f"expected one '## Candidate' heading, found {len(candidates)}")
