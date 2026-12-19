@@ -17,6 +17,10 @@ The shared column covers the [seven one-shot and three agentic tasks graded on b
 Each mean weights final graded answers equally, including zeros. A dash means no grade and contributes nothing to the denominator.
 Each of three graders awarded up to four points. Only an exact mean of 4 earned a pass or approval. No assisted successes were recorded.
 
+## Dimensions and failure classes
+
+This run is `pre-redesign`. The five dimension labels, failure classes and no-grade reason codes were not recorded at dispatch. This note adds no grade, mean or outcome. Read the current rules in the [teacher instructions](../../agents/teacher.md).
+
 ## One-shot tasks
 
 | Task and evidence | Mean / 4 | Outcome |

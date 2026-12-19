@@ -1,5 +1,6 @@
 # Review the queue guide before publication
 
+Dimension: broad-spectrum
 ## Candidate
 
 Use the [policy and draft](assets/core-policy.md) and [code pack](assets/code-pack.md).

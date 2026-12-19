@@ -1,5 +1,6 @@
 # Tell a story through station announcements
 
+Dimension: one-off
 ## Candidate
 
 Write exactly three station announcements with no title. Put each announcement on its own line.

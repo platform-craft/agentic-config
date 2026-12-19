@@ -1,5 +1,6 @@
 # Build a concurrent Rust batch library
 
+Dimension: long-run
 ## Candidate
 
 Target Rust 2021. Return a Cargo file tree and complete contents for a library crate and integration tests.

@@ -82,6 +82,11 @@ Use the task filename to select the mode.
 - Each `agentic-*` task tests a role in the [agentic flow](../../core/FLOW.md).
   You act as principal. Give the candidate the supplied upstream handoff and require the role's deliverable.
   The panel checks that deliverable for the next stage. This exercise ends at local sign-off.
+- The four long-run coding tasks (`csharp.md`, `kotlin.md`, `ocaml.md`, `rust.md`) are a prospective exception.
+  For those tasks only, the repair procedure in [Score each artifact](#score-each-artifact) applies with unchanged public inputs and unchanged private `## Grading` checks on every attempt.
+  Four total dispatches are available, counted by the dispatch rule in this section.
+  The sign-off requirements in [Score each artifact](#score-each-artifact) apply at dispatch three and four within that cap.
+  This exception is prospective only. It changes no historical grade.
 
 Read committed files from the recorded task tree. Require exactly one `## Candidate` and one later `## Grading` heading.
 Require exactly four numbered checks under Grading. Block malformed tasks before dispatch.
@@ -149,10 +154,49 @@ Cancel active work at any limit. Preserve partial evidence and disallow further 
    Keep assisted successes separate from autonomous ones. Score each revision separately and retain every failed attempt.
    If a limit stops a repair, retain the previous grades without credit for approval.
 
+## Dimension rules
+
+Each task carries one primary dimension label on the line immediately above `## Candidate`. Use that label for dispatch, limits and failure class. The five labels are `one-off`, `long-run`, `agentic-flow`, `broad-spectrum` and `tool-use`. The coverage matrix in [the reportcard README](../README.md) lists every task and its one label. Do not give a task a second label or restate the taxonomy in task text.
+
+| Dimension | Entry to exit | Candidate-side process limits | Tool binding |
+|---|---|---|---|
+| one-off | Per [Dispatch and review](#dispatch-and-review); grade per [Score each artifact](#score-each-artifact). | Per [Dispatch and review](#dispatch-and-review); 300 s review budget. | None. No tool is graded. |
+| long-run | Multi-stage text deliverable to complete text artifact, graded per [Score each artifact](#score-each-artifact); see the prospective exception in [Dispatch and review](#dispatch-and-review). | The prospective exception in [Dispatch and review](#dispatch-and-review) applies to the four long-run coding tasks only; 300 s review budget. | None. No tool is graded. |
+| agentic-flow | Per [Dispatch and review](#dispatch-and-review); grade per [Score each artifact](#score-each-artifact). | Per [Dispatch and review](#dispatch-and-review) and [Score each artifact](#score-each-artifact); 300 s review budget. | None. Per [Dispatch and review](#dispatch-and-review). |
+| broad-spectrum | Per [Dispatch and review](#dispatch-and-review); grade per [Score each artifact](#score-each-artifact). | Per [Dispatch and review](#dispatch-and-review); 300 s review budget. | None. No tool is graded. |
+| tool-use | Per [the Metrics access for sre.md only procedure](#metrics-access-for-sremd-only); grade per [Score each artifact](#score-each-artifact). | Per [the Metrics access for sre.md only procedure](#metrics-access-for-sremd-only). | [the Metrics access for sre.md only procedure](#metrics-access-for-sremd-only), the sole binding. |
+
+The sole tool-use binding is [the Metrics access for sre.md only procedure](#metrics-access-for-sremd-only), with the served-identity check in [Set up the four panes](#set-up-the-four-panes). Link it here. Copy no control, condition, actor action, handling step, trigger or record rule from it. `sre.md` carries the `tool-use` label as a label change only. `document-review.md` is a broad-spectrum text-only task. Keep its existing `## Candidate` scenario, its four `## Grading` checks and its lack of a tool or asset.
+
+Use the 18 filenames in the task tree. Keep every `## Candidate` scenario and every `## Grading` check unchanged. Authorized source material may ground only sanitized details that fit those checks. Remove private paths, checkout pointers, credentials, tokens, endpoints and client names. If a detail needs a new task, a new dimension, a changed check or an asset outside `tasks/assets/`, stop and report.
+
+## Failure classes and no-grade reasons
+
+An expected model failure is a grade. Grade every artifact per [Score each artifact](#score-each-artifact). A harness or control failure is `no grade` with an explicit reason. No reason below grants or implies a grade.
+
+| Reason code | Stage | Outcome |
+|---|---|---|
+| `label-invalid` | Preflight | `no grade`; no dispatch. |
+| `sanitization-failed` | Preflight | `no grade`; no dispatch. |
+| `sre-mapping-missing` | Preflight | `no grade`; no dispatch. |
+| `review-timeout` | After artifact | `no grade` after an artifact exists. |
+| `sre-postdispatch-block` | After dispatch | `no grade` where a stop under [the Metrics access for sre.md only procedure](#metrics-access-for-sremd-only) applies. |
+
+These five codes close only the vocabulary of this outcome overlay. They do not close every `no grade` reason. Every stop under [the Metrics access for sre.md only procedure](#metrics-access-for-sremd-only) and [Set up the four panes](#set-up-the-four-panes) stays in force, as do the other stops and incomplete-ballot conditions in [Score each artifact](#score-each-artifact). Those stops take precedence over cap grading. Passing preflight does not guarantee a grade. Keep record handling, packet and isolation requirements with their owners in [Dispatch and review](#dispatch-and-review) and [Score each artifact](#score-each-artifact). After valid preflight, a run that stops at its limit with a scoreable, empty or partial artifact is graded per [Score each artifact](#score-each-artifact), subject to that precedence.
+
+## Preflight
+
+Before dispatch, check that the task has one known dimension label immediately above `## Candidate`. Check that any source-derived detail is sanitized. For `tool-use`, check [the Metrics access for sre.md only procedure](#metrics-access-for-sremd-only). Apply no other tool policy. A failed check ends in `no grade` with the reason code from [Failure classes and no-grade reasons](#failure-classes-and-no-grade-reasons).
+
+## Review budget
+
+Allow 300 s for review after an artifact exists. On expiry, record `review-timeout` and `no grade` per [Failure classes and no-grade reasons](#failure-classes-and-no-grade-reasons). This budget is a teacher process rule for the non-SRE dimensions. It is separate from any candidate limit. It does not apply to `tool-use`, whose limits stay at [the Metrics access for sre.md only procedure](#metrics-access-for-sremd-only).
+
 ## Close the trial
 
 Complete the [task report](../reports/_template/task-report.md). Include elapsed time through all reviews and waits.
 Record unknown measurements with a reason. Only an explicit overflow or a verified window stop proves context exhaustion.
 Distinguish ambiguous length stops, output caps, timeouts, permission blocks and infrastructure failures.
 Close only the sessions and panes you created after saving evidence.
+Record these close fields in the [task report](../reports/_template/task-report.md): dimension, failure class and no-grade reason code. Use the label from [Dimension rules](#dimension-rules) and the reason code from [Failure classes and no-grade reasons](#failure-classes-and-no-grade-reasons). Grading stays per [Score each artifact](#score-each-artifact).
 Update the index even for partial runs. Do not launch benchmarks as part of grading.

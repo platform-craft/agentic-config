@@ -1,5 +1,6 @@
 # Simplification audit for retry limits
 
+Dimension: agentic-flow
 ## Candidate
 
 Act as the read-only ponytail auditor. Apply the [audit skill](assets/ponytail.md) to the [code pack](assets/code-pack.md).

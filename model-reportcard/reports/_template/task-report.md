@@ -4,6 +4,8 @@ Use one report per scheduled trial. Keep the [score sheet](score-sheet.md) besid
 Link to the model's hardware report and any previous trial when you fill this copy.
 
 - Run, trial, task file and revision, mode and role
+- Dimension label, with one of the five values named in the [teacher dimension rules](../../agents/teacher.md#dimension-rules)
+- Failure class and no-grade reason code per the [teacher failure classes](../../agents/teacher.md#failure-classes-and-no-grade-reasons), with `n/a` for the reason code on a graded trial
 - Exact candidate prompt, listed asset paths at the task revision, upstream handoff and expected deliverable
 - Requested and served model, client session IDs, teacher and grader roster
 - Limits, effective window, cache state and initial conditions

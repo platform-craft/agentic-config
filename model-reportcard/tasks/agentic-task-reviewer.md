@@ -1,5 +1,6 @@
 # Reviewer handoff for retry limits
 
+Dimension: agentic-flow
 ## Candidate
 
 Act as the read-only reviewer. The implementer submits this replacement function from `retry.js`.

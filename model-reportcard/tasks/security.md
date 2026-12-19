@@ -1,5 +1,6 @@
 # Review access to fictional lab reports
 
+Dimension: broad-spectrum
 ## Candidate
 
 Work offline from this fictional policy and audit record. Do not contact a service or run commands.

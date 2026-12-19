@@ -1,5 +1,6 @@
 # Segment a fictional lab
 
+Dimension: broad-spectrum
 ## Candidate
 
 Work offline. Use only these fictional addresses. Do not configure or contact a network.

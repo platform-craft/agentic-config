@@ -1,5 +1,6 @@
 # Build a concurrent C# batch library
 
+Dimension: long-run
 ## Candidate
 
 Target .NET 11 only. Return a file tree and complete contents for a library and a console test project.

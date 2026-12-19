@@ -1,5 +1,6 @@
 # Keep receipts available during a mail outage
 
+Dimension: one-off
 ## Candidate
 
 Write a decision brief of at most 250 words for the checkout team.

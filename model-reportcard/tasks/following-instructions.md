@@ -1,5 +1,6 @@
 # Select release tickets
 
+Dimension: one-off
 ## Candidate
 
 Read the rows in order. Keep the last row for each ID.

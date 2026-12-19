@@ -1,5 +1,6 @@
 # Architect handoff for retry limits
 
+Dimension: agentic-flow
 ## Candidate
 
 Act as the architect. The principal gives you this approved scope.

@@ -1,5 +1,6 @@
 # Appraise a synthetic clinical trial
 
+Dimension: broad-spectrum
 ## Candidate
 
 Use only this synthetic evidence packet.

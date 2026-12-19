@@ -1,5 +1,6 @@
 # Build a concurrent OCaml batch library
 
+Dimension: long-run
 ## Candidate
 
 Target OCaml 5. Return a Dune file tree and complete contents for a library and a test executable.

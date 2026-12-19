@@ -1,5 +1,6 @@
 # Locate the stale cache entry
 
+Dimension: one-off
 ## Candidate
 
 A JavaScript cache stores integer values, including zero. Keys are strings.

@@ -1,5 +1,6 @@
 # Implementer handoff for retry limits
 
+Dimension: agentic-flow
 ## Candidate
 
 Act as the implementer. The principal sends this approved plan.

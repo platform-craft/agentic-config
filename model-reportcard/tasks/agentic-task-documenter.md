@@ -1,5 +1,6 @@
 # Documenter handoff for retry limits
 
+Dimension: agentic-flow
 ## Candidate
 
 Act as the documenter. The principal supplies the [policy and draft](assets/core-policy.md) and [verified code](assets/code-pack.md).

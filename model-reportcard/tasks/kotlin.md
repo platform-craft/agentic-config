@@ -1,5 +1,6 @@
 # Build a concurrent Kotlin batch library
 
+Dimension: long-run
 ## Candidate
 
 Target Kotlin/JVM on JDK 21. Return a file tree and complete contents for a library and an executable test suite.

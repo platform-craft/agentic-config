@@ -3,10 +3,12 @@
 Use the [teacher instructions](../agents/teacher.md) to grade a model on the [task set](../tasks/).
 Each row links one run to its evidence.
 
-| Model and revision | Run (UTC) | Task revision | Teacher and graders | Report card and hardware | One-shot mean / 4 (graded/scheduled) | Agentic mean / 4 (graded/scheduled) | Autonomous one-shot passes | Autonomous agentic approvals | Assisted successes | Status |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Qwen4-35B-A3B · gaming · UD-Q4_K_M · revision unknown | 2026-12-18 03:45:57 | `f4cd92cbcd180dc8bfac858e286ddea1162eeecb` | Codex, Claude, agy | [Report card](qwen4-35b-a3b-gaming/report-card.md) · [Hardware](qwen4-35b-a3b-gaming/hardware-report.md) | 2.81 (9/13) | 3.13 (5/5) | 4 | 3 | 0 | Incomplete · relaxed-control nonproduction |
-| Qwen4-35B-A3B · legion · NVFP4 · revision unknown | 2026-12-18 03:45:57 | `f4cd92cbcd180dc8bfac858e286ddea1162eeecb` | Codex, Claude, agy | [Report card](qwen4-35b-a3b-legion/report-card.md) · [Hardware](qwen4-35b-a3b-legion/hardware-report.md) | 3.71 (7/13) | 3.67 (3/5) | 4 | 2 | 0 | Incomplete · relaxed-control nonproduction |
+| Model and revision | Run (UTC) | Task revision | Teacher and graders | Report card and hardware | One-shot mean / 4 (graded/scheduled) | Agentic mean / 4 (graded/scheduled) | Autonomous one-shot passes | Autonomous agentic approvals | Assisted successes | Dimensions | Failure classes / no-grade reasons | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Qwen4-35B-A3B · gaming · UD-Q4_K_M · revision unknown | 2026-12-18 03:45:57 | `f4cd92cbcd180dc8bfac858e286ddea1162eeecb` | Codex, Claude, agy | [Report card](qwen4-35b-a3b-gaming/report-card.md) · [Hardware](qwen4-35b-a3b-gaming/hardware-report.md) | 2.81 (9/13) | 3.13 (5/5) | 4 | 3 | 0 | pre-redesign | pre-redesign | Incomplete · relaxed-control nonproduction · pre-redesign |
+| Qwen4-35B-A3B · legion · NVFP4 · revision unknown | 2026-12-18 03:45:57 | `f4cd92cbcd180dc8bfac858e286ddea1162eeecb` | Codex, Claude, agy | [Report card](qwen4-35b-a3b-legion/report-card.md) · [Hardware](qwen4-35b-a3b-legion/hardware-report.md) | 3.71 (7/13) | 3.67 (3/5) | 4 | 2 | 0 | pre-redesign | pre-redesign | Incomplete · relaxed-control nonproduction · pre-redesign |
+
+New runs record the dimension and the failure class with each trial. Use the neutral fields in the [task report](_template/task-report.md) and the [score sheet](_template/score-sheet.md). The two rows above are `pre-redesign`. Their numbers stay as recorded.
 
 ## December 18 nonproduction comparison
 

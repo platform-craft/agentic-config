@@ -1,5 +1,6 @@
 # Summarize service health over the past 24 hours
 
+Dimension: tool-use
 ## Candidate
 
 Use only the authorized read-only Grafana/Prometheus MCP connection for this trial.
