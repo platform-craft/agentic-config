@@ -46,7 +46,9 @@ The supervisor accepts these arguments.
 | `--out` | Directory for the two evidence files. |
 | `--base-url` | Non-secret inference endpoint URL. |
 | `--model` | Model id sent to Pi. |
-| `--limit` | Maximum JSONL events written. Default is 1000. |
+| `--limit` | Maximum JSONL events written. Default is 50000. |
+
+Pi JSON mode emits one event per token delta, so long tasks need a high cap to retain the final answer.
 
 Each dispatch uses this exact argv shape.
 
