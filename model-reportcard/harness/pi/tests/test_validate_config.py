@@ -1,6 +1,7 @@
 """Tests for the Pi agent config validator."""
 
 import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -66,6 +67,42 @@ class ModelsTest(unittest.TestCase):
         """An added model field fails."""
         document = copy.deepcopy(VALID_MODELS)
         document["providers"]["student"]["models"][0]["reasoning"] = True
+        self.assertFalse(validate_models_document(document).ok)
+
+    def test_accepts_optional_max_tokens(self) -> None:
+        """A positive integer token limit passes."""
+        document = copy.deepcopy(VALID_MODELS)
+        document["providers"]["student"]["models"][0]["maxTokens"] = 32768
+        self.assertTrue(validate_models_document(document).ok)
+
+    def test_rejects_bool_max_tokens(self) -> None:
+        """A boolean is not an integer token limit."""
+        document = copy.deepcopy(VALID_MODELS)
+        document["providers"]["student"]["models"][0]["maxTokens"] = True
+        self.assertFalse(validate_models_document(document).ok)
+
+    def test_rejects_zero_max_tokens(self) -> None:
+        """Zero is below the minimum token limit."""
+        document = copy.deepcopy(VALID_MODELS)
+        document["providers"]["student"]["models"][0]["maxTokens"] = 0
+        self.assertFalse(validate_models_document(document).ok)
+
+    def test_rejects_negative_max_tokens(self) -> None:
+        """A negative value is below the minimum token limit."""
+        document = copy.deepcopy(VALID_MODELS)
+        document["providers"]["student"]["models"][0]["maxTokens"] = -1
+        self.assertFalse(validate_models_document(document).ok)
+
+    def test_rejects_string_max_tokens(self) -> None:
+        """A numeric string is not an integer token limit."""
+        document = copy.deepcopy(VALID_MODELS)
+        document["providers"]["student"]["models"][0]["maxTokens"] = "32768"
+        self.assertFalse(validate_models_document(document).ok)
+
+    def test_still_requires_name(self) -> None:
+        """An optional token limit does not relax the required name."""
+        document = copy.deepcopy(VALID_MODELS)
+        del document["providers"]["student"]["models"][0]["name"]
         self.assertFalse(validate_models_document(document).ok)
 
     def test_rejects_two_providers(self) -> None:
@@ -135,6 +172,12 @@ class ConfigFilesTest(unittest.TestCase):
             AGENT_DIR / "models.json",
         )
         self.assertTrue(result.ok, result.problems)
+
+    def test_checked_in_template_carries_max_tokens(self) -> None:
+        """The checked-in model template sets the documented token limit."""
+        text = (AGENT_DIR / "models.json").read_text(encoding="utf-8")
+        model = json.loads(text)["providers"]["student"]["models"][0]
+        self.assertEqual(model["maxTokens"], 32768)
 
     def test_rejects_bad_settings_file(self) -> None:
         """A settings file with a field fails."""

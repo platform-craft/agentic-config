@@ -20,6 +20,7 @@ python3 model-reportcard/harness/pi/launch.py \
   --out /tmp/opencode/pi-run-1 \
   --base-url https://inference.example.invalid/v1 \
   --model student-model \
+  --max-tokens 32768 \
   --limit 1000
 ```
 
@@ -46,6 +47,7 @@ The supervisor accepts these arguments.
 | `--out` | Directory for the two evidence files. |
 | `--base-url` | Non-secret inference endpoint URL. |
 | `--model` | Model id sent to Pi. |
+| `--max-tokens` | Token limit written to the run config. Default is 32768. Must be at least 1. |
 | `--limit` | Maximum JSONL events written. Default is 50000. |
 
 Pi JSON mode emits one event per token delta, so long tasks need a high cap to retain the final answer.
@@ -54,23 +56,36 @@ Each dispatch uses this exact argv shape.
 
 ```text
 pi --mode json --no-session --no-tools --no-builtin-tools --no-approve \
-   --provider student --model MODEL --agent-dir DIR -- PROMPT
+   --no-context-files --no-mcp --no-prompt-templates \
+   --system-prompt SYSTEM_PROMPT --provider student --model MODEL \
+   --agent-dir DIR -- PROMPT
 ```
 
 `--session-dir` is never used.
 `--no-session` keeps each dispatch in memory.
+`--no-context-files` stops Pi from reading a parent `AGENTS.md`.
+`--no-mcp` keeps MCP servers from loading.
+`--no-prompt-templates` keeps prompt templates from loading.
+`--system-prompt` holds a short, neutral text-only instruction.
+
 `settings.json` is exactly `{}`.
 `models.json` holds one provider named `student`.
-
 Its `apiKey` is the literal `${PI_API_KEY}` reference.
+Its optional `maxTokens` is an integer of at least 1.
 No command form, extra field, or secret value is allowed.
 `validate_config.py` rejects all of them.
 
 The prompt is the body of the `## Candidate` section only.
 Text before that section and every later section stay out.
+The supervisor appends each linked `assets/...` file as an inline attachment.
+Links keep first-appearance order, and duplicates appear once.
+Each path must resolve inside the task `assets` folder as a regular file.
+A symlink or an escaping path stops the run.
+
 The supervisor writes a fresh agent config for each run.
 It keeps the non-secret endpoint URL and model id from the arguments.
 It keeps the env reference in place of the key.
+Pi runs from an empty temporary workspace, never from the output folder.
 
 ## Environment variable names
 
@@ -94,8 +109,33 @@ If the key appears, it writes nothing and exits with code 3.
 Otherwise it writes two files with mode `0600`.
 
 `evidence.jsonl` holds only valid JSON object lines from stdout.
-`metadata.json` holds one record with the argv, env names, hashes, and status.
+`metadata.json` holds one record with the argv, env names, hashes and status.
 The record never holds an env value or captured stderr text.
+
+`metadata.json` adds these delivery fields.
+
+| Field | Meaning |
+|---|---|
+| `started_utc` | UTC start time, ISO-8601 with `Z`. |
+| `finished_utc` | UTC finish time, ISO-8601 with `Z`. |
+| `elapsed_ms` | Monotonic wall time in milliseconds. |
+| `ttft_ms` | Monotonic milliseconds to the first delivery event. |
+| `max_tokens` | Token limit written to the run config. |
+| `attached_assets` | Relative paths of inline attachments. |
+| `turns` | Number of `turn_end` events. |
+| `duration_ms` | Sum of reported turn durations. |
+| `input_tokens` | Sum of reported input tokens. |
+| `output_tokens` | Sum of reported output tokens. |
+| `reasoning_tokens` | Sum of reported reasoning tokens. |
+| `cache_read_tokens` | Sum of reported cache reads. |
+| `cache_write_tokens` | Sum of reported cache writes. |
+| `total_tokens` | Sum of reported total tokens. |
+| `output_tok_per_s` | Output tokens per second, or null. |
+| `stop_reason` | Stop reason from the last turn. |
+| `served_model` | Model name from the last turn. |
+
+Time to first delivery counts the first JSON event of type `message_update`, `turn_end` or `message_end`.
+Turn totals come from the `message.usage` object in each `turn_end` event.
 
 ## Open risks
 

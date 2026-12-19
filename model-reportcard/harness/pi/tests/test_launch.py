@@ -10,10 +10,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from launch import (
+    DEFAULT_MAX_TOKENS,
     DISPATCH_TIMEOUT_SECONDS,
     PI_ENV_NAME,
     PI_FLAGS,
+    SYSTEM_PROMPT,
     Completion,
+    attach_linked_assets,
     build_argv,
     build_child_env,
     dispatch,
@@ -21,6 +24,7 @@ from launch import (
     run,
     secret_in_streams,
     select_json_events,
+    summarize_events,
 )
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "agent"
@@ -32,9 +36,15 @@ TASK = (
     "## Grading\n\n1. First check.\n\n"
     "## Notes\n\nA note stays out.\n"
 )
+SUPPRESSION_FLAGS = ("--no-context-files", "--no-mcp", "--no-prompt-templates")
 
 
-def arguments(out: Path, task: Path, limit: int = 5) -> SimpleNamespace:
+def arguments(
+    out: Path,
+    task: Path,
+    limit: int = 5,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+) -> SimpleNamespace:
     """Return the parsed-argument shape the supervisor expects."""
     return SimpleNamespace(
         task=task,
@@ -42,7 +52,44 @@ def arguments(out: Path, task: Path, limit: int = 5) -> SimpleNamespace:
         base_url="https://inference.example.invalid/v1",
         model="student-model",
         limit=limit,
+        max_tokens=max_tokens,
     )
+
+
+class FakeProcess:
+    """A Popen stand-in with prefilled streams and a scripted wait."""
+
+    def __init__(
+        self,
+        stdout: str = "",
+        stderr: str = "",
+        returncode: int = 0,
+        timeout: bool = False,
+    ) -> None:
+        """Store the streams and the outcome the fake process reports."""
+        self.stdout = iter(stdout.splitlines(keepends=True))
+        self.stderr = iter(stderr.splitlines(keepends=True))
+        self.returncode: int | None = None
+        self.final_code = returncode
+        self.times_out = timeout
+        self.wait_calls = 0
+        self.last_timeout: float | None = None
+        self.killed = False
+
+    def wait(self, timeout: float | None = None) -> int:
+        """Return the final code, or raise once to simulate the deadline."""
+        self.wait_calls += 1
+        self.last_timeout = timeout
+        if self.times_out and self.wait_calls == 1:
+            command = "pi"
+            raise subprocess.TimeoutExpired(command, timeout or 0)
+        self.returncode = self.final_code
+        return self.returncode
+
+    def kill(self) -> None:
+        """Mark the process as killed and set its final code."""
+        self.killed = True
+        self.returncode = -9
 
 
 class ArgvTest(unittest.TestCase):
@@ -58,6 +105,8 @@ class ArgvTest(unittest.TestCase):
             [
                 "pi",
                 *PI_FLAGS,
+                "--system-prompt",
+                SYSTEM_PROMPT,
                 "--provider",
                 "student",
                 "--model",
@@ -74,6 +123,21 @@ class ArgvTest(unittest.TestCase):
         argv = build_argv(Path("agent-dir"), "student-model", "Do the work.")
         self.assertNotIn("--session-dir", argv)
 
+    def test_suppression_flags_present(self) -> None:
+        """Context files, MCP servers and prompt templates stay off."""
+        for flag in SUPPRESSION_FLAGS:
+            self.assertIn(flag, PI_FLAGS)
+        argv = build_argv(Path("agent-dir"), "student-model", "Do the work.")
+        for flag in SUPPRESSION_FLAGS:
+            self.assertIn(flag, argv)
+
+    def test_system_prompt_precedes_provider(self) -> None:
+        """The neutral system prompt appears once, before the provider."""
+        argv = build_argv(Path("agent-dir"), "student-model", "Do the work.")
+        self.assertEqual(argv.count("--system-prompt"), 1)
+        self.assertLess(argv.index("--system-prompt"), argv.index("--provider"))
+        self.assertEqual(argv[argv.index("--system-prompt") + 1], SYSTEM_PROMPT)
+
     def test_build_child_env_uses_names_only_at_the_boundary(self) -> None:
         """The child environment holds values, while the caller records names."""
         env = build_child_env(
@@ -89,7 +153,7 @@ class ArgvTest(unittest.TestCase):
 
 
 class PromptTest(unittest.TestCase):
-    """Only the Candidate body becomes the prompt."""
+    """Only the Candidate body and contained assets become the prompt."""
 
     def test_extract_candidate_only(self) -> None:
         """Preamble, Grading and later sections stay out."""
@@ -116,37 +180,159 @@ class PromptTest(unittest.TestCase):
         )
         self.assertFalse(secret_in_streams("ok", "error", secret_value=SAMPLE_VALUE))
 
+    def test_attach_linked_assets_appends_in_first_appearance_order(self) -> None:
+        """Each linked asset appears once, in first-appearance order."""
+        with tempfile.TemporaryDirectory() as temp:
+            task_dir = Path(temp)
+            assets = task_dir / "assets"
+            assets.mkdir()
+            (assets / "one.md").write_text("One body.\n", encoding="utf-8")
+            (assets / "two.md").write_text("Two body.\n", encoding="utf-8")
+            prompt = "Read [one](assets/one.md) then [two](assets/two.md)."
+            prompt += " See [one again](assets/one.md)."
+            augmented, attached = attach_linked_assets(prompt, task_dir)
+        self.assertEqual(attached, ("assets/one.md", "assets/two.md"))
+        self.assertIn("\n\n---\n### Attachment: assets/one.md\n\nOne body.", augmented)
+        self.assertLess(
+            augmented.index("Attachment: assets/one.md"),
+            augmented.index("Attachment: assets/two.md"),
+        )
+        self.assertEqual(augmented.count("Attachment: assets/one.md"), 1)
+
+    def test_attach_linked_assets_rejects_traversal(self) -> None:
+        """A link that resolves outside assets fails before dispatch."""
+        with tempfile.TemporaryDirectory() as temp:
+            task_dir = Path(temp)
+            (task_dir / "assets").mkdir()
+            with self.assertRaises(ValueError):
+                attach_linked_assets("Read [x](assets/../../secret.md).", task_dir)
+
+    def test_attach_linked_assets_rejects_symlink(self) -> None:
+        """A symlinked asset fails the regular-file check."""
+        with tempfile.TemporaryDirectory() as temp:
+            task_dir = Path(temp)
+            assets = task_dir / "assets"
+            assets.mkdir()
+            (assets / "real.md").write_text("Real.\n", encoding="utf-8")
+            (assets / "link.md").symlink_to(assets / "real.md")
+            with self.assertRaises(ValueError):
+                attach_linked_assets("Read [x](assets/link.md).", task_dir)
+
+
+class MetricsTest(unittest.TestCase):
+    """Delivery telemetry rolls up from turn_end events."""
+
+    def test_summarize_events_sums_turns(self) -> None:
+        """Token counts, duration and last-turn labels come from turn events."""
+
+        def turn(
+            duration: int,
+            output: int,
+            reason: str,
+            model: str,
+        ) -> dict[str, object]:
+            """Return one turn_end event with the given delivery values."""
+            return {
+                "type": "turn_end",
+                "message": {
+                    "durationMs": duration,
+                    "model": model,
+                    "stopReason": reason,
+                    "usage": {
+                        "input": 10,
+                        "output": output,
+                        "reasoning": 2,
+                        "cacheRead": 1,
+                        "cacheWrite": 3,
+                        "totalTokens": 100,
+                    },
+                },
+            }
+
+        events: list[dict[str, object]] = [
+            {"type": "message_update"},
+            turn(1000, 50, "length", "first-model"),
+            turn(3000, 150, "stop", "last-model"),
+        ]
+        metrics = summarize_events(events)
+        self.assertEqual(metrics.turns, 2)
+        self.assertEqual(metrics.duration_ms, 4000)
+        self.assertEqual(metrics.input_tokens, 20)
+        self.assertEqual(metrics.output_tokens, 200)
+        self.assertEqual(metrics.reasoning_tokens, 4)
+        self.assertEqual(metrics.cache_read_tokens, 2)
+        self.assertEqual(metrics.cache_write_tokens, 6)
+        self.assertEqual(metrics.total_tokens, 200)
+        self.assertEqual(metrics.output_tok_per_s, 50.0)
+        self.assertEqual(metrics.stop_reason, "stop")
+        self.assertEqual(metrics.served_model, "last-model")
+
+    def test_summarize_events_without_turns(self) -> None:
+        """No turn_end event yields zero counts and no rate."""
+        metrics = summarize_events([{"type": "message_update"}])
+        self.assertEqual(metrics.turns, 0)
+        self.assertIsNone(metrics.output_tok_per_s)
+        self.assertIsNone(metrics.stop_reason)
+        self.assertIsNone(metrics.served_model)
+
 
 class DispatchTest(unittest.TestCase):
-    """The supervisor calls subprocess with an argument list and a timeout."""
+    """The supervisor streams Pi through Popen and records delivery telemetry."""
 
-    def test_dispatch_uses_argument_list_and_timeout(self) -> None:
-        """No shell is used and both streams are captured."""
+    def test_dispatch_uses_popen_without_shell(self) -> None:
+        """Popen takes an argument list, pipes, UTF-8 text and the given cwd."""
         argv = build_argv(Path("agent-dir"), "student-model", "Do the work.")
-        with patch("launch.subprocess.run") as mocked:
-            mocked.return_value = subprocess.CompletedProcess(
-                argv,
-                0,
-                '{"type": "ok"}\n',
-                "",
-            )
+        fake = FakeProcess('{"type": "turn_end"}\n', "warn\n")
+        with patch("launch.subprocess.Popen", return_value=fake) as mocked:
             completion = dispatch(argv, {"PATH": "/bin"}, Path("workspace"))
         mocked.assert_called_once()
         self.assertEqual(mocked.call_args.args[0], argv)
-        self.assertTrue(mocked.call_args.kwargs["capture_output"])
-        self.assertEqual(mocked.call_args.kwargs["timeout"], DISPATCH_TIMEOUT_SECONDS)
+        self.assertEqual(mocked.call_args.kwargs["cwd"], "workspace")
+        self.assertTrue(mocked.call_args.kwargs["text"])
+        self.assertEqual(mocked.call_args.kwargs["encoding"], "utf-8")
         self.assertNotIn("shell", mocked.call_args.kwargs)
+        self.assertEqual(fake.last_timeout, DISPATCH_TIMEOUT_SECONDS)
         self.assertEqual(completion.status, "completed")
+        self.assertEqual(completion.stdout, '{"type": "turn_end"}\n')
+        self.assertEqual(completion.stderr, "warn\n")
+        self.assertEqual(completion.returncode, 0)
+        self.assertTrue(completion.started_utc.endswith("Z"))
+        self.assertTrue(completion.finished_utc.endswith("Z"))
+        self.assertGreaterEqual(completion.elapsed_ms, 0)
+        self.assertIsNotNone(completion.ttft_ms)
 
-    def test_dispatch_reports_timeout_without_streams(self) -> None:
-        """A timeout becomes a status with no captured text."""
-        with patch(
-            "launch.subprocess.run",
-            side_effect=subprocess.TimeoutExpired("pi", 1),
-        ):
+    def test_dispatch_sets_ttft_from_first_telemetry_line(self) -> None:
+        """Noise and non-delivery events do not start the delivery clock."""
+        stdout = '{"type": "message_start"}\nnoise\n{"type": "message_update"}\n'
+        fake = FakeProcess(stdout)
+        with patch("launch.subprocess.Popen", return_value=fake):
+            completion = dispatch(["pi"], {}, Path("workspace"))
+        self.assertIsNotNone(completion.ttft_ms)
+        self.assertGreaterEqual(completion.ttft_ms or 0, 0)
+
+    def test_dispatch_without_telemetry_has_no_ttft(self) -> None:
+        """A stream with no delivery event leaves TTFT unset."""
+        fake = FakeProcess('{"type": "message_start"}\n')
+        with patch("launch.subprocess.Popen", return_value=fake):
+            completion = dispatch(["pi"], {}, Path("workspace"))
+        self.assertIsNone(completion.ttft_ms)
+
+    def test_dispatch_kills_process_at_deadline(self) -> None:
+        """A deadline kill yields the timeout status and no shell."""
+        fake = FakeProcess('{"type": "message_end"}\n', timeout=True)
+        with patch("launch.subprocess.Popen", return_value=fake) as mocked:
             completion = dispatch(["pi"], {}, Path("workspace"))
         self.assertEqual(completion.status, "launch-timeout")
+        self.assertTrue(fake.killed)
+        self.assertNotIn("shell", mocked.call_args.kwargs)
+
+    def test_dispatch_reports_launch_failure(self) -> None:
+        """An OSError from Popen becomes a status without streams."""
+        with patch("launch.subprocess.Popen", side_effect=OSError("missing")):
+            completion = dispatch(["pi"], {}, Path("workspace"))
+        self.assertEqual(completion.status, "launch-failed")
         self.assertEqual(completion.stdout, "")
+        self.assertTrue(completion.finished_utc.endswith("Z"))
 
 
 class RunTest(unittest.TestCase):
@@ -178,6 +364,85 @@ class RunTest(unittest.TestCase):
         self.assertNotIn(SAMPLE_VALUE, metadata_text)
         self.assertEqual(modes, {"evidence.jsonl": 0o600, "metadata.json": 0o600})
 
+    def test_run_records_telemetry_and_temp_workspace_cwd(self) -> None:
+        """Metadata carries delivery fields and Pi runs inside a temp workspace."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            task = root / "task.md"
+            assets = root / "assets"
+            assets.mkdir()
+            (assets / "code-pack.md").write_text("Inline code.\n", encoding="utf-8")
+            task.write_text(
+                "# Sample task\n\n## Candidate\n\nUse [the pack](assets/code-pack.md).\n"
+                "## Grading\n\nCheck.\n",
+                encoding="utf-8",
+            )
+            out = root / "out"
+            turn = json.dumps(
+                {
+                    "type": "turn_end",
+                    "message": {
+                        "durationMs": 2000,
+                        "model": "student-model",
+                        "stopReason": "stop",
+                        "usage": {
+                            "input": 10,
+                            "output": 20,
+                            "reasoning": 3,
+                            "cacheRead": 1,
+                            "cacheWrite": 2,
+                            "totalTokens": 30,
+                        },
+                    },
+                },
+            )
+            done = Completion(
+                f'{{"type": "ok"}}\n{turn}\n',
+                "warn\n",
+                0,
+                "completed",
+                started_utc="2026-12-19T00:00:00Z",
+                finished_utc="2026-12-19T00:00:01Z",
+                elapsed_ms=1000,
+                ttft_ms=12,
+            )
+            seen: list[tuple[list[str], Path]] = []
+
+            def fake_dispatch(
+                argv: list[str],
+                env: dict[str, str],
+                cwd: Path,
+            ) -> Completion:
+                """Capture the argv and cwd, then return the stub completion."""
+                self.assertIn(PI_ENV_NAME, env)
+                seen.append((argv, cwd))
+                return done
+
+            with (
+                patch.dict("launch.os.environ", {PI_ENV_NAME: SAMPLE_VALUE}),
+                patch("launch.dispatch", side_effect=fake_dispatch),
+            ):
+                code = run(arguments(out, task, max_tokens=9000), TEMPLATE_DIR)
+            metadata = json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+            argv, cwd = seen[0]
+        self.assertEqual(code, 0)
+        self.assertEqual(cwd.name, "workspace")
+        self.assertNotEqual(cwd.parent, out)
+        self.assertEqual(metadata["max_tokens"], 9000)
+        self.assertEqual(metadata["attached_assets"], ["assets/code-pack.md"])
+        self.assertEqual(metadata["started_utc"], "2026-12-19T00:00:00Z")
+        self.assertEqual(metadata["finished_utc"], "2026-12-19T00:00:01Z")
+        self.assertEqual(metadata["elapsed_ms"], 1000)
+        self.assertEqual(metadata["ttft_ms"], 12)
+        self.assertEqual(metadata["turns"], 1)
+        self.assertEqual(metadata["duration_ms"], 2000)
+        self.assertEqual(metadata["output_tokens"], 20)
+        self.assertEqual(metadata["output_tok_per_s"], 10.0)
+        self.assertEqual(metadata["stop_reason"], "stop")
+        self.assertEqual(metadata["served_model"], "student-model")
+        self.assertIn("### Attachment: assets/code-pack.md", argv[-1])
+        self.assertIn(SYSTEM_PROMPT, argv)
+
     def test_run_refuses_to_write_on_secret_in_stream(self) -> None:
         """A secret in either captured stream stops all persistence."""
         with tempfile.TemporaryDirectory() as temp:
@@ -193,6 +458,20 @@ class RunTest(unittest.TestCase):
                 code = run(arguments(out, task), TEMPLATE_DIR)
             written = tuple(out.iterdir())
         self.assertEqual(code, 3)
+        self.assertEqual(written, ())
+
+    def test_run_rejects_non_positive_max_tokens(self) -> None:
+        """A max-tokens value below one stops before dispatch."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            task = root / "task.md"
+            task.write_text(TASK, encoding="utf-8")
+            out = root / "out"
+            with patch("launch.dispatch") as mocked:
+                code = run(arguments(out, task, max_tokens=0), TEMPLATE_DIR)
+                mocked.assert_not_called()
+            written = tuple(out.iterdir()) if out.exists() else ()
+        self.assertEqual(code, 2)
         self.assertEqual(written, ())
 
 

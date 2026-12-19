@@ -5,7 +5,7 @@
       "apiKey": "${PI_API_KEY}",
       "api": "openai-completions",
       "models": [
-        { "id": "student-model", "name": "student" }
+        { "id": "student-model", "name": "student", "maxTokens": 32768 }
       ]
     }
   }

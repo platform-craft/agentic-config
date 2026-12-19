@@ -12,7 +12,8 @@ PROVIDER_NAME = "student"
 ALLOWED_API = "openai-completions"
 ALLOWED_TOP_KEYS = frozenset({"providers"})
 ALLOWED_PROVIDER_KEYS = frozenset({"baseUrl", "apiKey", "api", "models"})
-ALLOWED_MODEL_KEYS = frozenset({"id", "name"})
+REQUIRED_MODEL_KEYS = frozenset({"id", "name"})
+ALLOWED_MODEL_KEYS = frozenset({"id", "name", "maxTokens"})
 EXPECTED_PROVIDERS = 1
 EXPECTED_MODELS = 1
 SECRET_ASSIGNMENT_RE = re.compile(
@@ -55,12 +56,18 @@ def load_json(path: Path) -> LoadedJson:
         return LoadedJson(None, f"invalid JSON in {path.name}: {exc.msg}")
 
 
-def exact_keys(value: object, allowed: frozenset[str], label: str) -> list[str]:
+def exact_keys(
+    value: object,
+    allowed: frozenset[str],
+    label: str,
+    required: frozenset[str] | None = None,
+) -> list[str]:
     """Report missing and extra keys on one object."""
     if not isinstance(value, dict):
         return [f"{label} must be an object"]
     keys = set(value)
-    missing = sorted(allowed - keys)
+    needed = allowed if required is None else required
+    missing = sorted(needed - keys)
     extra = sorted(str(key) for key in keys - allowed)
     problems: list[str] = []
     if missing:
@@ -115,11 +122,17 @@ def validate_settings_document(document: object) -> ConfigResult:
 
 def validate_model(model: object, label: str) -> list[str]:
     """Validate the one model entry of the one provider."""
-    problems = exact_keys(model, ALLOWED_MODEL_KEYS, label)
+    problems = exact_keys(model, ALLOWED_MODEL_KEYS, label, REQUIRED_MODEL_KEYS)
     if not isinstance(model, dict):
         return problems
     problems.extend(plain_literal(model.get("id"), f"{label}.id"))
     problems.extend(plain_literal(model.get("name"), f"{label}.name"))
+    if "maxTokens" in model:
+        max_tokens = model["maxTokens"]
+        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int):
+            problems.append(f"{label}.maxTokens must be an integer")
+        elif max_tokens < 1:
+            problems.append(f"{label}.maxTokens must be at least 1")
     return problems
 
 
