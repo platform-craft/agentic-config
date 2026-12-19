@@ -1,0 +1,12 @@
+{
+  "providers": {
+    "student": {
+      "baseUrl": "https://inference.example.invalid/v1",
+      "apiKey": "${PI_API_KEY}",
+      "api": "openai-completions",
+      "models": [
+        { "id": "student-model", "name": "student" }
+      ]
+    }
+  }
+}

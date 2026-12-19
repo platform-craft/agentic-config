@@ -10,8 +10,13 @@
     url = "github:launch80/QualityBench/8d23e2f45e99b9b62391d862d296dd82a913a5c0";
     flake = false;
   };
+  # Pinned upstream Pi CLI: development and build tooling, never a runtime dependency.
+  inputs.pi = {
+    url = "github:earendil-works/pi/v1.10.0";
+    flake = true;
+  };
 
-  outputs = { self, nixpkgs, betterbench, qualitybench }:
+  outputs = { self, nixpkgs, betterbench, qualitybench, pi }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       # One package source: nixpkgs extended with overlays.default feeds packages and both dev shells alike.
@@ -64,7 +69,8 @@
                 dependencies = [ pkgs.python3Packages.numpy ];
               };
             in [
-              pkgs.agentic-director pkgs.rulesync pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy
+              pkgs.agentic-director pkgs.rulesync pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
+              pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy
               (benchmark "betterbench" "26.12.2.2" betterbench)
               (benchmark "qualitybench" "0.4.0" qualitybench)
             ];
