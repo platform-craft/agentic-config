@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from render_charts import (
+    KIND_COLORS,
     main,
     render_frontier_svg,
     render_interactive_html,
@@ -274,6 +275,78 @@ def label_boxes(svg: str) -> dict[str, tuple[float, float, float, float]]:
     return boxes
 
 
+def bubble_boxes(svg: str) -> list[tuple[float, float, float, float]]:
+    """Recover each drawn bubble's padded bounding box from the frontier SVG.
+
+    The renderer reserves ``(cx - r - 4, cy - r - 4, cx + r + 4, cy + r + 4)``
+    for every bubble, so the same margin is applied here.
+    """
+    pattern = re.compile(
+        r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" fill="[^"]+" '
+        r'fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"',
+    )
+    boxes: list[tuple[float, float, float, float]] = []
+    for cx_text, cy_text, r_text in pattern.findall(svg):
+        cx, cy, radius = float(cx_text), float(cy_text), float(r_text)
+        boxes.append(
+            (cx - radius - 4, cy - radius - 4, cx + radius + 4, cy + radius + 4),
+        )
+    return boxes
+
+
+def boxes_overlap(
+    a: tuple[float, float, float, float],
+    b: tuple[float, float, float, float],
+) -> bool:
+    """Return whether two recovered boxes touch."""
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def legend_badges(svg: str) -> dict[str, str]:
+    """Recover each category badge label and its fill color from the leaderboard."""
+    pattern = re.compile(
+        r'<circle cx="[\d.]+" cy="[\d.]+" r="6" fill="(#[0-9A-Fa-f]{6})"/>\s*'
+        r'<text x="[\d.]+" y="[\d.]+" font-size="13" font-weight="600" '
+        r'fill="[^"]+">([^<]+)</text>',
+    )
+    return {label: color for color, label in pattern.findall(svg)}
+
+
+def top_cluster_data(count: int = 12) -> dict[str, object]:
+    """Return a fleet whose bubbles all sit in the 97 to 100 percent band."""
+    models = [
+        make_model(
+            id=f"top-{idx:02d}",
+            label=f"Top Model {idx:02d} · OpenRouter",
+            kind="api",
+            score_pct=97.0 + (idx % 4),
+            total_minutes=5.0 + idx * 1.5,
+            total_output_tokens=100_000 + idx * 4_000,
+            avg_output_tokens=5_000 + idx * 100,
+            dimensions={},
+        )
+        for idx in range(count)
+    ]
+    return {
+        "title": "Top Cluster Baseline",
+        "subtitle": f"{count} models near the score ceiling",
+        "footnote": "Blind judge: single pass over randomized packets.",
+        "models": models,
+    }
+
+
+def concurrency_data() -> dict[str, object]:
+    """Return a summary with two concurrency levels and batch telemetry."""
+    data = sample_data()
+    data["models"][0]["concurrency"] = 1
+    data["models"][0]["batch_minutes"] = 42.5
+    data["models"][0]["avg_iters"] = 3.5
+    data["models"][1]["concurrency"] = 4
+    data["models"][1]["batch_minutes"] = 12.0
+    data["models"][1]["avg_iters"] = 2.0
+    return data
+
+
 class RenderLeaderboardSvgTest(unittest.TestCase):
     """The leaderboard SVG uses the dark palette and carries the reqs column."""
 
@@ -345,6 +418,52 @@ class RenderLeaderboardSvgTest(unittest.TestCase):
         self.assertIn(">7.5<", svg)
         frontier = render_frontier_svg(data)
         self.assertIn("Turns 7.5", frontier)
+
+
+class KindLegendTest(unittest.TestCase):
+    """Radiance deployment tiers carry distinct badges with a legacy fallback."""
+
+    def test_tp4_and_split_badges_are_distinct(self) -> None:
+        """The leaderboard shows two separate Radiance badges in two color pairs."""
+        data = sample_data()
+        data["models"].append(
+            make_model(
+                id="tp4",
+                label="TP4 Model · Radiance TP4",
+                kind="local-radiance-tp4",
+            ),
+        )
+        data["models"].append(
+            make_model(
+                id="split",
+                label="Split Model · Radiance TP1",
+                kind="local-radiance-split",
+            ),
+        )
+        badges = legend_badges(render_leaderboard_svg(data))
+        self.assertEqual(badges["Radiance TP4"], "#94E2D5")
+        self.assertEqual(badges["Radiance TP1/TP2"], "#CBA6F7")
+        self.assertEqual(badges["API control"], "#7AA2F7")
+        self.assertEqual(badges["Basalt"], "#FAB387")
+        self.assertEqual(
+            KIND_COLORS["local-radiance-tp4"],
+            ("#94E2D5", "#A6E3A1"),
+        )
+        self.assertEqual(
+            KIND_COLORS["local-radiance-split"],
+            ("#CBA6F7", "#F5C2E7"),
+        )
+
+    def test_legacy_radiance_kind_maps_onto_the_tp4_badge(self) -> None:
+        """An older summary still renders with the original teal TP4 pair."""
+        self.assertEqual(
+            KIND_COLORS["local-radiance"],
+            KIND_COLORS["local-radiance-tp4"],
+        )
+        data = sample_data()
+        data["models"][1]["kind"] = "local-radiance"
+        badges = legend_badges(render_leaderboard_svg(data))
+        self.assertEqual(badges["Radiance TP4"], "#94E2D5")
 
 
 class RenderFrontierSvgTest(unittest.TestCase):
@@ -543,6 +662,34 @@ class OutlierBannerTest(unittest.TestCase):
             )
 
 
+class BubbleCollisionTest(unittest.TestCase):
+    """Labels never cover a drawn bubble, even at the score ceiling."""
+
+    def test_top_cluster_labels_clear_every_bubble_box(self) -> None:
+        """Twelve bubbles at 97 to 100 percent leave every label box clear."""
+        svg = render_frontier_svg(top_cluster_data())
+        labels = label_boxes(svg)
+        bubbles = bubble_boxes(svg)
+        self.assertEqual(len(bubbles), 12)
+        self.assertEqual(len(labels), 12)
+        for model_id, box in labels.items():
+            for idx, bubble in enumerate(bubbles):
+                self.assertFalse(
+                    boxes_overlap(box, bubble),
+                    f"{model_id} label overlaps bubble {idx}",
+                )
+
+    def test_top_cluster_labels_stagger_below_the_bubble_band(self) -> None:
+        """Collision avoidance moves crowded labels down with connector lines."""
+        svg = render_frontier_svg(top_cluster_data())
+        connectors = re.findall(r'data-connector="([^"]+)"', svg)
+        self.assertGreaterEqual(len(connectors), 10)
+        self.assertIn('stroke="#585B70" stroke-width="1" data-connector=', svg)
+        label_tops = [box[1] for box in label_boxes(svg).values()]
+        bubble_bottoms = [box[3] for box in bubble_boxes(svg)]
+        self.assertGreater(min(label_tops), min(bubble_bottoms) - 4)
+
+
 class RenderInteractiveHtmlTest(unittest.TestCase):
     """The interactive HTML is themed dark and embeds the data payload."""
 
@@ -595,6 +742,55 @@ class RenderInteractiveHtmlTest(unittest.TestCase):
         self.assertIn('stroke="#CDD6F4"', page)
         self.assertIn('stroke="#313244"', page)
         self.assertIn("function axisValue(m, key)", page)
+
+
+class ConcurrencySupportTest(unittest.TestCase):
+    """Batch concurrency is filterable, split into charts, and shown in details."""
+
+    def test_html_offers_batch_axis_and_concurrency_filter(self) -> None:
+        """The interactive page exposes batch minutes and one c=N option per tier."""
+        page = render_interactive_html(concurrency_data())
+        self.assertIn('<option value="batch_minutes">Batch Minutes</option>', page)
+        self.assertIn('id="concurrency-filter"', page)
+        self.assertIn('<option value="all" selected>All concurrency</option>', page)
+        self.assertIn('<option value="1">c=1</option>', page)
+        self.assertIn('<option value="4">c=4</option>', page)
+        self.assertIn("c=${m.concurrency}", page)
+        self.assertIn("Iters:", page)
+        self.assertIn("Concurrency: c=1, c=4", page)
+        self.assertIn("concurrency-filter", page.split('addEventListener("change"')[0])
+
+    def test_static_sidebar_and_subtitle_show_batch_telemetry(self) -> None:
+        """The static frontier lists c=N and iters in its sidebar and subtitle."""
+        svg = render_frontier_svg(concurrency_data())
+        self.assertIn("Concurrency: c=1, c=4", svg)
+        self.assertIn("c=1", svg)
+        self.assertIn("c=4", svg)
+        self.assertIn("Iters 3.5", svg)
+        self.assertIn("Batch 42.5m", svg)
+
+    def test_main_writes_one_chart_pair_per_concurrency_level(self) -> None:
+        """Two concurrency levels produce two extra SVG pairs and PNG pairs."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            summary = root / "summary.json"
+            summary.write_text(json.dumps(concurrency_data()), encoding="utf-8")
+            rsvg = root / "fake-rsvg"
+            write_fake_rsvg(rsvg)
+            out_dir = root / "charts"
+            code = main([str(summary), str(out_dir), "--rsvg-bin", str(rsvg)])
+            self.assertEqual(code, 0)
+            for name in (
+                "leaderboard-c1.svg",
+                "frontier-c1.svg",
+                "leaderboard-c4.svg",
+                "frontier-c4.svg",
+                "leaderboard-c1.png",
+                "frontier-c1.png",
+                "leaderboard-c4.png",
+                "frontier-c4.png",
+            ):
+                self.assertTrue((out_dir / name).is_file(), name)
 
 
 def write_fake_rsvg(path: Path) -> None:

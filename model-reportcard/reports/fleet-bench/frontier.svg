@@ -40,107 +40,108 @@
 <text x="56" y="82" font-size="8.5" fill="#7F849C">210 tok/s · 71% reas · Wh: n/a</text>
 <text x="56" y="91" font-size="8.0" fill="#7F849C">Auto 100.0% · Turns 13.2 · Cost $0.…</text>
 <circle cx="507.6" cy="86.0" r="27.0" fill="#7AA2F7" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<text x="507.6" y="129.0" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__ernie-5.5-flash-preview">Ernie 5.5 Flash · OR</text>
-<text x="507.6" y="143.0" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__ernie-5.5-flash-preview">100.0% · 6.8m · 66.2k</text>
+<line x1="507.6" y1="113.0" x2="495.0" y2="145.0" stroke="#585B70" stroke-width="1" data-connector="openrouter__ernie-5.5-flash-preview"/>
+<text x="495.0" y="157.0" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__ernie-5.5-flash-preview">Ernie 5.5 Flash · OR</text>
+<text x="495.0" y="171.0" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__ernie-5.5-flash-preview">100.0% · 6.8m · 66.2k</text>
 <rect x="34" y="91" width="14" height="14" rx="3" fill="#94E2D5"/>
 <text x="56" y="102" font-size="11.0" font-weight="700">DeepSeek V4.1 Flash · OpenRouter</text>
 <text x="56" y="114" font-size="9.0" fill="#A6ADC8">Score 97.2 · 3.0 min · 27.8k out</text>
 <text x="56" y="124" font-size="8.5" fill="#7F849C">194 tok/s · 66% reas · Wh: n/a</text>
 <text x="56" y="133" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 4.8 · Cost $0.02…</text>
 <circle cx="457.6" cy="106.4" r="21.7" fill="#94E2D5" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="457.6" y1="128.1" x2="510.0" y2="160.1" stroke="#585B70" stroke-width="1" data-connector="openrouter__deepseek-v4.1-flash-1214"/>
-<text x="510.0" y="172.1" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__deepseek-v4.1-flash-1214">DeepSeek V4.1 Flash · OR</text>
-<text x="510.0" y="186.1" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__deepseek-v4.1-flash-1214">97.2% · 3.0m · 27.8k</text>
+<line x1="457.6" y1="128.1" x2="510.0" y2="188.1" stroke="#585B70" stroke-width="1" data-connector="openrouter__deepseek-v4.1-flash-1214"/>
+<text x="510.0" y="200.1" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__deepseek-v4.1-flash-1214">DeepSeek V4.1 Flash · OR</text>
+<text x="510.0" y="214.1" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__deepseek-v4.1-flash-1214">97.2% · 3.0m · 27.8k</text>
 <rect x="34" y="133" width="14" height="14" rx="3" fill="#A6E3A1"/>
 <text x="56" y="144" font-size="11.0" font-weight="700">GLM-5.3 Flash · OpenRouter</text>
 <text x="56" y="156" font-size="9.0" fill="#A6ADC8">Score 97.2 · 6.6 min · 68.9k out</text>
 <text x="56" y="166" font-size="8.5" fill="#7F849C">232 tok/s · 63% reas · Wh: n/a</text>
 <text x="56" y="175" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 12.2 · Cost $0.0…</text>
 <circle cx="504.8" cy="106.4" r="27.3" fill="#A6E3A1" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="504.8" y1="133.7" x2="504.8" y2="193.7" stroke="#585B70" stroke-width="1" data-connector="openrouter__glm-5.3-flash"/>
-<text x="504.8" y="205.7" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__glm-5.3-flash">GLM-5.3 Flash · OR</text>
-<text x="504.8" y="219.7" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__glm-5.3-flash">97.2% · 6.6m · 68.9k</text>
+<line x1="504.8" y1="133.7" x2="504.8" y2="231.7" stroke="#585B70" stroke-width="1" data-connector="openrouter__glm-5.3-flash"/>
+<text x="504.8" y="243.7" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__glm-5.3-flash">GLM-5.3 Flash · OR</text>
+<text x="504.8" y="257.7" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__glm-5.3-flash">97.2% · 6.6m · 68.9k</text>
 <rect x="34" y="175" width="14" height="14" rx="3" fill="#CBA6F7"/>
 <text x="56" y="186" font-size="11.0" font-weight="700">HY4 Flash · OpenRouter</text>
 <text x="56" y="198" font-size="9.0" fill="#A6ADC8">Score 97.2 · 8.1 min · 61.8k out</text>
 <text x="56" y="208" font-size="8.5" fill="#7F849C">153 tok/s · 66% reas · Wh: n/a</text>
 <text x="56" y="217" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 11.3 · Cost $0.0…</text>
 <circle cx="525.1" cy="106.4" r="26.5" fill="#CBA6F7" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="525.1" y1="132.8" x2="645.1" y2="192.8" stroke="#585B70" stroke-width="1" data-connector="openrouter__hy4-flash"/>
-<text x="645.1" y="204.8" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__hy4-flash">HY4 Flash · OR</text>
-<text x="645.1" y="218.8" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__hy4-flash">97.2% · 8.1m · 61.8k</text>
+<line x1="525.1" y1="132.8" x2="645.1" y2="150.8" stroke="#585B70" stroke-width="1" data-connector="openrouter__hy4-flash"/>
+<text x="645.1" y="162.8" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__hy4-flash">HY4 Flash · OR</text>
+<text x="645.1" y="176.8" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__hy4-flash">97.2% · 8.1m · 61.8k</text>
 <rect x="34" y="217" width="14" height="14" rx="3" fill="#FAB387"/>
 <text x="56" y="228" font-size="11.0" font-weight="700">Muse Glimmer 30B · OpenRouter</text>
 <text x="56" y="240" font-size="9.0" fill="#A6ADC8">Score 97.2 · 9.4 min · 48.8k out</text>
 <text x="56" y="250" font-size="8.5" fill="#7F849C">92 tok/s · 80% reas · Wh: n/a</text>
 <text x="56" y="259" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 17.0 · Cost $0.1…</text>
 <circle cx="542.6" cy="106.4" r="24.8" fill="#FAB387" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="542.6" y1="131.2" x2="542.6" y2="229.2" stroke="#585B70" stroke-width="1" data-connector="openrouter__muse-glimmer-30b"/>
-<text x="542.6" y="241.2" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__muse-glimmer-30b">Muse Glimmer 30B · OR</text>
-<text x="542.6" y="255.2" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__muse-glimmer-30b">97.2% · 9.4m · 48.8k</text>
+<line x1="542.6" y1="131.2" x2="662.6" y2="229.2" stroke="#585B70" stroke-width="1" data-connector="openrouter__muse-glimmer-30b"/>
+<text x="662.6" y="241.2" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__muse-glimmer-30b">Muse Glimmer 30B · OR</text>
+<text x="662.6" y="255.2" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__muse-glimmer-30b">97.2% · 9.4m · 48.8k</text>
 <rect x="34" y="259" width="14" height="14" rx="3" fill="#F38BA8"/>
 <text x="56" y="270" font-size="11.0" font-weight="700">Qwen4-35B-A3B · OpenRouter</text>
 <text x="56" y="282" font-size="9.0" fill="#A6ADC8">Score 97.2 · 9.6 min · 45.9k out</text>
 <text x="56" y="292" font-size="8.5" fill="#7F849C">245 tok/s · 50% reas · Wh: n/a</text>
 <text x="56" y="301" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 10.2 · Cost $0.0…</text>
 <circle cx="545.3" cy="106.4" r="24.5" fill="#F38BA8" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="545.3" y1="130.9" x2="665.3" y2="134.9" stroke="#585B70" stroke-width="1" data-connector="openrouter__qwen4-35b-a3b"/>
-<text x="665.3" y="146.9" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__qwen4-35b-a3b">Qwen4-35B · OR</text>
-<text x="665.3" y="160.9" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__qwen4-35b-a3b">97.2% · 9.6m · 45.9k</text>
+<line x1="545.3" y1="130.9" x2="665.3" y2="190.9" stroke="#585B70" stroke-width="1" data-connector="openrouter__qwen4-35b-a3b"/>
+<text x="665.3" y="202.9" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__qwen4-35b-a3b">Qwen4-35B · OR</text>
+<text x="665.3" y="216.9" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__qwen4-35b-a3b">97.2% · 9.6m · 45.9k</text>
 <rect x="34" y="301" width="14" height="14" rx="3" fill="#F9E2AF"/>
 <text x="56" y="312" font-size="11.0" font-weight="700">Qwen3.8-27B · OpenRouter</text>
 <text x="56" y="324" font-size="9.0" fill="#A6ADC8">Score 97.2 · 15.3 min · 143.1k out</text>
 <text x="56" y="334" font-size="8.5" fill="#7F849C">211 tok/s · 75% reas · Wh: n/a</text>
 <text x="56" y="343" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 17.8 · Cost $0.4…</text>
 <circle cx="620.1" cy="106.4" r="34.0" fill="#F9E2AF" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="620.1" y1="140.4" x2="700.1" y2="238.4" stroke="#585B70" stroke-width="1" data-connector="openrouter__qwen3.8-27b"/>
-<text x="700.1" y="250.4" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__qwen3.8-27b">Qwen3.8-27B · OR</text>
-<text x="700.1" y="264.4" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__qwen3.8-27b">97.2% · 15.3m · 143.1k</text>
+<line x1="620.1" y1="140.4" x2="660.1" y2="263.4" stroke="#585B70" stroke-width="1" data-connector="openrouter__qwen3.8-27b"/>
+<text x="660.1" y="275.4" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__qwen3.8-27b">Qwen3.8-27B · OR</text>
+<text x="660.1" y="289.4" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__qwen3.8-27b">97.2% · 15.3m · 143.1k</text>
 <rect x="34" y="343" width="14" height="14" rx="3" fill="#74C7EC"/>
 <text x="56" y="354" font-size="11.0" font-weight="700">Qwen3.8 Flash · OpenRouter</text>
 <text x="56" y="366" font-size="9.0" fill="#A6ADC8">Score 97.2 · 23.7 min · 76.8k out</text>
 <text x="56" y="376" font-size="8.5" fill="#7F849C">58 tok/s · 65% reas · Wh: n/a</text>
 <text x="56" y="385" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 12.8 · Cost $0.1…</text>
 <circle cx="731.5" cy="106.4" r="28.1" fill="#74C7EC" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="731.5" y1="134.5" x2="811.5" y2="138.5" stroke="#585B70" stroke-width="1" data-connector="openrouter__qwen3.8-flash"/>
-<text x="811.5" y="150.5" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__qwen3.8-flash">Qwen3.8 Flash · OR</text>
-<text x="811.5" y="164.5" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__qwen3.8-flash">97.2% · 23.7m · 76.8k</text>
+<line x1="731.5" y1="134.5" x2="851.5" y2="138.5" stroke="#585B70" stroke-width="1" data-connector="openrouter__qwen3.8-flash"/>
+<text x="851.5" y="150.5" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="openrouter__qwen3.8-flash">Qwen3.8 Flash · OR</text>
+<text x="851.5" y="164.5" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="openrouter__qwen3.8-flash">97.2% · 23.7m · 76.8k</text>
 <rect x="34" y="385" width="14" height="14" rx="3" fill="#F5C2E7"/>
 <text x="56" y="396" font-size="11.0" font-weight="700">HY4 Flash IQR · Radiance TP4</text>
 <text x="56" y="408" font-size="9.0" fill="#A6ADC8">Score 97.2 · 13.9 min · 60.1k out</text>
 <text x="56" y="418" font-size="8.5" fill="#7F849C">82 tok/s · 65% reas · Wh: 156.0</text>
 <text x="56" y="427" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 13.3 · Tool err …</text>
 <circle cx="601.2" cy="106.4" r="26.3" fill="#F5C2E7" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="601.2" y1="132.6" x2="601.2" y2="280.6" stroke="#585B70" stroke-width="1" data-connector="radiance__hy4-flash-iqr"/>
-<text x="601.2" y="292.6" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="radiance__hy4-flash-iqr">HY4 Flash IQR · TP4</text>
-<text x="601.2" y="306.6" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="radiance__hy4-flash-iqr">97.2% · 13.9m · 60.1k</text>
+<line x1="601.2" y1="132.6" x2="491.2" y2="280.6" stroke="#585B70" stroke-width="1" data-connector="radiance__hy4-flash-iqr"/>
+<text x="491.2" y="292.6" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="radiance__hy4-flash-iqr">HY4 Flash IQR · TP4</text>
+<text x="491.2" y="306.6" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="radiance__hy4-flash-iqr">97.2% · 13.9m · 60.1k</text>
 <rect x="34" y="427" width="14" height="14" rx="3" fill="#B4BEFE"/>
 <text x="56" y="438" font-size="11.0" font-weight="700">Qwen3.8-27B · Radiance TP1</text>
 <text x="56" y="450" font-size="9.0" fill="#A6ADC8">Score 97.2 · 14.3 min · 61.5k out</text>
 <text x="56" y="460" font-size="8.5" fill="#7F849C">78 tok/s · 55% reas · Wh: 54.1</text>
 <text x="56" y="469" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 11.7 · Tool err …</text>
 <circle cx="606.5" cy="106.4" r="26.4" fill="#B4BEFE" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="606.5" y1="132.8" x2="606.5" y2="345.8" stroke="#585B70" stroke-width="1" data-connector="radiance__qwen3.8-27b"/>
-<text x="606.5" y="357.8" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="radiance__qwen3.8-27b">Qwen3.8-27B · TP1</text>
-<text x="606.5" y="371.8" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="radiance__qwen3.8-27b">97.2% · 14.3m · 61.5k</text>
+<line x1="606.5" y1="132.8" x2="646.5" y2="310.8" stroke="#585B70" stroke-width="1" data-connector="radiance__qwen3.8-27b"/>
+<text x="646.5" y="322.8" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="radiance__qwen3.8-27b">Qwen3.8-27B · TP1</text>
+<text x="646.5" y="336.8" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="radiance__qwen3.8-27b">97.2% · 14.3m · 61.5k</text>
 <rect x="34" y="469" width="14" height="14" rx="3" fill="#89DCEB"/>
 <text x="56" y="480" font-size="11.0" font-weight="700">DeepSeek V4.1 Flash · Radiance TP4</text>
 <text x="56" y="492" font-size="9.0" fill="#A6ADC8">Score 97.2 · 17.1 min · 74.7k out</text>
 <text x="56" y="502" font-size="8.5" fill="#7F849C">77 tok/s · 78% reas · Wh: 211.4</text>
 <text x="56" y="511" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 8.0 · Tool err 1</text>
 <circle cx="644.3" cy="106.4" r="27.9" fill="#89DCEB" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="644.3" y1="134.3" x2="644.3" y2="387.3" stroke="#585B70" stroke-width="1" data-connector="radiance__deepseek-v4.1-flash"/>
-<text x="644.3" y="399.3" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="radiance__deepseek-v4.1-flash">DeepSeek V4.1 Flash · TP4</text>
-<text x="644.3" y="413.3" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="radiance__deepseek-v4.1-flash">97.2% · 17.1m · 74.7k</text>
+<line x1="644.3" y1="134.3" x2="644.3" y2="347.3" stroke="#585B70" stroke-width="1" data-connector="radiance__deepseek-v4.1-flash"/>
+<text x="644.3" y="359.3" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="radiance__deepseek-v4.1-flash">DeepSeek V4.1 Flash · TP4</text>
+<text x="644.3" y="373.3" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="radiance__deepseek-v4.1-flash">97.2% · 17.1m · 74.7k</text>
 <rect x="34" y="511" width="14" height="14" rx="3" fill="#EBA0AC"/>
 <text x="56" y="522" font-size="11.0" font-weight="700">Qwen3.8 Flash Next 1M · Radiance TP4</text>
 <text x="56" y="534" font-size="9.0" fill="#A6ADC8">Score 97.2 · 17.2 min · 101.0k out</text>
 <text x="56" y="544" font-size="8.5" fill="#7F849C">180 tok/s · 70% reas · Wh: 114.1</text>
 <text x="56" y="553" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 16.5 · Tool err 3</text>
 <circle cx="645.6" cy="106.4" r="30.5" fill="#EBA0AC" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="645.6" y1="136.9" x2="645.6" y2="434.9" stroke="#585B70" stroke-width="1" data-connector="radiance__qwen3.8-flash-next-1m"/>
-<text x="645.6" y="446.9" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="radiance__qwen3.8-flash-next-1m">Qwen3.8 Flash Next 1M · TP4</text>
-<text x="645.6" y="460.9" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="radiance__qwen3.8-flash-next-1m">97.2% · 17.2m · 101.0k</text>
+<line x1="645.6" y1="136.9" x2="645.6" y2="389.9" stroke="#585B70" stroke-width="1" data-connector="radiance__qwen3.8-flash-next-1m"/>
+<text x="645.6" y="401.9" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="radiance__qwen3.8-flash-next-1m">Qwen3.8 Flash Next 1M · TP4</text>
+<text x="645.6" y="415.9" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="radiance__qwen3.8-flash-next-1m">97.2% · 17.2m · 101.0k</text>
 <rect x="34" y="553" width="14" height="14" rx="3" fill="#BB9AF7"/>
 <text x="56" y="564" font-size="11.0" font-weight="700">Ernie 5.5 Flash · Radiance TP4</text>
 <text x="56" y="576" font-size="9.0" fill="#A6ADC8">Score 97.2 · 23.4 min · 86.7k out</text>
@@ -170,17 +171,18 @@
 <text x="56" y="712" font-size="8.5" fill="#7F849C">168 tok/s · 52% reas · Wh: n/a</text>
 <text x="56" y="721" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 10.2 · Tool err 5</text>
 <circle cx="491.1" cy="106.4" r="24.0" fill="#94E2D5" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<line x1="491.1" y1="130.4" x2="491.1" y2="478.4" stroke="#585B70" stroke-width="1" data-connector="local__gaming-strata"/>
-<text x="491.1" y="490.4" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="local__gaming-strata">Qwen4-35B · Strata</text>
-<text x="491.1" y="504.4" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="local__gaming-strata">97.2% · 5.5m · 42.7k</text>
+<line x1="491.1" y1="130.4" x2="491.1" y2="428.4" stroke="#585B70" stroke-width="1" data-connector="local__gaming-strata"/>
+<text x="491.1" y="440.4" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="local__gaming-strata">Qwen4-35B · Strata</text>
+<text x="491.1" y="454.4" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="local__gaming-strata">97.2% · 5.5m · 42.7k</text>
 <rect x="34" y="721" width="14" height="14" rx="3" fill="#A6E3A1"/>
 <text x="56" y="732" font-size="11.0" font-weight="700">Qwen4-35B-A3B · Basalt NVFP4</text>
 <text x="56" y="744" font-size="9.0" fill="#A6ADC8">Score 97.2 · 43.0 min · 109.1k out</text>
 <text x="56" y="754" font-size="8.5" fill="#7F849C">44 tok/s · 74% reas · Wh: 34.7</text>
 <text x="56" y="763" font-size="8.0" fill="#7F849C">Auto 97.1% · Turns 13.8 · Tool err 8</text>
 <circle cx="986.7" cy="106.4" r="31.2" fill="#A6E3A1" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"/>
-<text x="986.7" y="153.6" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="local__legion-basalt">Qwen4-35B · Basalt</text>
-<text x="986.7" y="167.6" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="local__legion-basalt">97.2% · 43.0m · 109.1k</text>
+<line x1="986.7" y1="137.6" x2="1002.5" y2="155.6" stroke="#585B70" stroke-width="1" data-connector="local__legion-basalt"/>
+<text x="1002.5" y="167.6" font-size="12.5" font-weight="700" text-anchor="middle" data-label-id="local__legion-basalt">Qwen4-35B · Basalt</text>
+<text x="1002.5" y="181.6" font-size="11" fill="#A6ADC8" text-anchor="middle" data-label-id="local__legion-basalt">97.2% · 43.0m · 109.1k</text>
 <line x1="34" y1="800" x2="48" y2="800" stroke="#7F849C" stroke-width="1.8" stroke-dasharray="4,3"/>
 <text x="56" y="804" font-size="11" fill="#A6ADC8">Dashed = speed/quality frontier</text>
 </svg>

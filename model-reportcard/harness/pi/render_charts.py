@@ -70,21 +70,26 @@ BOLD_CHAR_WIDTH = 0.60
 REGULAR_CHAR_WIDTH = 0.55
 LABEL_LINE_GAP = 14
 LABEL_PAD = 3
+BUBBLE_BOX_PAD = 4
 DIRECT_BELOW_GAP = 16
 GRID_ROW_STEP = 36
 
 KIND_COLORS: dict[str, tuple[str, str]] = {
+    "local-radiance-tp4": ("#94E2D5", "#A6E3A1"),
+    "local-radiance-split": ("#CBA6F7", "#F5C2E7"),
     "api": ("#7AA2F7", "#B4BEFE"),
     "local-basalt": ("#FAB387", "#F9E2AF"),
     "local-strata": ("#F38BA8", "#F5C2E7"),
+    # Legacy summaries keep the original teal TP4 pair.
     "local-radiance": ("#94E2D5", "#A6E3A1"),
 }
 
 CATEGORY_LEGEND: tuple[tuple[str, str, str], ...] = (
     ("API control", "#7AA2F7", "api"),
-    ("Basalt (local)", "#FAB387", "local-basalt"),
-    ("Strata (local)", "#F38BA8", "local-strata"),
-    ("Radiance (local)", "#94E2D5", "local-radiance"),
+    ("Basalt", "#FAB387", "local-basalt"),
+    ("Strata", "#F38BA8", "local-strata"),
+    ("Radiance TP4", "#94E2D5", "local-radiance-tp4"),
+    ("Radiance TP1/TP2", "#CBA6F7", "local-radiance-split"),
 )
 
 LEADERBOARD_COLS: tuple[tuple[str, int], ...] = (
@@ -154,6 +159,9 @@ class ModelRecord(TypedDict):
     sublabel: str
     kind: str
     effort: NotRequired[str]
+    concurrency: NotRequired[int]
+    batch_minutes: NotRequired[float]
+    avg_iters: NotRequired[float]
     score_pct: float
     mean_checks: float
     pass_count: int
@@ -216,6 +224,16 @@ class LabelCandidate(NamedTuple):
 
 
 LabelBox = tuple[float, float, float, float]
+
+
+def bubble_box(label: BubbleLabel) -> LabelBox:
+    """Return the padded bounding box of one drawn frontier bubble."""
+    return (
+        label.cx - label.r - BUBBLE_BOX_PAD,
+        label.cy - label.r - BUBBLE_BOX_PAD,
+        label.cx + label.r + BUBBLE_BOX_PAD,
+        label.cy + label.r + BUBBLE_BOX_PAD,
+    )
 
 
 def avg_requests(model: ModelRecord) -> float:
@@ -292,6 +310,32 @@ def effort_slug(effort: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", effort.strip().lower()).strip("-") or "default"
 
 
+def distinct_concurrencies(models: list[ModelRecord]) -> list[int]:
+    """Return the sorted concurrency levels present in a fleet."""
+    return sorted(
+        {value for model in models if (value := model.get("concurrency")) is not None},
+    )
+
+
+def concurrency_slug(value: int) -> str:
+    """Return a filename-safe slug for one concurrency level."""
+    return f"c{value}"
+
+
+def concurrency_note(models: list[ModelRecord]) -> str:
+    """Return a short subtitle suffix for batch concurrency and iteration counts."""
+    parts: list[str] = []
+    levels = distinct_concurrencies(models)
+    if levels:
+        parts.append("Concurrency: " + ", ".join(f"c={value}" for value in levels))
+    iters = sorted(
+        {value for model in models if (value := model.get("avg_iters")) is not None},
+    )
+    if iters:
+        parts.append("Avg iters: " + ", ".join(f"{value:.1f}" for value in iters))
+    return "  ·  ".join(parts)
+
+
 def split_outliers(
     models: list[ModelRecord],
 ) -> tuple[list[ModelRecord], list[ModelRecord]]:
@@ -331,6 +375,9 @@ def _leaderboard_legend(models: list[ModelRecord]) -> list[str]:
         f'<text x="190" y="{ly + 15}" font-size="12" fill="{SUBTEXT_COLOR}">further right = higher score · narrower = more consistent</text>',
     ]
     present_kinds = {model["kind"] for model in models}
+    if "local-radiance" in present_kinds:
+        # A legacy summary maps onto the TP4 badge instead of losing its key.
+        present_kinds.add("local-radiance-tp4")
     lx = 560
     for label, color, kind_key in CATEGORY_LEGEND:
         if kind_key not in present_kinds:
@@ -629,6 +676,12 @@ def _frontier_agentic_bits(model: ModelRecord) -> list[str]:
         bits.append(f"No patch {model['no_patch']}")
     if "avg_turns" in model or "avg_requests" in model:
         bits.append(f"Turns {avg_requests(model):.1f}")
+    if (value := model.get("concurrency")) is not None:
+        bits.append(f"c={value}")
+    if (value := model.get("avg_iters")) is not None:
+        bits.append(f"Iters {value:.1f}")
+    if (value := model.get("batch_minutes")) is not None:
+        bits.append(f"Batch {value:.1f}m")
     if (value := model.get("cost_usd")) is not None:
         bits.append(f"Cost ${value:.2f}")
     if "tool_errors" in model:
@@ -800,7 +853,27 @@ def _pick_label_slot(
         if any(_boxes_overlap(box, used) for used in placed):
             continue
         return cand, box
-    # Absolute last resort for a pathologically full plot: pack rows from top.
+    # Last resort for a pathologically full plot: scan a fine lattice for any
+    # slot that still misses every occupied box, including the bubble boxes.
+    row_h = LABEL_LINE_GAP + LABEL_PAD + 6
+    gy = py0 + 4
+    while gy + LABEL_LINE_GAP + 3 <= py1:
+        gx = px0 + width / 2 + 2
+        while gx + width / 2 + 2 <= px1:
+            box = _label_box(gx, gy, gy + LABEL_LINE_GAP, width, "middle")
+            if not any(_boxes_overlap(box, used) for used in placed):
+                cand = LabelCandidate(
+                    gx,
+                    gy,
+                    gy + LABEL_LINE_GAP,
+                    "middle",
+                    True,
+                    ((cx, cy + r), (gx, gy - 12)),
+                )
+                return cand, box
+            gx += width + 8
+        gy += row_h
+    # No free slot exists. Keep the label inside the plot rather than drop it.
     rows = max(1, int((py1 - py0) / GRID_ROW_STEP))
     ly1 = min(py0 + 14 + len(placed) % rows * GRID_ROW_STEP, py1 - LABEL_LINE_GAP - 3)
     lx = max(px0 + width / 2 + 2, min(px1 - width / 2 - 2, cx))
@@ -1016,6 +1089,12 @@ def render_frontier_svg(data: BaselineSummary) -> str:
     def mr(tok: float) -> float:
         return 12.0 + 22.0 * math.sqrt(max(0.0, tok) / max_tok)
 
+    subtitle_text = (
+        "X: Total Suite Minutes  ·  Y: Score /100  ·  "
+        "Bubble size: Total Output Tokens (incl. reasoning)  ·  Top-left = best"
+    )
+    if note := concurrency_note(models):
+        subtitle_text += f"  ·  {note}"
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
         f'<rect width="{width}" height="{height}" fill="{CANVAS_BG}"/>',
@@ -1034,8 +1113,7 @@ def render_frontier_svg(data: BaselineSummary) -> str:
         ),
         (
             f'<text x="{px0}" y="66" font-size="12.5" fill="{MUTED_COLOR}">'
-            f"X: Total Suite Minutes  ·  Y: Score /100  ·  "
-            f"Bubble size: Total Output Tokens (incl. reasoning)  ·  Top-left = best</text>"
+            f"{html.escape(subtitle_text)}</text>"
         ),
     ]
     parts.extend(
@@ -1048,8 +1126,8 @@ def render_frontier_svg(data: BaselineSummary) -> str:
         parts.extend(banner_parts)
         placed.append(banner_box)
     outlier_ids = {model["id"] for model in outliers}
-    for idx, model in enumerate(models):
-        bubble_parts, label = _frontier_model(
+    entries = [
+        _frontier_model(
             model,
             idx,
             mx,
@@ -1060,6 +1138,12 @@ def render_frontier_svg(data: BaselineSummary) -> str:
             dense,
             model["id"] not in outlier_ids,
         )
+        for idx, model in enumerate(models)
+    ]
+    # Reserve every drawn bubble before placing any label. A label then misses
+    # all bubbles, including the ones drawn later in the model order.
+    placed.extend(bubble_box(label) for _, label in entries if label is not None)
+    for bubble_parts, label in entries:
         parts.extend(bubble_parts)
         if label is None:
             continue
@@ -1079,6 +1163,14 @@ def render_interactive_html(data: BaselineSummary) -> str:
         f'<option value="{html.escape(effort)}">{html.escape(effort)}</option>'
         for effort in distinct_efforts(data["models"])
     )
+    concurrency_options = ['<option value="all" selected>All concurrency</option>']
+    concurrency_options.extend(
+        f'<option value="{value}">c={value}</option>'
+        for value in distinct_concurrencies(data["models"])
+    )
+    subtitle_note = concurrency_note(data["models"])
+    if subtitle_note:
+        subtitle_note = "  ·  " + subtitle_note
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1117,16 +1209,22 @@ def render_interactive_html(data: BaselineSummary) -> str:
   </aside>
   <main class="main">
     <h1 style="margin:0 0 4px 0;font-size:22px">{html.escape(data["title"])}</h1>
-    <div style="color:#A6ADC8;font-size:13px;margin-bottom:16px">{html.escape(data["subtitle"])}</div>
+    <div style="color:#A6ADC8;font-size:13px;margin-bottom:16px">{html.escape(data["subtitle"])}{html.escape(subtitle_note)}</div>
     <div class="controls">
       <label>Effort:
         <select id="effort-filter">
           {"".join(effort_options)}
         </select>
       </label>
+      <label>Concurrency:
+        <select id="concurrency-filter">
+          {"".join(concurrency_options)}
+        </select>
+      </label>
       <label>X:
         <select id="x-axis">
           <option value="total_minutes" selected>Total Minutes</option>
+          <option value="batch_minutes">Batch Minutes</option>
           <option value="min_per_task">Minutes / Task</option>
           <option value="median_task_s">Median Task (s)</option>
           <option value="total_turns">Total Turns</option>
@@ -1196,6 +1294,9 @@ function agenticLines(m) {{
   if (m.no_patch != null) parts.push(`No patch: ${{m.no_patch}}`);
   const reqs = axisValue(m, "avg_turns");
   if (reqs != null) parts.push(`Avg turns: ${{reqs.toFixed(1)}}`);
+  if (m.concurrency != null) parts.push(`c=${{m.concurrency}}`);
+  if (m.avg_iters != null) parts.push(`Iters: ${{m.avg_iters.toFixed(1)}}`);
+  if (m.batch_minutes != null) parts.push(`Batch: ${{m.batch_minutes.toFixed(1)}} min`);
   if (m.cost_usd != null) parts.push(`Cost: $${{m.cost_usd.toFixed(2)}}`);
   if (m.tool_errors != null) parts.push(`Tool err: ${{m.tool_errors}}`);
   return parts;
@@ -1207,7 +1308,8 @@ function draw() {{
   const sKey = document.getElementById("size-axis").value;
   const showDims = document.getElementById("show-dims").checked;
   const effort = document.getElementById("effort-filter").value;
-  const active = DATA.models.filter(m => enabled.has(m.id) && (effort === "all" || (m.effort || "") === effort));
+  const concurrency = document.getElementById("concurrency-filter").value;
+  const active = DATA.models.filter(m => enabled.has(m.id) && (effort === "all" || (m.effort || "") === effort) && (concurrency === "all" || String(m.concurrency ?? "") === concurrency));
   const svg = document.getElementById("chart");
   const W = 920, H = 500, px0 = 76, py0 = 36, px1 = W - 40, py1 = H - 56;
   const pw = px1 - px0, ph = py1 - py0;
@@ -1261,7 +1363,7 @@ function draw() {{
     `</tbody>`;
 }}
 
-["effort-filter", "x-axis", "y-axis", "size-axis", "show-dims"].forEach(id => document.getElementById(id).addEventListener("change", draw));
+["effort-filter", "concurrency-filter", "x-axis", "y-axis", "size-axis", "show-dims"].forEach(id => document.getElementById(id).addEventListener("change", draw));
 draw();
 </script>
 </body>
@@ -1315,7 +1417,7 @@ def _write_svg_pair(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Write both chart styles and one chart pair per effort tier."""
+    """Write both chart styles and one chart pair per effort or concurrency tier."""
     args = build_parser().parse_args(argv)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     data: BaselineSummary = json.loads(args.summary.read_text(encoding="utf-8"))
@@ -1338,6 +1440,18 @@ def main(argv: list[str] | None = None) -> int:
             tier_pair = _write_svg_pair(tier_data, args.out_dir, suffix)
             svg_pairs.append((effort, *tier_pair))
             print(f"wrote {effort}: {tier_pair[0]}, {tier_pair[1]}")
+
+    concurrencies = distinct_concurrencies(data["models"])
+    if len(concurrencies) > 1:
+        for value in concurrencies:
+            batch_models = [
+                model for model in data["models"] if model.get("concurrency") == value
+            ]
+            batch_data = cast("BaselineSummary", {**data, "models": batch_models})
+            suffix = f"-{concurrency_slug(value)}"
+            batch_pair = _write_svg_pair(batch_data, args.out_dir, suffix)
+            svg_pairs.append((f"concurrency {value}", *batch_pair))
+            print(f"wrote concurrency {value}: {batch_pair[0]}, {batch_pair[1]}")
 
     if args.svg_only:
         print("svg-only: PNG rendering skipped")
