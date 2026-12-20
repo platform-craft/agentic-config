@@ -9,7 +9,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import NotRequired, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
 
 FONT = "DejaVu Sans, sans-serif"
 MILLION = 1_000_000
@@ -24,18 +24,45 @@ LEGEND_X1 = 174
 LEGEND_Y = 108
 CATEGORY_LEGEND_STEP = 128
 
+# Tokyo Night / Catppuccin Mocha surfaces on a dark canvas.
+CANVAS_BG = "#1E1E2E"
+MANTLE_BG = "#181825"
+SURFACE_BG = "#24273A"
+HIGHLIGHT_BG = "#1F2B46"
+BORDER_COLOR = "#313244"
+AXIS_COLOR = "#585B70"
+TEXT_COLOR = "#CDD6F4"
+SUBTEXT_COLOR = "#A6ADC8"
+MUTED_COLOR = "#7F849C"
+
+# Compact sidebar rows keep 14 models inside the dynamic chart height.
+FULL_SIDEBAR_STEP = 74
+COMPACT_SIDEBAR_STEP = 56
+COMPACT_MODEL_LIMIT = 6
+SIDEBAR_TOP_FULL = 78
+SIDEBAR_TOP_COMPACT = 70
+SIDEBAR_CLIP_CHARS = 46
+
+# Approximate DejaVu Sans advance widths, used only for label collision tests.
+BOLD_CHAR_WIDTH = 0.60
+REGULAR_CHAR_WIDTH = 0.55
+LABEL_LINE_GAP = 14
+LABEL_PAD = 3
+DIRECT_BELOW_GAP = 16
+GRID_ROW_STEP = 36
+
 KIND_COLORS: dict[str, tuple[str, str]] = {
-    "api": ("#4A89DC", "#2B5FA5"),
-    "local-basalt": ("#E87D55", "#B54A24"),
-    "local-strata": ("#D96B8A", "#9E3556"),
-    "local-radiance": ("#2F9E8F", "#1D6B61"),
+    "api": ("#7AA2F7", "#B4BEFE"),
+    "local-basalt": ("#FAB387", "#F9E2AF"),
+    "local-strata": ("#F38BA8", "#F5C2E7"),
+    "local-radiance": ("#94E2D5", "#A6E3A1"),
 }
 
 CATEGORY_LEGEND: tuple[tuple[str, str, str], ...] = (
-    ("API control", "#4A89DC", "api"),
-    ("Basalt (local)", "#E87D55", "local-basalt"),
-    ("Strata (local)", "#D96B8A", "local-strata"),
-    ("Radiance (local)", "#2F9E8F", "local-radiance"),
+    ("API control", "#7AA2F7", "api"),
+    ("Basalt (local)", "#FAB387", "local-basalt"),
+    ("Strata (local)", "#F38BA8", "local-strata"),
+    ("Radiance (local)", "#94E2D5", "local-radiance"),
 )
 
 LEADERBOARD_COLS: tuple[tuple[str, int], ...] = (
@@ -54,7 +81,7 @@ AGENTIC_LEADERBOARD_COLS: tuple[tuple[str, int], ...] = (
     ("auto\nscore", 812),
     ("not\ncomp", 872),
     ("no\npatch", 930),
-    ("turns", 988),
+    ("reqs", 988),
     ("cost $", 1044),
     ("pass\n(4/4)", 1100),
     ("cap /\nerr", 1156),
@@ -70,20 +97,20 @@ LEADERBOARD_AGENTIC_WIDTH = 1520
 SCORE_TICKS: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75, 1.0)
 
 MODEL_PALETTE: tuple[str, ...] = (
-    "#3B82F6",  # API blue
-    "#E87D55",  # Basalt coral
-    "#A855F7",  # Strata purple
-    "#14B8A6",  # Radiance teal
-    "#F59E0B",
-    "#EF4444",
-    "#10B981",
-    "#6366F1",
-    "#EC4899",
-    "#84CC16",
-    "#06B6D4",
-    "#F97316",
-    "#8B5CF6",
-    "#0EA5E9",
+    "#7AA2F7",  # Tokyo Night blue
+    "#94E2D5",  # Mocha teal
+    "#A6E3A1",  # Mocha green
+    "#CBA6F7",  # Mocha mauve
+    "#FAB387",  # Mocha peach
+    "#F38BA8",  # Mocha red
+    "#F9E2AF",  # Mocha yellow
+    "#74C7EC",  # Mocha sky
+    "#F5C2E7",  # Mocha pink
+    "#B4BEFE",  # Tokyo Night lavender
+    "#89DCEB",  # Mocha sapphire
+    "#EBA0AC",  # Mocha flamingo
+    "#BB9AF7",  # Tokyo Night purple
+    "#7DCFFF",  # Tokyo Night cyan
 )
 
 
@@ -143,6 +170,44 @@ class BaselineSummary(TypedDict):
     models: list[ModelRecord]
 
 
+class BubbleLabel(NamedTuple):
+    """Geometry and text for one frontier bubble label."""
+
+    model_id: str
+    cx: float
+    cy: float
+    r: float
+    short: str
+    detail: str
+
+
+class LabelCandidate(NamedTuple):
+    """One non-overlapping candidate slot for a bubble label."""
+
+    lx: float
+    ly1: float
+    ly2: float
+    anchor: str
+    staggered: bool
+    connector: tuple[tuple[float, float], tuple[float, float]] | None
+
+
+LabelBox = tuple[float, float, float, float]
+
+
+def avg_requests(model: ModelRecord) -> float:
+    """Return the inner request count, accepting the legacy avg_turns key."""
+    value = model.get("avg_turns")
+    if value is None:
+        value = model.get("avg_requests", 0.0)
+    return float(value)
+
+
+def clip_text(text: str, limit: int = SIDEBAR_CLIP_CHARS) -> str:
+    """Shorten one compact sidebar line so it fits inside the card."""
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 def fmt_tokens(val: float) -> str:
     """Format a token count for a compact table cell."""
     if val >= MILLION:
@@ -197,12 +262,12 @@ def _leaderboard_legend(models: list[ModelRecord]) -> list[str]:
             f'<path d="M {lx0} {ly} C {lx0 + 30} {ly - 1}, {lx0 + 46} {ly - 14}, {(lx0 + lx1) / 2} {ly - 14} '
             f"C {lx1 - 46} {ly - 14}, {lx1 - 30} {ly - 1}, {lx1} {ly} "
             f"C {lx1 - 30} {ly + 1}, {lx1 - 46} {ly + 14}, {(lx0 + lx1) / 2} {ly + 14} "
-            f'C {lx0 + 46} {ly + 14}, {lx0 + 30} {ly + 1}, {lx0} {ly} Z" fill="#D5D2CC"/>'
+            f'C {lx0 + 46} {ly + 14}, {lx0 + 30} {ly + 1}, {lx0} {ly} Z" fill="{MUTED_COLOR}"/>'
         ),
-        f'<line x1="{lx0 + 42}" y1="{ly}" x2="{lx1 - 42}" y2="{ly}" stroke="#57606A" stroke-width="3.2" stroke-linecap="round"/>',
-        f'<circle cx="{(lx0 + lx1) / 2}" cy="{ly}" r="5" fill="#FAF8F5" stroke="#1F2328" stroke-width="2.2"/>',
-        f'<text x="190" y="{ly - 3}" font-size="12" fill="#57606A">per-task score spread · median (dot) · IQR (bar)</text>',
-        f'<text x="190" y="{ly + 15}" font-size="12" fill="#57606A">further right = higher score · narrower = more consistent</text>',
+        f'<line x1="{lx0 + 42}" y1="{ly}" x2="{lx1 - 42}" y2="{ly}" stroke="{SUBTEXT_COLOR}" stroke-width="3.2" stroke-linecap="round"/>',
+        f'<circle cx="{(lx0 + lx1) / 2}" cy="{ly}" r="5" fill="{CANVAS_BG}" stroke="{TEXT_COLOR}" stroke-width="2.2"/>',
+        f'<text x="190" y="{ly - 3}" font-size="12" fill="{SUBTEXT_COLOR}">per-task score spread · median (dot) · IQR (bar)</text>',
+        f'<text x="190" y="{ly + 15}" font-size="12" fill="{SUBTEXT_COLOR}">further right = higher score · narrower = more consistent</text>',
     ]
     present_kinds = {model["kind"] for model in models}
     lx = 560
@@ -211,7 +276,7 @@ def _leaderboard_legend(models: list[ModelRecord]) -> list[str]:
             continue
         parts.append(f'<circle cx="{lx}" cy="{ly - 2}" r="6" fill="{color}"/>')
         parts.append(
-            f'<text x="{lx + 12}" y="{ly + 3}" font-size="13" font-weight="600" fill="#1F2328">{label}</text>',
+            f'<text x="{lx + 12}" y="{ly + 3}" font-size="13" font-weight="600" fill="{TEXT_COLOR}">{label}</text>',
         )
         lx += CATEGORY_LEGEND_STEP
     return parts
@@ -224,7 +289,7 @@ def _column_headers(cols: tuple[tuple[str, int], ...]) -> list[str]:
         for idx, line in enumerate(title.split("\n")):
             parts.append(
                 f'<text x="{cx}" y="{134 + idx * 15}" font-size="11.5" font-weight="600" '
-                f'fill="#57606A" text-anchor="middle">{html.escape(line)}</text>',
+                f'fill="{SUBTEXT_COLOR}" text-anchor="middle">{html.escape(line)}</text>',
             )
     return parts
 
@@ -235,10 +300,10 @@ def _score_gridlines(x0: float, plot_w: float, top_y: float, bot_y: float) -> li
     for tick in SCORE_TICKS:
         tx = _score_x(tick, x0, plot_w)
         parts.append(
-            f'<line x1="{tx:.1f}" y1="{top_y}" x2="{tx:.1f}" y2="{bot_y}" stroke="#E6E2DA" stroke-width="1"/>',
+            f'<line x1="{tx:.1f}" y1="{top_y}" x2="{tx:.1f}" y2="{bot_y}" stroke="{BORDER_COLOR}" stroke-width="1"/>',
         )
         parts.append(
-            f'<text x="{tx:.1f}" y="{bot_y + 18}" font-size="11.5" fill="#57606A" text-anchor="middle">{int(tick * 100)}%</text>',
+            f'<text x="{tx:.1f}" y="{bot_y + 18}" font-size="11.5" fill="{MUTED_COLOR}" text-anchor="middle">{int(tick * 100)}%</text>',
         )
     return parts
 
@@ -266,7 +331,7 @@ def _metric_cells(model: ModelRecord, cy: float, agentic: bool) -> list[str]:
             (auto_str, True),
             (str(model.get("not_compiling", 0)), False),
             (str(model.get("no_patch", 0)), False),
-            (f"{model.get('avg_turns', 0.0):.1f}", False),
+            (f"{avg_requests(model):.1f}", False),
             (cost_str, False),
             (f"{model['pass_count']}/{model['graded_count']}", False),
             (f"{model['cap_or_err_count']}/{model['total_tasks']}", False),
@@ -315,21 +380,21 @@ def _leaderboard_row(
     parts: list[str] = []
     if model.get("highlight") or model["kind"] == "api":
         parts.append(
-            f'<rect x="24" y="{ry + 4}" width="{width - 48}" height="{row_h - 8}" rx="6" fill="#EFF5FC"/>',
+            f'<rect x="24" y="{ry + 4}" width="{width - 48}" height="{row_h - 8}" rx="6" fill="{HIGHLIGHT_BG}"/>',
         )
     elif idx % 2 == 1:
         parts.append(
-            f'<rect x="24" y="{ry + 4}" width="{width - 48}" height="{row_h - 8}" rx="6" fill="#F4F1EC"/>',
+            f'<rect x="24" y="{ry + 4}" width="{width - 48}" height="{row_h - 8}" rx="6" fill="{SURFACE_BG}"/>',
         )
 
-    fill_col, stroke_col = KIND_COLORS.get(model["kind"], ("#64748B", "#334155"))
+    fill_col, stroke_col = KIND_COLORS.get(model["kind"], (MUTED_COLOR, SUBTEXT_COLOR))
     parts.append(
         f'<text x="315" y="{cy + 4}" font-size="14.5" font-weight="700" '
         f'text-anchor="end">{html.escape(model["label"])}</text>',
     )
     if model.get("sublabel"):
         parts.append(
-            f'<text x="315" y="{cy + 20}" font-size="11" fill="#57606A" '
+            f'<text x="315" y="{cy + 20}" font-size="11" fill="{SUBTEXT_COLOR}" '
             f'text-anchor="end">{html.escape(model["sublabel"])}</text>',
         )
 
@@ -357,7 +422,7 @@ def _leaderboard_row(
     )
     parts.append(
         f'<circle cx="{_score_x(q50, x0, plot_w):.1f}" cy="{cy:.1f}" r="5.2" '
-        f'fill="#FAF8F5" stroke="{stroke_col}" stroke-width="2.4"/>',
+        f'fill="{CANVAS_BG}" stroke="{stroke_col}" stroke-width="2.4"/>',
     )
     parts.extend(_metric_cells(model, cy, agentic))
     return parts
@@ -377,10 +442,10 @@ def render_leaderboard_svg(data: BaselineSummary) -> str:
     plot_w = plot_x1 - plot_x0
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
-        f'<rect width="{width}" height="{height}" fill="#FAF8F5"/>',
-        f"<style>text {{ font-family: {FONT}; fill: #1F2328; }}</style>",
+        f'<rect width="{width}" height="{height}" fill="{CANVAS_BG}"/>',
+        f"<style>text {{ font-family: {FONT}; fill: {TEXT_COLOR}; }}</style>",
         f'<text x="36" y="46" font-size="28" font-weight="700">{html.escape(data["title"])}</text>',
-        f'<text x="36" y="74" font-size="14" fill="#57606A">{html.escape(data["subtitle"])}</text>',
+        f'<text x="36" y="74" font-size="14" fill="{SUBTEXT_COLOR}">{html.escape(data["subtitle"])}</text>',
     ]
     parts.extend(_leaderboard_legend(models))
     parts.extend(
@@ -404,10 +469,10 @@ def render_leaderboard_svg(data: BaselineSummary) -> str:
         )
     foot_y = bot_y + 42
     parts.append(
-        f'<text x="36" y="{foot_y}" font-size="11.5" fill="#57606A">{html.escape(data["footnote"])}</text>',
+        f'<text x="36" y="{foot_y}" font-size="11.5" fill="{SUBTEXT_COLOR}">{html.escape(data["footnote"])}</text>',
     )
     parts.append(
-        f'<text x="36" y="{foot_y + 18}" font-size="11" fill="#76808A">'
+        f'<text x="36" y="{foot_y + 18}" font-size="11" fill="{MUTED_COLOR}">'
         f"*Output tokens per task include reasoning tokens. Pass = 4/4 binary checks. "
         f"VM Wh covers active run window (n/a for API &amp; Strata).</text>",
     )
@@ -434,10 +499,10 @@ def _frontier_axes(
     while y_val <= max_y + 0.01:
         yy = my(y_val)
         parts.append(
-            f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" stroke="#E6E2DA" stroke-width="1"/>',
+            f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" stroke="{BORDER_COLOR}" stroke-width="1"/>',
         )
         parts.append(
-            f'<text x="{px0 - 12}" y="{yy + 4:.1f}" font-size="12" fill="#57606A" text-anchor="end">{int(y_val)}</text>',
+            f'<text x="{px0 - 12}" y="{yy + 4:.1f}" font-size="12" fill="{MUTED_COLOR}" text-anchor="end">{int(y_val)}</text>',
         )
         y_val += y_step
 
@@ -446,24 +511,24 @@ def _frontier_axes(
         xv = max_x * i / x_ticks
         xx = mx(xv)
         parts.append(
-            f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py1}" stroke="#E6E2DA" stroke-width="1"/>',
+            f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py1}" stroke="{BORDER_COLOR}" stroke-width="1"/>',
         )
         parts.append(
-            f'<text x="{xx:.1f}" y="{py1 + 22}" font-size="12" fill="#57606A" text-anchor="middle">{xv:.1f}m</text>',
+            f'<text x="{xx:.1f}" y="{py1 + 22}" font-size="12" fill="{MUTED_COLOR}" text-anchor="middle">{xv:.1f}m</text>',
         )
 
     parts.append(
-        f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" stroke="#8C959F" stroke-width="1.3"/>',
+        f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" stroke="{AXIS_COLOR}" stroke-width="1.3"/>',
     )
     parts.append(
-        f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" stroke="#8C959F" stroke-width="1.3"/>',
+        f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" stroke="{AXIS_COLOR}" stroke-width="1.3"/>',
     )
     parts.append(
         f'<text x="{(px0 + px1) / 2:.1f}" y="{height - 26}" font-size="13" font-weight="600" '
-        f'fill="#57606A" text-anchor="middle">Total Suite Delivery Time (minutes)</text>',
+        f'fill="{SUBTEXT_COLOR}" text-anchor="middle">Total Suite Delivery Time (minutes)</text>',
     )
     parts.append(
-        f'<text x="{px0 - 50}" y="{(py0 + py1) / 2:.1f}" font-size="13" font-weight="600" fill="#57606A" '
+        f'<text x="{px0 - 50}" y="{(py0 + py1) / 2:.1f}" font-size="13" font-weight="600" fill="{SUBTEXT_COLOR}" '
         f'text-anchor="middle" transform="rotate(-90 {px0 - 50} {(py0 + py1) / 2:.1f})">Score /100</text>',
     )
     return parts
@@ -488,7 +553,7 @@ def _pareto_polyline(
         f"{mx(m['total_minutes']):.1f},{my(m['score_pct']):.1f}" for m in frontier
     )
     return [
-        f'<polyline points="{pts}" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-dasharray="6,5"/>',
+        f'<polyline points="{pts}" fill="none" stroke="{MUTED_COLOR}" stroke-width="1.8" stroke-dasharray="6,5"/>',
     ]
 
 
@@ -501,13 +566,215 @@ def _frontier_agentic_bits(model: ModelRecord) -> list[str]:
         bits.append(f"Not comp {model['not_compiling']}")
     if "no_patch" in model:
         bits.append(f"No patch {model['no_patch']}")
-    if "avg_turns" in model:
-        bits.append(f"Turns {model['avg_turns']:.1f}")
+    if "avg_turns" in model or "avg_requests" in model:
+        bits.append(f"Turns {avg_requests(model):.1f}")
     if (value := model.get("cost_usd")) is not None:
         bits.append(f"Cost ${value:.2f}")
     if "tool_errors" in model:
         bits.append(f"Tool err {model['tool_errors']}")
     return bits
+
+
+def _label_width(text: str, font_size: float, bold: bool = False) -> float:
+    """Estimate one label line's width from its character count."""
+    return len(text) * font_size * (BOLD_CHAR_WIDTH if bold else REGULAR_CHAR_WIDTH)
+
+
+def _label_box(
+    lx: float,
+    ly1: float,
+    ly2: float,
+    width: float,
+    anchor: str,
+) -> LabelBox:
+    """Return the bounding box of a two-line label at one candidate slot."""
+    if anchor == "middle":
+        x0, x1 = lx - width / 2, lx + width / 2
+    elif anchor == "end":
+        x0, x1 = lx - width, lx
+    else:
+        x0, x1 = lx, lx + width
+    return (x0, ly1 - 12, x1, ly2 + 3)
+
+
+def _boxes_overlap(a: LabelBox, b: LabelBox) -> bool:
+    """Return whether two label boxes touch within a small padding."""
+    return (
+        a[0] - LABEL_PAD < b[2]
+        and b[0] - LABEL_PAD < a[2]
+        and a[1] - LABEL_PAD < b[3]
+        and b[1] - LABEL_PAD < a[3]
+    )
+
+
+def _bubble_label_candidates(
+    cx: float,
+    cy: float,
+    r: float,
+    px0: float,
+    px1: float,
+    width: float,
+) -> list[LabelCandidate]:
+    """Build near-bubble label slots: below, above, right, then left."""
+    half = width / 2
+    min_lx, max_lx = px0 + half + 2, px1 - half - 2
+
+    def clamp_lx(value: float) -> float:
+        return max(min_lx, min(max_lx, value))
+
+    xs = (0, -40, 40, -80, 80, -120, 120)
+    cands: list[LabelCandidate] = []
+    # Below the bubble first, then progressively farther down for stagger.
+    for dy in (16, 30, 44, 58, 72, 90, 110, 135, 160, 190, 225, 265, 310, 360, 420):
+        for dx in xs:
+            ly1 = cy + r + dy
+            ly2 = ly1 + LABEL_LINE_GAP
+            lx = clamp_lx(cx + dx)
+            connector = None
+            if dy != DIRECT_BELOW_GAP or dx != 0:
+                connector = ((cx, cy + r), (lx, ly1 - 12))
+            cands.append(
+                LabelCandidate(
+                    lx,
+                    ly1,
+                    ly2,
+                    "middle",
+                    connector is not None,
+                    connector,
+                ),
+            )
+    # Above the bubble. Out-of-plot slots are dropped by the caller.
+    for dy in (8, 22, 36, 50, 68, 90, 115, 145, 180, 220, 265, 315, 370):
+        for dx in xs:
+            ly2 = cy - r - dy
+            ly1 = ly2 - LABEL_LINE_GAP
+            lx = clamp_lx(cx + dx)
+            connector = ((cx, cy - r), (lx, ly2 + 3))
+            cands.append(LabelCandidate(lx, ly1, ly2, "middle", True, connector))
+    # Directly right, then left, of the bubble.
+    for dy in (0, -20, 20, -40, 40, -64, 64):
+        ly1, ly2 = cy + dy - 2, cy + dy + 12
+        cands.append(
+            LabelCandidate(
+                cx + r + 8,
+                ly1,
+                ly2,
+                "start",
+                True,
+                ((cx + r, cy), (cx + r + 6, cy)),
+            ),
+        )
+        cands.append(
+            LabelCandidate(
+                cx - r - 8,
+                ly1,
+                ly2,
+                "end",
+                True,
+                ((cx - r, cy), (cx - r - 6, cy)),
+            ),
+        )
+    return cands
+
+
+def _grid_label_candidates(
+    cx: float,
+    cy: float,
+    r: float,
+    px0: float,
+    py0: float,
+    px1: float,
+    py1: float,
+    width: float,
+) -> list[LabelCandidate]:
+    """Build a full-plot lattice of slots, ordered nearest to the bubble first."""
+    half = width / 2
+    min_lx = px0 + half + 2
+    grid: list[tuple[float, LabelCandidate]] = []
+    row_h = LABEL_LINE_GAP + 18 + LABEL_PAD + 4
+    gy = py0 + 20
+    while gy + LABEL_LINE_GAP + 3 <= py1:
+        gx = min_lx
+        while gx + half + 2 <= px1:
+            ly1, ly2 = gy, gy + LABEL_LINE_GAP
+            far = abs(gx - cx) > r + half or abs(gy - cy) > r + 20
+            connector = ((cx, cy), (gx, gy - 4)) if far else None
+            grid.append(
+                (
+                    (gx - cx) ** 2 + (gy - cy) ** 2,
+                    LabelCandidate(gx, ly1, ly2, "middle", far, connector),
+                ),
+            )
+            gx += width + 12
+        gy += row_h
+    grid.sort(key=lambda item: item[0])
+    return [cand for _, cand in grid]
+
+
+def _box_in_plot(box: LabelBox, px0: float, py0: float, px1: float, py1: float) -> bool:
+    """Return whether a label box lies wholly inside the plot rectangle."""
+    return px0 <= box[0] and box[2] <= px1 and py0 <= box[1] and box[3] <= py1
+
+
+def _pick_label_slot(
+    label: BubbleLabel,
+    px0: float,
+    py0: float,
+    px1: float,
+    py1: float,
+    placed: list[LabelBox],
+) -> tuple[LabelCandidate, LabelBox]:
+    """Pick the first in-plot label slot that misses every placed label box."""
+    width = max(
+        _label_width(label.short, 12.5, bold=True),
+        _label_width(label.detail, 11.0),
+    )
+    cx, cy, r = label.cx, label.cy, label.r
+    cands = _bubble_label_candidates(cx, cy, r, px0, px1, width)
+    cands.extend(_grid_label_candidates(cx, cy, r, px0, py0, px1, py1, width))
+    for cand in cands:
+        box = _label_box(cand.lx, cand.ly1, cand.ly2, width, cand.anchor)
+        if not _box_in_plot(box, px0, py0, px1, py1):
+            continue
+        if any(_boxes_overlap(box, used) for used in placed):
+            continue
+        return cand, box
+    # Absolute last resort for a pathologically full plot: pack rows from top.
+    rows = max(1, int((py1 - py0) / GRID_ROW_STEP))
+    ly1 = min(py0 + 14 + len(placed) % rows * GRID_ROW_STEP, py1 - LABEL_LINE_GAP - 3)
+    lx = max(px0 + width / 2 + 2, min(px1 - width / 2 - 2, cx))
+    cand = LabelCandidate(
+        lx,
+        ly1,
+        ly1 + LABEL_LINE_GAP,
+        "middle",
+        True,
+        ((cx, cy + r), (lx, ly1 - 12)),
+    )
+    return cand, _label_box(lx, ly1, cand.ly2, width, "middle")
+
+
+def _label_parts(label: BubbleLabel, cand: LabelCandidate) -> list[str]:
+    """Build the optional connector and the two lines of one bubble label."""
+    parts: list[str] = []
+    if cand.connector is not None:
+        (x0, y0), (x1, y1) = cand.connector
+        parts.append(
+            f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" '
+            f'stroke="{AXIS_COLOR}" stroke-width="1" '
+            f'data-connector="{html.escape(label.model_id)}"/>',
+        )
+    parts.append(
+        f'<text x="{cand.lx:.1f}" y="{cand.ly1:.1f}" font-size="12.5" font-weight="700" '
+        f'text-anchor="{cand.anchor}" data-label-id="{html.escape(label.model_id)}">'
+        f"{html.escape(label.short)}</text>",
+    )
+    parts.append(
+        f'<text x="{cand.lx:.1f}" y="{cand.ly2:.1f}" font-size="11" fill="{SUBTEXT_COLOR}" '
+        f'text-anchor="{cand.anchor}" data-label-id="{html.escape(label.model_id)}">'
+        f"{html.escape(label.detail)}</text>",
+    )
+    return parts
 
 
 def _frontier_model(
@@ -516,32 +783,52 @@ def _frontier_model(
     mx: Callable[[float], float],
     my: Callable[[float], float],
     mr: Callable[[float], float],
-    px0: float,
-    py0: float,
-    px1: float,
-) -> list[str]:
-    """Build one sidebar entry, its dimension dots, and its main bubble."""
+    sidebar_step: int,
+    compact: bool,
+) -> tuple[list[str], BubbleLabel]:
+    """Build one sidebar entry and bubble, and return its pending bubble label."""
     color = MODEL_PALETTE[idx % len(MODEL_PALETTE)]
-    sy = 78 + idx * 78
+    if compact:
+        sy = SIDEBAR_TOP_COMPACT + idx * sidebar_step
+        offsets = (0, 14, 27, 40)
+        fonts = (12.0, 10.0, 9.5, 9.0)
+        name = clip_text(model["label"], 40)
+    else:
+        sy = SIDEBAR_TOP_FULL + idx * sidebar_step
+        offsets = (0, 18, 34, 50)
+        fonts = (13.0, 11.5, 11.0, 10.0)
+        name = model["label"]
+    wh_label = f"{model['wh']:.1f}" if model.get("wh") is not None else "n/a"
+    line2 = (
+        f"Score {model['score_pct']:.1f} · {model['total_minutes']:.1f} min · "
+        f"{fmt_tokens(model['total_output_tokens'])} out"
+    )
+    line3 = (
+        f"{model['eff_tok_s']:.0f} tok/s · {model['reasoning_pct']:.0f}% reas · "
+        f"Wh: {wh_label}"
+    )
+    line4 = " · ".join(b for b in _frontier_agentic_bits(model) if not b.endswith(" 0"))
+    if compact:
+        line2, line3, line4 = (clip_text(line) for line in (line2, line3, line4))
     parts = [
         f'<rect x="34" y="{sy - 11}" width="14" height="14" rx="3" fill="{color}"/>',
-        f'<text x="56" y="{sy}" font-size="13" font-weight="700">{html.escape(model["label"])}</text>',
         (
-            f'<text x="56" y="{sy + 18}" font-size="11.5" fill="#57606A">'
-            f"Score {model['score_pct']:.1f} · {model['total_minutes']:.1f} min · "
-            f"{fmt_tokens(model['total_output_tokens'])} out</text>"
+            f'<text x="56" y="{sy}" font-size="{fonts[0]}" font-weight="700">'
+            f"{html.escape(name)}</text>"
+        ),
+        (
+            f'<text x="56" y="{sy + offsets[1]}" font-size="{fonts[1]}" '
+            f'fill="{SUBTEXT_COLOR}">{html.escape(line2)}</text>'
+        ),
+        (
+            f'<text x="56" y="{sy + offsets[2]}" font-size="{fonts[2]}" '
+            f'fill="{MUTED_COLOR}">{html.escape(line3)}</text>'
         ),
     ]
-    wh_label = f"{model['wh']:.1f}" if model.get("wh") is not None else "n/a"
-    parts.append(
-        f'<text x="56" y="{sy + 34}" font-size="11" fill="#76808A">'
-        f"{model['eff_tok_s']:.0f} tok/s · {model['reasoning_pct']:.0f}% reas · Wh: {wh_label}</text>",
-    )
-    agentic_bits = _frontier_agentic_bits(model)
-    if agentic_bits:
+    if line4:
         parts.append(
-            f'<text x="56" y="{sy + 50}" font-size="10" fill="#76808A">'
-            f"{html.escape(' · '.join(b for b in agentic_bits if not b.endswith(' 0')))}</text>",
+            f'<text x="56" y="{sy + offsets[3]}" font-size="{fonts[3]}" '
+            f'fill="{MUTED_COLOR}">{html.escape(line4)}</text>',
         )
 
     for dim_stats in model.get("dimensions", {}).values():
@@ -557,38 +844,35 @@ def _frontier_model(
     r = mr(model["total_output_tokens"])
     parts.append(
         f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{color}" '
-        f'fill-opacity="0.72" stroke="#1F2328" stroke-width="1.5"/>',
+        f'fill-opacity="0.72" stroke="{TEXT_COLOR}" stroke-width="1.5"/>',
     )
     short = model["label"].split(" · ", 1)[-1]
-    if idx % 2 == 0:
-        ly1 = cy + r + 16
-        ly2 = ly1 + 14
-        lx_pos = max(px0 + 75, min(px1 - 75, cx))
-        anchor = "middle"
-    else:
-        ly2 = cy - r - 8 if cy - r - 28 >= py0 else cy + r + 30
-        ly1 = ly2 - 14
-        lx_pos = max(px0 + 75, min(px1 - 75, cx))
-        anchor = "middle"
-    parts.append(
-        f'<text x="{lx_pos:.1f}" y="{ly1:.1f}" font-size="12.5" font-weight="700" '
-        f'text-anchor="{anchor}">{html.escape(short)}</text>',
-    )
-    parts.append(
-        f'<text x="{lx_pos:.1f}" y="{ly2:.1f}" font-size="11" fill="#57606A" text-anchor="{anchor}">'
+    detail = (
         f"{model['score_pct']:.1f}% · {model['total_minutes']:.1f}m · "
-        f"{fmt_tokens(model['total_output_tokens'])}</text>",
+        f"{fmt_tokens(model['total_output_tokens'])}"
     )
-    return parts
+    return parts, BubbleLabel(model["id"], cx, cy, r, short, detail)
 
 
 def _frontier_legend(height: int) -> list[str]:
     """Build the two legend lines under the model sidebar."""
     return [
-        f'<circle cx="41" cy="{height - 54}" r="5.5" fill="#64748B" fill-opacity="0.35" stroke="#64748B" stroke-width="1"/>',
-        f'<text x="56" y="{height - 50}" font-size="11" fill="#57606A">Small dots = per-dimension subtotals</text>',
-        f'<line x1="34" y1="{height - 34}" x2="48" y2="{height - 34}" stroke="#94A3B8" stroke-width="1.8" stroke-dasharray="4,3"/>',
-        f'<text x="56" y="{height - 30}" font-size="11" fill="#57606A">Dashed = speed/quality frontier</text>',
+        (
+            f'<circle cx="41" cy="{height - 54}" r="5.5" fill="{MUTED_COLOR}" '
+            f'fill-opacity="0.35" stroke="{MUTED_COLOR}" stroke-width="1"/>'
+        ),
+        (
+            f'<text x="56" y="{height - 50}" font-size="11" fill="{SUBTEXT_COLOR}">'
+            f"Small dots = per-dimension subtotals</text>"
+        ),
+        (
+            f'<line x1="34" y1="{height - 34}" x2="48" y2="{height - 34}" '
+            f'stroke="{MUTED_COLOR}" stroke-width="1.8" stroke-dasharray="4,3"/>'
+        ),
+        (
+            f'<text x="56" y="{height - 30}" font-size="11" fill="{SUBTEXT_COLOR}">'
+            f"Dashed = speed/quality frontier</text>"
+        ),
     ]
 
 
@@ -596,8 +880,10 @@ def render_frontier_svg(data: BaselineSummary) -> str:
     """Render the Image-2 scatter with dimension dots and a Pareto frontier."""
     models = data["models"]
     width = 1120
-    height = 660
-    left_w = 320
+    compact = len(models) > COMPACT_MODEL_LIMIT
+    sidebar_step = COMPACT_SIDEBAR_STEP if compact else FULL_SIDEBAR_STEP
+    height = max(660, 120 + sidebar_step * len(models))
+    left_w = 340
     px0, py0, px1, py1 = left_w + 78, 86, width - 48, height - 88
     pw, ph = px1 - px0, py1 - py0
     all_y = [model["score_pct"] for model in models]
@@ -623,19 +909,45 @@ def render_frontier_svg(data: BaselineSummary) -> str:
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
-        f'<rect width="{width}" height="{height}" fill="#FAF8F5"/>',
-        f"<style>text {{ font-family: {FONT}; fill: #1F2328; }}</style>",
-        f'<rect x="18" y="18" width="{left_w - 26}" height="{height - 36}" rx="8" fill="#FFFFFF" stroke="#E2DDD5"/>',
-        '<text x="36" y="48" font-size="13" font-weight="700" fill="#57606A">MODELS IN BASELINE</text>',
-        f'<text x="{px0}" y="44" font-size="15" font-weight="700" fill="#57606A">— SCATTER GRAPH · QUALITY VS DELIVERY TIME</text>',
-        f'<text x="{px0}" y="66" font-size="12.5" fill="#6E7781">X: Total Suite Minutes  ·  Y: Score /100  ·  Bubble size: Total Output Tokens (incl. reasoning)  ·  Top-left = best</text>',
+        f'<rect width="{width}" height="{height}" fill="{CANVAS_BG}"/>',
+        f"<style>text {{ font-family: {FONT}; fill: {TEXT_COLOR}; }}</style>",
+        (
+            f'<rect x="18" y="18" width="{left_w - 26}" height="{height - 36}" '
+            f'rx="8" fill="{MANTLE_BG}" stroke="{BORDER_COLOR}"/>'
+        ),
+        (
+            f'<text x="36" y="48" font-size="13" font-weight="700" fill="{SUBTEXT_COLOR}">'
+            f"MODELS IN BASELINE</text>"
+        ),
+        (
+            f'<text x="{px0}" y="44" font-size="15" font-weight="700" fill="{TEXT_COLOR}">'
+            f"— SCATTER GRAPH · QUALITY VS DELIVERY TIME</text>"
+        ),
+        (
+            f'<text x="{px0}" y="66" font-size="12.5" fill="{MUTED_COLOR}">'
+            f"X: Total Suite Minutes  ·  Y: Score /100  ·  "
+            f"Bubble size: Total Output Tokens (incl. reasoning)  ·  Top-left = best</text>"
+        ),
     ]
     parts.extend(
         _frontier_axes(mx, my, px0, py0, px1, py1, min_y, max_y, max_x, height),
     )
     parts.extend(_pareto_polyline(models, mx, my))
+    placed: list[LabelBox] = []
     for idx, model in enumerate(models):
-        parts.extend(_frontier_model(model, idx, mx, my, mr, px0, py0, px1))
+        bubble_parts, label = _frontier_model(
+            model,
+            idx,
+            mx,
+            my,
+            mr,
+            sidebar_step,
+            compact,
+        )
+        parts.extend(bubble_parts)
+        cand, box = _pick_label_slot(label, px0, py0, px1, py1, placed)
+        placed.append(box)
+        parts.extend(_label_parts(label, cand))
     parts.extend(_frontier_legend(height))
     parts.append("</svg>")
     return "\n".join(parts)
@@ -650,23 +962,24 @@ def render_interactive_html(data: BaselineSummary) -> str:
 <meta charset="utf-8"/>
 <title>{html.escape(data["title"])}</title>
 <style>
-  body {{ margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", DejaVu Sans, sans-serif; background: #FAF8F5; color: #1F2328; }}
+  body {{ margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", DejaVu Sans, sans-serif; background: #1E1E2E; color: #CDD6F4; }}
   .layout {{ display: flex; min-height: 100vh; }}
-  .sidebar {{ width: 300px; background: #FFFFFF; border-right: 1px solid #E2DDD5; padding: 20px; box-sizing: border-box; }}
-  .sidebar h2 {{ font-size: 13px; letter-spacing: 0.06em; color: #57606A; margin: 0 0 14px 0; }}
+  .sidebar {{ width: 300px; background: #181825; border-right: 1px solid #313244; padding: 20px; box-sizing: border-box; }}
+  .sidebar h2 {{ font-size: 13px; letter-spacing: 0.06em; color: #A6ADC8; margin: 0 0 14px 0; }}
   .model-item {{ display: flex; align-items: flex-start; gap: 10px; padding: 8px 6px; border-radius: 6px; cursor: pointer; }}
-  .model-item:hover {{ background: #F6F4F0; }}
+  .model-item:hover {{ background: #24273A; }}
   .swatch {{ width: 14px; height: 14px; border-radius: 3px; margin-top: 2px; flex-shrink: 0; }}
   .main {{ flex: 1; padding: 24px 32px; box-sizing: border-box; }}
   .controls {{ display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 18px; }}
-  .controls label {{ font-size: 13px; font-weight: 600; color: #57606A; display: flex; align-items: center; gap: 6px; }}
-  .controls select {{ padding: 6px 10px; border: 1px solid #D0D7DE; border-radius: 6px; background: #FFFFFF; font-size: 13px; }}
-  #chart {{ width: 100%; max-width: 960px; height: 520px; background: #FFFFFF; border: 1px solid #E2DDD5; border-radius: 8px; }}
-  .tooltip {{ position: fixed; pointer-events: none; background: rgba(31,35,40,0.95); color: #fff; padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; display: none; z-index: 99; max-width: 320px; }}
-  table {{ border-collapse: collapse; margin-top: 22px; width: 100%; max-width: 960px; background: #FFFFFF; border: 1px solid #E2DDD5; font-size: 13px; }}
-  th, td {{ padding: 8px 10px; border-bottom: 1px solid #EAE6DF; text-align: right; }}
+  .controls label {{ font-size: 13px; font-weight: 600; color: #A6ADC8; display: flex; align-items: center; gap: 6px; }}
+  .controls select {{ padding: 6px 10px; border: 1px solid #313244; border-radius: 6px; background: #24273A; color: #CDD6F4; font-size: 13px; }}
+  #chart {{ width: 100%; max-width: 960px; height: 520px; background: #181825; border: 1px solid #313244; border-radius: 8px; }}
+  .tooltip {{ position: fixed; pointer-events: none; background: rgba(24,24,37,0.96); color: #CDD6F4; border: 1px solid #585B70; padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; display: none; z-index: 99; max-width: 320px; }}
+  table {{ border-collapse: collapse; margin-top: 22px; width: 100%; max-width: 960px; background: #181825; border: 1px solid #313244; font-size: 13px; }}
+  th, td {{ padding: 8px 10px; border-bottom: 1px solid #313244; text-align: right; }}
   th:first-child, td:first-child {{ text-align: left; }}
-  th {{ background: #F6F4F0; color: #57606A; font-weight: 600; }}
+  th {{ background: #24273A; color: #A6ADC8; font-weight: 600; }}
+  tr.api-row {{ background: #1F2B46; }}
 </style>
 </head>
 <body>
@@ -674,14 +987,14 @@ def render_interactive_html(data: BaselineSummary) -> str:
   <aside class="sidebar">
     <h2>MODELS</h2>
     <div id="model-list"></div>
-    <hr style="border:none;border-top:1px solid #EAE6DF;margin:16px 0"/>
+    <hr style="border:none;border-top:1px solid #313244;margin:16px 0"/>
     <label style="font-size:12.5px;display:flex;align-items:center;gap:8px;cursor:pointer">
       <input type="checkbox" id="show-dims" checked/> Show per-dimension points
     </label>
   </aside>
   <main class="main">
     <h1 style="margin:0 0 4px 0;font-size:22px">{html.escape(data["title"])}</h1>
-    <div style="color:#57606A;font-size:13px;margin-bottom:16px">{html.escape(data["subtitle"])}</div>
+    <div style="color:#A6ADC8;font-size:13px;margin-bottom:16px">{html.escape(data["subtitle"])}</div>
     <div class="controls">
       <label>X:
         <select id="x-axis">
@@ -727,8 +1040,8 @@ DATA.models.forEach((m, idx) => {{
   const label = document.createElement("label");
   label.className = "model-item";
   const extra = agenticLines(m).join(" · ");
-  const extraLine = extra ? `<div style="font-size:11px;color:#76808A">${{extra}}</div>` : "";
-  label.innerHTML = `<input type="checkbox" checked data-id="${{m.id}}"/><span class="swatch" style="background:${{color}}"></span><div><div style="font-weight:700;font-size:13px">${{m.label}}</div><div style="font-size:11.5px;color:#57606A">${{m.score_pct.toFixed(1)}}% · ${{m.total_minutes.toFixed(1)}} min</div>${{extraLine}}</div>`;
+  const extraLine = extra ? `<div style="font-size:11px;color:#7F849C">${{extra}}</div>` : "";
+  label.innerHTML = `<input type="checkbox" checked data-id="${{m.id}}"/><span class="swatch" style="background:${{color}}"></span><div><div style="font-weight:700;font-size:13px">${{m.label}}</div><div style="font-size:11.5px;color:#A6ADC8">${{m.score_pct.toFixed(1)}}% · ${{m.total_minutes.toFixed(1)}} min</div>${{extraLine}}</div>`;
   label.querySelector("input").addEventListener("change", (e) => {{
     if (e.target.checked) enabled.add(m.id); else enabled.delete(m.id);
     draw();
@@ -745,12 +1058,16 @@ function showTip(e, htmlText) {{
 }}
 function hideTip() {{ tip.style.display = "none"; }}
 
+function axisValue(m, key) {{
+  return key === "avg_turns" ? (m.avg_turns ?? m.avg_requests) : m[key];
+}}
 function agenticLines(m) {{
   const parts = [];
   if (m.auto_score_pct != null) parts.push(`Auto: ${{m.auto_score_pct.toFixed(1)}}%`);
   if (m.not_compiling != null) parts.push(`Not comp: ${{m.not_compiling}}`);
   if (m.no_patch != null) parts.push(`No patch: ${{m.no_patch}}`);
-  if (m.avg_turns != null) parts.push(`Avg turns: ${{m.avg_turns.toFixed(1)}}`);
+  const reqs = axisValue(m, "avg_turns");
+  if (reqs != null) parts.push(`Avg turns: ${{reqs.toFixed(1)}}`);
   if (m.cost_usd != null) parts.push(`Cost: $${{m.cost_usd.toFixed(2)}}`);
   if (m.tool_errors != null) parts.push(`Tool err: ${{m.tool_errors}}`);
   return parts;
@@ -765,9 +1082,9 @@ function draw() {{
   const svg = document.getElementById("chart");
   const W = 920, H = 500, px0 = 76, py0 = 36, px1 = W - 40, py1 = H - 56;
   const pw = px1 - px0, ph = py1 - py0;
-  const xVals = active.map(m => m[xKey] ?? 0);
+  const xVals = active.map(m => axisValue(m, xKey) ?? 0);
   const maxX = Math.max(...xVals, 1) * 1.18;
-  const maxS = Math.max(...active.map(m => m[sKey] ?? 1), 1);
+  const maxS = Math.max(...active.map(m => axisValue(m, sKey) ?? 1), 1);
   const mx = v => px0 + (v / maxX) * pw;
   const my = v => py1 - (v / 100) * ph;
   const mr = v => 10 + 22 * Math.sqrt(Math.max(0, v ?? 0) / maxS);
@@ -775,17 +1092,17 @@ function draw() {{
   let out = "";
   for (let y = 0; y <= 100; y += 20) {{
     const yy = my(y);
-    out += `<line x1="${{px0}}" y1="${{yy}}" x2="${{px1}}" y2="${{yy}}" stroke="#EAE6DF"/>`;
-    out += `<text x="${{px0-10}}" y="${{yy+4}}" font-size="11.5" fill="#57606A" text-anchor="end">${{y}}</text>`;
+    out += `<line x1="${{px0}}" y1="${{yy}}" x2="${{px1}}" y2="${{yy}}" stroke="#313244"/>`;
+    out += `<text x="${{px0-10}}" y="${{yy+4}}" font-size="11.5" fill="#7F849C" text-anchor="end">${{y}}</text>`;
   }}
   for (let i = 0; i <= 5; i++) {{
     const xv = maxX * i / 5;
     const xx = mx(xv);
-    out += `<line x1="${{xx}}" y1="${{py0}}" x2="${{xx}}" y2="${{py1}}" stroke="#EAE6DF"/>`;
-    out += `<text x="${{xx}}" y="${{py1+20}}" font-size="11.5" fill="#57606A" text-anchor="middle">${{xv.toFixed(1)}}</text>`;
+    out += `<line x1="${{xx}}" y1="${{py0}}" x2="${{xx}}" y2="${{py1}}" stroke="#313244"/>`;
+    out += `<text x="${{xx}}" y="${{py1+20}}" font-size="11.5" fill="#7F849C" text-anchor="middle">${{xv.toFixed(1)}}</text>`;
   }}
-  out += `<line x1="${{px0}}" y1="${{py1}}" x2="${{px1}}" y2="${{py1}}" stroke="#8C959F"/>`;
-  out += `<line x1="${{px0}}" y1="${{py0}}" x2="${{px0}}" y2="${{py1}}" stroke="#8C959F"/>`;
+  out += `<line x1="${{px0}}" y1="${{py1}}" x2="${{px1}}" y2="${{py1}}" stroke="#585B70"/>`;
+  out += `<line x1="${{px0}}" y1="${{py0}}" x2="${{px0}}" y2="${{py1}}" stroke="#585B70"/>`;
 
   active.forEach((m) => {{
     const idx = DATA.models.findIndex(x => x.id === m.id);
@@ -795,13 +1112,13 @@ function draw() {{
         out += `<circle cx="${{mx(ds.minutes)}}" cy="${{my(ds.score_pct)}}" r="5" fill="${{color}}" fill-opacity="0.35" stroke="${{color}}" class="pt" data-tip="<b>${{m.label}} · ${{dn}}</b><br/>Score: ${{ds.score_pct.toFixed(1)}}%<br/>Time: ${{ds.minutes.toFixed(2)}} min"/>`;
       }});
     }}
-    const cx = mx(m[xKey] ?? 0), cy = my(m[yKey] ?? 0), r = mr(m[sKey] ?? 0);
+    const cx = mx(axisValue(m, xKey) ?? 0), cy = my(axisValue(m, yKey) ?? 0), r = mr(axisValue(m, sKey) ?? 0);
     const whText = m.wh != null ? `${{m.wh.toFixed(1)}} Wh` : "n/a";
     const extra = agenticLines(m);
     const extraLine = extra.length ? `<br/>${{extra.join(" · ")}}` : "";
     const info = `<b>${{m.label}}</b><br/>Score: ${{m.score_pct.toFixed(1)}}% (${{m.pass_count}}/${{m.graded_count}} pass)<br/>Total time: ${{m.total_minutes.toFixed(1)}} min (${{m.min_per_task.toFixed(2)}} min/task)<br/>Output: ${{(m.total_output_tokens/1000).toFixed(1)}}k tok (${{m.reasoning_pct.toFixed(0)}}% reasoning)<br/>Speed: ${{m.eff_tok_s.toFixed(1)}} tok/s · TTFT: ${{m.avg_ttft_ms.toFixed(0)}} ms<br/>Turns: ${{m.total_turns}} · Energy: ${{whText}}${{extraLine}}`;
-    out += `<circle cx="${{cx}}" cy="${{cy}}" r="${{r}}" fill="${{color}}" fill-opacity="0.72" stroke="#1F2328" stroke-width="1.4" class="pt" data-tip="${{info.replace(/"/g, '&quot;')}}"/>`;
-    out += `<text x="${{cx + r + 6}}" y="${{cy + 4}}" font-size="12" font-weight="700">${{m.label}}</text>`;
+    out += `<circle cx="${{cx}}" cy="${{cy}}" r="${{r}}" fill="${{color}}" fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.4" class="pt" data-tip="${{info.replace(/"/g, '&quot;')}}"/>`;
+    out += `<text x="${{cx + r + 6}}" y="${{cy + 4}}" font-size="12" font-weight="700" fill="#CDD6F4">${{m.label}}</text>`;
   }});
   svg.innerHTML = out;
   svg.querySelectorAll(".pt").forEach(el => {{
@@ -811,7 +1128,7 @@ function draw() {{
 
   const tbl = document.getElementById("summary-table");
   tbl.innerHTML = `<thead><tr><th>Model</th><th>Score</th><th>Pass (4/4)</th><th>Total Min</th><th>Min/Task</th><th>Out Tok (Reas %)</th><th>Eff tok/s</th><th>TTFT ms</th><th>Turns</th><th>Wh (VM)</th></tr></thead><tbody>` +
-    active.map(m => `<tr><td><b>${{m.label}}</b></td><td>${{m.score_pct.toFixed(1)}}%</td><td>${{m.pass_count}}/${{m.graded_count}}</td><td>${{m.total_minutes.toFixed(1)}}</td><td>${{m.min_per_task.toFixed(2)}}</td><td>${{(m.total_output_tokens/1000).toFixed(1)}}k (${{m.reasoning_pct.toFixed(0)}}%)</td><td>${{m.eff_tok_s.toFixed(1)}}</td><td>${{m.avg_ttft_ms.toFixed(0)}}</td><td>${{m.total_turns}}</td><td>${{m.wh != null ? m.wh.toFixed(1) : "n/a"}}</td></tr>`).join("") +
+    active.map(m => `<tr class="${{m.kind === "api" ? "api-row" : ""}}"><td><b>${{m.label}}</b></td><td>${{m.score_pct.toFixed(1)}}%</td><td>${{m.pass_count}}/${{m.graded_count}}</td><td>${{m.total_minutes.toFixed(1)}}</td><td>${{m.min_per_task.toFixed(2)}}</td><td>${{(m.total_output_tokens/1000).toFixed(1)}}k (${{m.reasoning_pct.toFixed(0)}}%)</td><td>${{m.eff_tok_s.toFixed(1)}}</td><td>${{m.avg_ttft_ms.toFixed(0)}}</td><td>${{m.total_turns}}</td><td>${{m.wh != null ? m.wh.toFixed(1) : "n/a"}}</td></tr>`).join("") +
     `</tbody>`;
 }}
 

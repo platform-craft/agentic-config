@@ -1,7 +1,7 @@
 {
   "shell": "bench-kotlin",
   "tools": "read,write,edit,bash",
-  "max_turns": 12,
+  "max_turns": 60,
   "read_only": false,
   "build_cmd": "bash run_tests.sh",
   "hidden_cmd": "mkdir -p build && kotlinc src/*.kt test/HiddenTest.kt -include-runtime -d build/hidden.jar && java -jar build/hidden.jar",
