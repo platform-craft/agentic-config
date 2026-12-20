@@ -92,6 +92,42 @@ def sample_data() -> dict[str, object]:
     }
 
 
+def agentic_data() -> dict[str, object]:
+    """Return a baseline summary carrying the new agentic telemetry fields."""
+    first = make_model(
+        auto_score_pct=76.0,
+        not_compiling=1,
+        no_patch=0,
+        avg_turns=12.5,
+        cost_usd=0.42,
+        tool_errors=2,
+    )
+    second = make_model(
+        id="basalt",
+        label="Qwen4-35B-A3B · Basalt NVFP4",
+        sublabel="local · NVFP4",
+        kind="local-basalt",
+        score_pct=70.5,
+        pass_count=9,
+        total_minutes=5.0,
+        total_output_tokens=120000,
+        wh=18.4,
+        task_scores_01=[0.0, 0.5, 1.0, 1.0],
+        auto_score_pct=None,
+        not_compiling=0,
+        no_patch=1,
+        avg_turns=9.0,
+        cost_usd=None,
+        tool_errors=0,
+    )
+    return {
+        "title": "Qwen4-35B-A3B Control Baseline",
+        "subtitle": "17 graded tasks · Pi validation",
+        "footnote": "Blind judge: single pass over randomized packets.",
+        "models": [first, second],
+    }
+
+
 class RenderLeaderboardSvgTest(unittest.TestCase):
     """The leaderboard SVG is well formed and carries labels, scores, and n/a cells."""
 
@@ -112,6 +148,26 @@ class RenderLeaderboardSvgTest(unittest.TestCase):
         self.assertIn("0.81", svg)
         self.assertIn("n/a", svg)
         self.assertIn("18.4", svg)
+
+    def test_legacy_summary_keeps_legacy_columns_and_width(self) -> None:
+        """A summary without agentic fields keeps the original eight-column layout."""
+        svg = render_leaderboard_svg(sample_data())
+        self.assertIn('width="1280"', svg)
+        self.assertNotIn('width="1520"', svg)
+        self.assertNotIn(">auto<", svg)
+        self.assertNotIn(">not<", svg)
+        self.assertNotIn(">cost $<", svg)
+
+    def test_agentic_summary_adds_columns_and_values(self) -> None:
+        """A summary with agentic fields renders the new columns and their values."""
+        svg = render_leaderboard_svg(agentic_data())
+        self.assertIn('width="1520"', svg)
+        self.assertNotIn('width="1280"', svg)
+        for header in ("judge", "auto", "comp", "patch", "turns", "cost $"):
+            self.assertIn(header, svg)
+        self.assertIn("0.76", svg)
+        self.assertIn("0.42", svg)
+        self.assertIn("12.5", svg)
 
 
 class RenderFrontierSvgTest(unittest.TestCase):
@@ -139,6 +195,16 @@ class RenderFrontierSvgTest(unittest.TestCase):
         self.assertEqual(len(polylines), 1)
         self.assertIn(" ", polylines[0])
 
+    def test_agentic_fields_appear_in_static_sidebar(self) -> None:
+        """The static frontier sidebar lists agentic telemetry when present."""
+        svg = render_frontier_svg(agentic_data())
+        self.assertIn("Auto 76.0%", svg)
+        self.assertIn("Not comp 1", svg)
+        self.assertIn("No patch 1", svg)
+        self.assertIn("Turns 12.5", svg)
+        self.assertIn("Cost $0.42", svg)
+        self.assertIn("Tool err 2", svg)
+
 
 class RenderInteractiveHtmlTest(unittest.TestCase):
     """The interactive HTML embeds the data payload and exposes the selectors."""
@@ -153,6 +219,24 @@ class RenderInteractiveHtmlTest(unittest.TestCase):
         self.assertIn('type="checkbox"', page)
         for selector in ("x-axis", "y-axis", "size-axis", "show-dims"):
             self.assertIn(f'id="{selector}"', page)
+
+    def test_agentic_axis_options_and_details(self) -> None:
+        """Agentic axis options and detail lines are present when data carries them."""
+        page = render_interactive_html(agentic_data())
+        for option in (
+            'value="auto_score_pct"',
+            'value="avg_turns"',
+            'value="cost_usd"',
+        ):
+            self.assertIn(option, page)
+        self.assertIn("Auto Score (%)", page)
+        self.assertIn("Avg Turns", page)
+        self.assertIn("Cost ($)", page)
+        self.assertIn("function agenticLines(m)", page)
+        self.assertIn("Auto:", page)
+        self.assertIn("Not comp:", page)
+        self.assertIn("No patch:", page)
+        self.assertIn("Tool err:", page)
 
 
 class MainSvgOnlyTest(unittest.TestCase):

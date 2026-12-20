@@ -1,0 +1,11 @@
+{
+  "shell": "bench-python",
+  "tools": "read,write,edit,bash",
+  "max_turns": 12,
+  "read_only": false,
+  "build_cmd": "python3 -m unittest discover -s tests",
+  "hidden_cmd": "python3 test_hidden.py",
+  "hidden_files": {
+    "test_hidden.py": "test_hidden.py"
+  }
+}

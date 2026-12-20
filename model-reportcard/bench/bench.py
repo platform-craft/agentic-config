@@ -247,7 +247,9 @@ def copy_hidden_files(task: TaskSpec, workspace: Path) -> None:
 def run_eval(shell: str, workspace: Path, command: str) -> tuple[int, str]:
     """Run one evaluation command inside the task's flake shell."""
     inner = f"cd {shlex.quote(str(workspace))} && {command}"
-    argv = ["nix", "develop", f".#{shell}", "--command", "bash", "-lc", inner]
+    # A login shell reloads the user profile and drops the Nix shell PATH, which
+    # hides toolchains such as dotnet. A non-login shell keeps the flake PATH.
+    argv = ["nix", "develop", f".#{shell}", "--command", "bash", "-c", inner]
     result = subprocess.run(
         argv,
         cwd=REPO_ROOT,
@@ -378,11 +380,26 @@ def evaluate_task(
     return record
 
 
+def seed_verdict(
+    read_only: bool,
+    compiles: bool,
+    hidden_exit_code: int,
+    failed_checks: int,
+) -> bool:
+    """Return whether one seed meets its task's verification rule."""
+    if not compiles or hidden_exit_code != 0:
+        return False
+    if read_only:
+        # A read-only audit seed must keep every workspace integrity check green.
+        return failed_checks == 0
+    return failed_checks >= MIN_SEED_FAILURES
+
+
 def verify_seed(task: TaskSpec) -> SeedResult:
-    """Compile one unmodified seed and confirm its hidden checks fail."""
+    """Compile one unmodified seed and confirm its hidden checks behave."""
     with tempfile.TemporaryDirectory(prefix="bench-seed-") as temp:
-        workspace = Path(temp) / "workspace"
-        shutil.copytree(task.directory / "workspace", workspace)
+        # A git-backed seed lets read-only tasks verify workspace integrity.
+        workspace = prepare_workspace(task, Path(temp))
         copy_hidden_files(task, workspace)
         build_exit_code, _ = run_eval(task.shell, workspace, task.build_cmd)
         hidden_exit_code, hidden_stdout = run_eval(
@@ -398,9 +415,12 @@ def verify_seed(task: TaskSpec) -> SeedResult:
         failed_checks=failed,
         hidden_total=len(checks),
         hidden_exit_code=hidden_exit_code,
-        ok=build_exit_code == 0
-        and hidden_exit_code == 0
-        and failed >= MIN_SEED_FAILURES,
+        ok=seed_verdict(
+            task.read_only,
+            build_exit_code == 0,
+            hidden_exit_code,
+            failed,
+        ),
     )
 
 

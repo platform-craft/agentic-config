@@ -102,6 +102,22 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(bench.discover_tasks(Path(temp) / "absent"), ())
 
 
+class SeedVerdictTests(unittest.TestCase):
+    """Cover the different seed rules for coding and read-only tasks."""
+
+    def test_coding_seed_needs_three_hidden_failures(self) -> None:
+        """A coding seed is valid only when enough checks fail on the seed."""
+        self.assertTrue(bench.seed_verdict(False, True, 0, 3))
+        self.assertFalse(bench.seed_verdict(False, True, 0, 2))
+        self.assertFalse(bench.seed_verdict(False, False, 0, 6))
+
+    def test_readonly_seed_needs_all_checks_green(self) -> None:
+        """A read-only seed must not fail any workspace integrity check."""
+        self.assertTrue(bench.seed_verdict(True, True, 0, 0))
+        self.assertFalse(bench.seed_verdict(True, True, 0, 1))
+        self.assertFalse(bench.seed_verdict(True, True, 1, 0))
+
+
 class GitDetectionTests(unittest.TestCase):
     """Cover workspace change detection without launching Nix or Pi."""
 

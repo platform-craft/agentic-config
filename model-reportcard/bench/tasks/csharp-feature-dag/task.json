@@ -1,0 +1,12 @@
+{
+  "shell": "bench-dotnet",
+  "tools": "read,write,edit,bash",
+  "max_turns": 12,
+  "read_only": false,
+  "build_cmd": "bash run_tests.sh",
+  "hidden_cmd": "bash run_hidden.sh",
+  "hidden_files": {
+    "HiddenTests.cs": "HiddenHarness/HiddenTests.cs",
+    "run_hidden.sh": "run_hidden.sh"
+  }
+}

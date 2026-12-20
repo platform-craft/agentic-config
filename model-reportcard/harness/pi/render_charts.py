@@ -49,6 +49,24 @@ LEADERBOARD_COLS: tuple[tuple[str, int], ...] = (
     ("Wh\n(VM)", 1218),
 )
 
+AGENTIC_LEADERBOARD_COLS: tuple[tuple[str, int], ...] = (
+    ("judge\nscore", 748),
+    ("auto\nscore", 812),
+    ("not\ncomp", 872),
+    ("no\npatch", 930),
+    ("turns", 988),
+    ("cost $", 1044),
+    ("pass\n(4/4)", 1100),
+    ("cap /\nerr", 1156),
+    ("tokens /\ntask*", 1222),
+    ("min /\ntask", 1288),
+    ("total\nmin", 1348),
+    ("tok/s", 1404),
+    ("Wh\n(VM)", 1462),
+)
+
+LEADERBOARD_AGENTIC_WIDTH = 1520
+
 SCORE_TICKS: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75, 1.0)
 
 MODEL_PALETTE: tuple[str, ...] = (
@@ -108,6 +126,12 @@ class ModelRecord(TypedDict):
     dimensions: dict[str, DimensionStats]
     tasks: dict[str, object]
     highlight: NotRequired[bool]
+    auto_score_pct: NotRequired[float | None]
+    not_compiling: NotRequired[int]
+    no_patch: NotRequired[int]
+    avg_turns: NotRequired[float]
+    cost_usd: NotRequired[float | None]
+    tool_errors: NotRequired[int]
 
 
 class BaselineSummary(TypedDict):
@@ -219,21 +243,54 @@ def _score_gridlines(x0: float, plot_w: float, top_y: float, bot_y: float) -> li
     return parts
 
 
-def _metric_cells(model: ModelRecord, cy: float) -> list[str]:
+def _agentic_data_present(data: BaselineSummary) -> bool:
+    """Return whether any model carries the new agentic telemetry fields."""
+    return any("auto_score_pct" in model for model in data["models"])
+
+
+def _score_cell(value: float) -> str:
+    """Format one zero-to-one score in the leaderboard's compact style."""
+    return f"{max(0.0, min(100.0, value)) / 100:.2f}"
+
+
+def _metric_cells(model: ModelRecord, cy: float, agentic: bool) -> list[str]:
     """Build the aligned metric values for one leaderboard row."""
     wh_str = f"{model['wh']:.1f}" if model.get("wh") is not None else "n/a"
-    vals: tuple[tuple[str, bool], ...] = (
-        (f"{model['score_pct'] / 100:.2f}", True),
-        (f"{model['pass_count']}/{model['graded_count']}", False),
-        (f"{model['cap_or_err_count']}/{model['total_tasks']}", False),
-        (fmt_tokens(model["avg_output_tokens"]), False),
-        (f"{model['min_per_task']:.2f}", False),
-        (f"{model['total_minutes']:.1f}", True),
-        (f"{model['eff_tok_s']:.0f}", False),
-        (wh_str, False),
-    )
+    if agentic:
+        auto = model.get("auto_score_pct")
+        auto_str = _score_cell(auto) if auto is not None else "n/a"
+        cost = model.get("cost_usd")
+        cost_str = f"{cost:.2f}" if cost is not None else "n/a"
+        vals: tuple[tuple[str, bool], ...] = (
+            (f"{model['score_pct'] / 100:.2f}", True),
+            (auto_str, True),
+            (str(model.get("not_compiling", 0)), False),
+            (str(model.get("no_patch", 0)), False),
+            (f"{model.get('avg_turns', 0.0):.1f}", False),
+            (cost_str, False),
+            (f"{model['pass_count']}/{model['graded_count']}", False),
+            (f"{model['cap_or_err_count']}/{model['total_tasks']}", False),
+            (fmt_tokens(model["avg_output_tokens"]), False),
+            (f"{model['min_per_task']:.2f}", False),
+            (f"{model['total_minutes']:.1f}", True),
+            (f"{model['eff_tok_s']:.0f}", False),
+            (wh_str, False),
+        )
+        cols = AGENTIC_LEADERBOARD_COLS
+    else:
+        vals = (
+            (f"{model['score_pct'] / 100:.2f}", True),
+            (f"{model['pass_count']}/{model['graded_count']}", False),
+            (f"{model['cap_or_err_count']}/{model['total_tasks']}", False),
+            (fmt_tokens(model["avg_output_tokens"]), False),
+            (f"{model['min_per_task']:.2f}", False),
+            (f"{model['total_minutes']:.1f}", True),
+            (f"{model['eff_tok_s']:.0f}", False),
+            (wh_str, False),
+        )
+        cols = LEADERBOARD_COLS
     parts: list[str] = []
-    for (txt, bold), (_, cx) in zip(vals, LEADERBOARD_COLS, strict=True):
+    for (txt, bold), (_, cx) in zip(vals, cols, strict=True):
         weight = "700" if bold else "500"
         parts.append(
             f'<text x="{cx}" y="{cy + 5}" font-size="14" font-weight="{weight}" '
@@ -250,6 +307,7 @@ def _leaderboard_row(
     header_h: int,
     x0: float,
     plot_w: float,
+    agentic: bool,
 ) -> list[str]:
     """Build one leaderboard row with its spread, IQR, median, and metrics."""
     ry = header_h + idx * row_h
@@ -301,14 +359,15 @@ def _leaderboard_row(
         f'<circle cx="{_score_x(q50, x0, plot_w):.1f}" cy="{cy:.1f}" r="5.2" '
         f'fill="#FAF8F5" stroke="{stroke_col}" stroke-width="2.4"/>',
     )
-    parts.extend(_metric_cells(model, cy))
+    parts.extend(_metric_cells(model, cy, agentic))
     return parts
 
 
 def render_leaderboard_svg(data: BaselineSummary) -> str:
     """Render the Image-1 leaderboard with a score spread and an aligned metrics table."""
     models = sorted(data["models"], key=lambda m: (-m["score_pct"], m["total_minutes"]))
-    width = 1280
+    agentic = _agentic_data_present(data)
+    width = LEADERBOARD_AGENTIC_WIDTH if agentic else 1280
     row_h = 62
     header_h = 158
     footer_h = 74
@@ -324,13 +383,24 @@ def render_leaderboard_svg(data: BaselineSummary) -> str:
         f'<text x="36" y="74" font-size="14" fill="#57606A">{html.escape(data["subtitle"])}</text>',
     ]
     parts.extend(_leaderboard_legend(models))
-    parts.extend(_column_headers(LEADERBOARD_COLS))
+    parts.extend(
+        _column_headers(AGENTIC_LEADERBOARD_COLS if agentic else LEADERBOARD_COLS),
+    )
     top_y = header_h - 6
     bot_y = header_h + row_h * len(models) + 4
     parts.extend(_score_gridlines(plot_x0, plot_w, top_y, bot_y))
     for idx, model in enumerate(models):
         parts.extend(
-            _leaderboard_row(model, idx, width, row_h, header_h, plot_x0, plot_w),
+            _leaderboard_row(
+                model,
+                idx,
+                width,
+                row_h,
+                header_h,
+                plot_x0,
+                plot_w,
+                agentic,
+            ),
         )
     foot_y = bot_y + 42
     parts.append(
@@ -422,6 +492,24 @@ def _pareto_polyline(
     ]
 
 
+def _frontier_agentic_bits(model: ModelRecord) -> list[str]:
+    """Return the agentic telemetry labels present for one model."""
+    bits: list[str] = []
+    if (value := model.get("auto_score_pct")) is not None:
+        bits.append(f"Auto {value:.1f}%")
+    if "not_compiling" in model:
+        bits.append(f"Not comp {model['not_compiling']}")
+    if "no_patch" in model:
+        bits.append(f"No patch {model['no_patch']}")
+    if "avg_turns" in model:
+        bits.append(f"Turns {model['avg_turns']:.1f}")
+    if (value := model.get("cost_usd")) is not None:
+        bits.append(f"Cost ${value:.2f}")
+    if "tool_errors" in model:
+        bits.append(f"Tool err {model['tool_errors']}")
+    return bits
+
+
 def _frontier_model(
     model: ModelRecord,
     idx: int,
@@ -448,6 +536,12 @@ def _frontier_model(
         f'<text x="56" y="{sy + 34}" font-size="11" fill="#76808A">'
         f"{model['eff_tok_s']:.0f} tok/s · {model['reasoning_pct']:.0f}% reas · Wh: {wh_label}</text>",
     )
+    agentic_bits = _frontier_agentic_bits(model)
+    if agentic_bits:
+        parts.append(
+            f'<text x="56" y="{sy + 50}" font-size="10.5" fill="#76808A">'
+            f"{html.escape(' · '.join(agentic_bits))}</text>",
+        )
 
     for dim_stats in model.get("dimensions", {}).values():
         dx = mx(dim_stats["minutes"])
@@ -594,6 +688,8 @@ def render_interactive_html(data: BaselineSummary) -> str:
           <option value="min_per_task">Minutes / Task</option>
           <option value="median_task_s">Median Task (s)</option>
           <option value="total_turns">Total Turns</option>
+          <option value="avg_turns">Avg Turns</option>
+          <option value="cost_usd">Cost ($)</option>
           <option value="avg_ttft_ms">Avg TTFT (ms)</option>
           <option value="eff_tok_s">Effective tok/s</option>
         </select>
@@ -602,12 +698,15 @@ def render_interactive_html(data: BaselineSummary) -> str:
         <select id="y-axis">
           <option value="score_pct" selected>Score /100</option>
           <option value="pass_pct">Pass Rate (%)</option>
+          <option value="auto_score_pct">Auto Score (%)</option>
         </select>
       </label>
       <label>SIZE:
         <select id="size-axis">
           <option value="total_output_tokens" selected>Output Tokens</option>
           <option value="total_reasoning_tokens">Reasoning Tokens</option>
+          <option value="avg_turns">Avg Turns</option>
+          <option value="cost_usd">Cost ($)</option>
           <option value="wh">Energy (Wh)</option>
         </select>
       </label>
@@ -626,7 +725,9 @@ DATA.models.forEach((m, idx) => {{
   const color = PALETTE[idx % PALETTE.length];
   const label = document.createElement("label");
   label.className = "model-item";
-  label.innerHTML = `<input type="checkbox" checked data-id="${{m.id}}"/><span class="swatch" style="background:${{color}}"></span><div><div style="font-weight:700;font-size:13px">${{m.label}}</div><div style="font-size:11.5px;color:#57606A">${{m.score_pct.toFixed(1)}}% · ${{m.total_minutes.toFixed(1)}} min</div></div>`;
+  const extra = agenticLines(m).join(" · ");
+  const extraLine = extra ? `<div style="font-size:11px;color:#76808A">${{extra}}</div>` : "";
+  label.innerHTML = `<input type="checkbox" checked data-id="${{m.id}}"/><span class="swatch" style="background:${{color}}"></span><div><div style="font-weight:700;font-size:13px">${{m.label}}</div><div style="font-size:11.5px;color:#57606A">${{m.score_pct.toFixed(1)}}% · ${{m.total_minutes.toFixed(1)}} min</div>${{extraLine}}</div>`;
   label.querySelector("input").addEventListener("change", (e) => {{
     if (e.target.checked) enabled.add(m.id); else enabled.delete(m.id);
     draw();
@@ -642,6 +743,17 @@ function showTip(e, htmlText) {{
   tip.style.top = (e.clientY + 14) + "px";
 }}
 function hideTip() {{ tip.style.display = "none"; }}
+
+function agenticLines(m) {{
+  const parts = [];
+  if (m.auto_score_pct != null) parts.push(`Auto: ${{m.auto_score_pct.toFixed(1)}}%`);
+  if (m.not_compiling != null) parts.push(`Not comp: ${{m.not_compiling}}`);
+  if (m.no_patch != null) parts.push(`No patch: ${{m.no_patch}}`);
+  if (m.avg_turns != null) parts.push(`Avg turns: ${{m.avg_turns.toFixed(1)}}`);
+  if (m.cost_usd != null) parts.push(`Cost: $${{m.cost_usd.toFixed(2)}}`);
+  if (m.tool_errors != null) parts.push(`Tool err: ${{m.tool_errors}}`);
+  return parts;
+}}
 
 function draw() {{
   const xKey = document.getElementById("x-axis").value;
@@ -684,7 +796,9 @@ function draw() {{
     }}
     const cx = mx(m[xKey] ?? 0), cy = my(m[yKey] ?? 0), r = mr(m[sKey] ?? 0);
     const whText = m.wh != null ? `${{m.wh.toFixed(1)}} Wh` : "n/a";
-    const info = `<b>${{m.label}}</b><br/>Score: ${{m.score_pct.toFixed(1)}}% (${{m.pass_count}}/${{m.graded_count}} pass)<br/>Total time: ${{m.total_minutes.toFixed(1)}} min (${{m.min_per_task.toFixed(2)}} min/task)<br/>Output: ${{(m.total_output_tokens/1000).toFixed(1)}}k tok (${{m.reasoning_pct.toFixed(0)}}% reasoning)<br/>Speed: ${{m.eff_tok_s.toFixed(1)}} tok/s · TTFT: ${{m.avg_ttft_ms.toFixed(0)}} ms<br/>Turns: ${{m.total_turns}} · Energy: ${{whText}}`;
+    const extra = agenticLines(m);
+    const extraLine = extra.length ? `<br/>${{extra.join(" · ")}}` : "";
+    const info = `<b>${{m.label}}</b><br/>Score: ${{m.score_pct.toFixed(1)}}% (${{m.pass_count}}/${{m.graded_count}} pass)<br/>Total time: ${{m.total_minutes.toFixed(1)}} min (${{m.min_per_task.toFixed(2)}} min/task)<br/>Output: ${{(m.total_output_tokens/1000).toFixed(1)}}k tok (${{m.reasoning_pct.toFixed(0)}}% reasoning)<br/>Speed: ${{m.eff_tok_s.toFixed(1)}} tok/s · TTFT: ${{m.avg_ttft_ms.toFixed(0)}} ms<br/>Turns: ${{m.total_turns}} · Energy: ${{whText}}${{extraLine}}`;
     out += `<circle cx="${{cx}}" cy="${{cy}}" r="${{r}}" fill="${{color}}" fill-opacity="0.72" stroke="#1F2328" stroke-width="1.4" class="pt" data-tip="${{info.replace(/"/g, '&quot;')}}"/>`;
     out += `<text x="${{cx + r + 6}}" y="${{cy + 4}}" font-size="12" font-weight="700">${{m.label}}</text>`;
   }});
@@ -728,10 +842,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("summary", type=Path, help="path to the baseline summary JSON")
     parser.add_argument("out_dir", type=Path, help="directory for the chart files")
     parser.add_argument(
-        "--rsvg-bin", default=None, help="rsvg-convert path; default: PATH lookup",
+        "--rsvg-bin",
+        default=None,
+        help="rsvg-convert path; default: PATH lookup",
     )
     parser.add_argument(
-        "--svg-only", action="store_true", help="write SVG and HTML only",
+        "--svg-only",
+        action="store_true",
+        help="write SVG and HTML only",
     )
     return parser
 

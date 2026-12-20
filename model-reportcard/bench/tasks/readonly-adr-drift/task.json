@@ -1,0 +1,11 @@
+{
+  "shell": "bench-python",
+  "tools": "read,grep,find,ls,bash",
+  "max_turns": 10,
+  "read_only": true,
+  "build_cmd": "python3 -m unittest discover -s tests",
+  "hidden_cmd": "python3 check_readonly.py",
+  "hidden_files": {
+    "check_readonly.py": "check_readonly.py"
+  }
+}
