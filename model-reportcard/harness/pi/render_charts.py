@@ -4,12 +4,13 @@ import argparse
 import html
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple, NotRequired, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict, cast
 
 FONT = "DejaVu Sans, sans-serif"
 MILLION = 1_000_000
@@ -35,13 +36,34 @@ TEXT_COLOR = "#CDD6F4"
 SUBTEXT_COLOR = "#A6ADC8"
 MUTED_COLOR = "#7F849C"
 
-# Compact sidebar rows keep 14 models inside the dynamic chart height.
+# Sidebar rows shrink as the fleet grows so 17 models stay on one readable canvas.
 FULL_SIDEBAR_STEP = 74
 COMPACT_SIDEBAR_STEP = 56
+DENSE_SIDEBAR_STEP = 42
 COMPACT_MODEL_LIMIT = 6
+DENSE_MODEL_LIMIT = 10
 SIDEBAR_TOP_FULL = 78
 SIDEBAR_TOP_COMPACT = 70
+SIDEBAR_TOP_DENSE = 60
 SIDEBAR_CLIP_CHARS = 46
+BUBBLE_NAME_CLIP_CHARS = 30
+MODEL_ABBR: dict[str, str] = {"Qwen4-35B-A3B": "Qwen4-35B"}
+HOST_ABBR: dict[str, str] = {
+    "OpenRouter": "OR",
+    "Strata Q4_K_M": "Strata",
+    "Basalt NVFP4": "Basalt",
+    "Radiance TP1": "TP1",
+    "Radiance TP2": "TP2",
+    "Radiance TP4": "TP4",
+}
+
+# A large fleet can hold one stalled run that dwarfs every healthy delivery time.
+OUTLIER_MIN_MODELS = 5
+OUTLIER_RATIO = 2.5
+DEFAULT_X_HEADROOM = 1.18
+HEALTHY_X_HEADROOM = 1.15
+OUTLIER_BANNER_FONT = 11.0
+OUTLIER_BANNER_LINE_H = 16
 
 # Approximate DejaVu Sans advance widths, used only for label collision tests.
 BOLD_CHAR_WIDTH = 0.60
@@ -131,6 +153,7 @@ class ModelRecord(TypedDict):
     label: str
     sublabel: str
     kind: str
+    effort: NotRequired[str]
     score_pct: float
     mean_checks: float
     pass_count: int
@@ -208,6 +231,16 @@ def clip_text(text: str, limit: int = SIDEBAR_CLIP_CHARS) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def compact_bubble_name(label: str) -> str:
+    """Shorten one model label to a unique, compact bubble name."""
+    if " · " not in label:
+        return clip_text(label, BUBBLE_NAME_CLIP_CHARS)
+    model, host = label.split(" · ", 1)
+    short_model = MODEL_ABBR.get(model, model)
+    short_host = HOST_ABBR.get(host, host)
+    return clip_text(f"{short_model} · {short_host}", BUBBLE_NAME_CLIP_CHARS)
+
+
 def fmt_tokens(val: float) -> str:
     """Format a token count for a compact table cell."""
     if val >= MILLION:
@@ -247,6 +280,34 @@ def percentile(sorted_vals: list[float], p: float) -> float:
     hi = min(len(sorted_vals) - 1, lo + 1)
     frac = k - lo
     return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * frac
+
+
+def distinct_efforts(models: list[ModelRecord]) -> list[str]:
+    """Return the sorted non-empty effort tiers present in a fleet."""
+    return sorted({effort for model in models if (effort := model.get("effort"))})
+
+
+def effort_slug(effort: str) -> str:
+    """Return a filename-safe slug for one effort tier."""
+    return re.sub(r"[^a-z0-9]+", "-", effort.strip().lower()).strip("-") or "default"
+
+
+def split_outliers(
+    models: list[ModelRecord],
+) -> tuple[list[ModelRecord], list[ModelRecord]]:
+    """Keep one extreme delivery-time stall from flattening the scatter's x axis."""
+    if len(models) < OUTLIER_MIN_MODELS:
+        return models, []
+    times = sorted(model["total_minutes"] for model in models)
+    reference = times[-2]
+    if reference <= 0.0:
+        return models, []
+    threshold = OUTLIER_RATIO * reference
+    healthy = [model for model in models if model["total_minutes"] <= threshold]
+    outliers = [model for model in models if model["total_minutes"] > threshold]
+    if not healthy or not outliers:
+        return models, []
+    return healthy, outliers
 
 
 def _score_x(score01: float, x0: float, plot_w: float) -> float:
@@ -785,19 +846,29 @@ def _frontier_model(
     mr: Callable[[float], float],
     sidebar_step: int,
     compact: bool,
-) -> tuple[list[str], BubbleLabel]:
-    """Build one sidebar entry and bubble, and return its pending bubble label."""
+    dense: bool,
+    show_bubble: bool,
+) -> tuple[list[str], BubbleLabel | None]:
+    """Build one sidebar entry and optional bubble, plus any pending bubble label."""
     color = MODEL_PALETTE[idx % len(MODEL_PALETTE)]
-    if compact:
+    if dense:
+        sy = SIDEBAR_TOP_DENSE + idx * sidebar_step
+        offsets = (0, 12, 22, 31)
+        fonts = (11.0, 9.0, 8.5, 8.0)
+        name = clip_text(model["label"], 38)
+        clip_limit = 36
+    elif compact:
         sy = SIDEBAR_TOP_COMPACT + idx * sidebar_step
         offsets = (0, 14, 27, 40)
         fonts = (12.0, 10.0, 9.5, 9.0)
         name = clip_text(model["label"], 40)
+        clip_limit = SIDEBAR_CLIP_CHARS
     else:
         sy = SIDEBAR_TOP_FULL + idx * sidebar_step
         offsets = (0, 18, 34, 50)
         fonts = (13.0, 11.5, 11.0, 10.0)
         name = model["label"]
+        clip_limit = SIDEBAR_CLIP_CHARS
     wh_label = f"{model['wh']:.1f}" if model.get("wh") is not None else "n/a"
     line2 = (
         f"Score {model['score_pct']:.1f} · {model['total_minutes']:.1f} min · "
@@ -809,7 +880,9 @@ def _frontier_model(
     )
     line4 = " · ".join(b for b in _frontier_agentic_bits(model) if not b.endswith(" 0"))
     if compact:
-        line2, line3, line4 = (clip_text(line) for line in (line2, line3, line4))
+        line2, line3, line4 = (
+            clip_text(line, clip_limit) for line in (line2, line3, line4)
+        )
     parts = [
         f'<rect x="34" y="{sy - 11}" width="14" height="14" rx="3" fill="{color}"/>',
         (
@@ -831,13 +904,8 @@ def _frontier_model(
             f'fill="{MUTED_COLOR}">{html.escape(line4)}</text>',
         )
 
-    for dim_stats in model.get("dimensions", {}).values():
-        dx = mx(dim_stats["minutes"])
-        dy = my(dim_stats["score_pct"])
-        parts.append(
-            f'<circle cx="{dx:.1f}" cy="{dy:.1f}" r="5.5" fill="{color}" '
-            f'fill-opacity="0.35" stroke="{color}" stroke-width="1"/>',
-        )
+    if not show_bubble:
+        return parts, None
 
     cx = mx(model["total_minutes"])
     cy = my(model["score_pct"])
@@ -846,7 +914,7 @@ def _frontier_model(
         f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{color}" '
         f'fill-opacity="0.72" stroke="{TEXT_COLOR}" stroke-width="1.5"/>',
     )
-    short = model["label"].split(" · ", 1)[-1]
+    short = compact_bubble_name(model["label"])
     detail = (
         f"{model['score_pct']:.1f}% · {model['total_minutes']:.1f}m · "
         f"{fmt_tokens(model['total_output_tokens'])}"
@@ -855,16 +923,8 @@ def _frontier_model(
 
 
 def _frontier_legend(height: int) -> list[str]:
-    """Build the two legend lines under the model sidebar."""
+    """Build the single legend line under the model sidebar."""
     return [
-        (
-            f'<circle cx="41" cy="{height - 54}" r="5.5" fill="{MUTED_COLOR}" '
-            f'fill-opacity="0.35" stroke="{MUTED_COLOR}" stroke-width="1"/>'
-        ),
-        (
-            f'<text x="56" y="{height - 50}" font-size="11" fill="{SUBTEXT_COLOR}">'
-            f"Small dots = per-dimension subtotals</text>"
-        ),
         (
             f'<line x1="34" y1="{height - 34}" x2="48" y2="{height - 34}" '
             f'stroke="{MUTED_COLOR}" stroke-width="1.8" stroke-dasharray="4,3"/>'
@@ -876,12 +936,55 @@ def _frontier_legend(height: int) -> list[str]:
     ]
 
 
+def _outlier_banner(
+    outliers: list[ModelRecord],
+    px0: float,
+    px1: float,
+    py1: float,
+) -> tuple[list[str], LabelBox]:
+    """Build a small dark callout for runs that sit beyond the healthy x scale."""
+    lines = [
+        f"Off-scale outlier: {model['label']} — {model['score_pct']:.1f}% in "
+        f"{model['total_minutes']:.1f}m"
+        for model in outliers
+    ]
+    box_w = min(
+        px1 - px0 - 16.0,
+        max(_label_width(line, OUTLIER_BANNER_FONT) for line in lines) + 24.0,
+    )
+    box_h = len(lines) * OUTLIER_BANNER_LINE_H + 12
+    x1 = px1 - 8.0
+    x0 = max(px0 + 8.0, x1 - box_w)
+    y0 = py1 - box_h - 8.0
+    parts = [
+        (
+            f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{box_w:.1f}" '
+            f'height="{box_h}" rx="6" fill="{SURFACE_BG}" stroke="{BORDER_COLOR}" '
+            f'data-outlier-banner="1"/>'
+        ),
+    ]
+    for idx, line in enumerate(lines):
+        parts.append(
+            f'<text x="{x0 + 12:.1f}" y="{y0 + 19 + idx * OUTLIER_BANNER_LINE_H:.1f}" '
+            f'font-size="{OUTLIER_BANNER_FONT}" fill="{TEXT_COLOR}" '
+            f'data-outlier-line="{idx}">{html.escape(line)}</text>',
+        )
+    return parts, (x0, y0, x0 + box_w, y0 + box_h)
+
+
 def render_frontier_svg(data: BaselineSummary) -> str:
-    """Render the Image-2 scatter with dimension dots and a Pareto frontier."""
+    """Render the Image-2 scatter with one bubble per model and a Pareto frontier."""
     models = data["models"]
+    healthy, outliers = split_outliers(models)
     width = 1120
     compact = len(models) > COMPACT_MODEL_LIMIT
-    sidebar_step = COMPACT_SIDEBAR_STEP if compact else FULL_SIDEBAR_STEP
+    dense = len(models) > DENSE_MODEL_LIMIT
+    if dense:
+        sidebar_step = DENSE_SIDEBAR_STEP
+    elif compact:
+        sidebar_step = COMPACT_SIDEBAR_STEP
+    else:
+        sidebar_step = FULL_SIDEBAR_STEP
     height = max(660, 120 + sidebar_step * len(models))
     left_w = 340
     px0, py0, px1, py1 = left_w + 78, 86, width - 48, height - 88
@@ -892,7 +995,13 @@ def render_frontier_svg(data: BaselineSummary) -> str:
         for model in models
         for ds in model.get("dimensions", {}).values()
     )
-    max_x = max([model["total_minutes"] for model in models] + [1.0]) * 1.18
+    headroom = HEALTHY_X_HEADROOM if outliers else DEFAULT_X_HEADROOM
+    max_x = (
+        max(
+            [model["total_minutes"] for model in healthy] + [1.0],
+        )
+        * headroom
+    )
     min_y = max(0.0, min([*all_y, 50.0]) - 8.0)
     min_y = math.floor(min_y / 10.0) * 10.0
     max_y = 100.0
@@ -932,8 +1041,13 @@ def render_frontier_svg(data: BaselineSummary) -> str:
     parts.extend(
         _frontier_axes(mx, my, px0, py0, px1, py1, min_y, max_y, max_x, height),
     )
-    parts.extend(_pareto_polyline(models, mx, my))
+    parts.extend(_pareto_polyline(healthy, mx, my))
     placed: list[LabelBox] = []
+    if outliers:
+        banner_parts, banner_box = _outlier_banner(outliers, px0, px1, py1)
+        parts.extend(banner_parts)
+        placed.append(banner_box)
+    outlier_ids = {model["id"] for model in outliers}
     for idx, model in enumerate(models):
         bubble_parts, label = _frontier_model(
             model,
@@ -943,8 +1057,12 @@ def render_frontier_svg(data: BaselineSummary) -> str:
             mr,
             sidebar_step,
             compact,
+            dense,
+            model["id"] not in outlier_ids,
         )
         parts.extend(bubble_parts)
+        if label is None:
+            continue
         cand, box = _pick_label_slot(label, px0, py0, px1, py1, placed)
         placed.append(box)
         parts.extend(_label_parts(label, cand))
@@ -956,6 +1074,11 @@ def render_frontier_svg(data: BaselineSummary) -> str:
 def render_interactive_html(data: BaselineSummary) -> str:
     """Render the interactive scatter HTML with checkboxes and axis selectors."""
     payload = json.dumps(data)
+    effort_options = ['<option value="all" selected>All efforts</option>']
+    effort_options.extend(
+        f'<option value="{html.escape(effort)}">{html.escape(effort)}</option>'
+        for effort in distinct_efforts(data["models"])
+    )
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -996,6 +1119,11 @@ def render_interactive_html(data: BaselineSummary) -> str:
     <h1 style="margin:0 0 4px 0;font-size:22px">{html.escape(data["title"])}</h1>
     <div style="color:#A6ADC8;font-size:13px;margin-bottom:16px">{html.escape(data["subtitle"])}</div>
     <div class="controls">
+      <label>Effort:
+        <select id="effort-filter">
+          {"".join(effort_options)}
+        </select>
+      </label>
       <label>X:
         <select id="x-axis">
           <option value="total_minutes" selected>Total Minutes</option>
@@ -1078,7 +1206,8 @@ function draw() {{
   const yKey = document.getElementById("y-axis").value;
   const sKey = document.getElementById("size-axis").value;
   const showDims = document.getElementById("show-dims").checked;
-  const active = DATA.models.filter(m => enabled.has(m.id));
+  const effort = document.getElementById("effort-filter").value;
+  const active = DATA.models.filter(m => enabled.has(m.id) && (effort === "all" || (m.effort || "") === effort));
   const svg = document.getElementById("chart");
   const W = 920, H = 500, px0 = 76, py0 = 36, px1 = W - 40, py1 = H - 56;
   const pw = px1 - px0, ph = py1 - py0;
@@ -1132,7 +1261,7 @@ function draw() {{
     `</tbody>`;
 }}
 
-["x-axis", "y-axis", "size-axis", "show-dims"].forEach(id => document.getElementById(id).addEventListener("change", draw));
+["effort-filter", "x-axis", "y-axis", "size-axis", "show-dims"].forEach(id => document.getElementById(id).addEventListener("change", draw));
 draw();
 </script>
 </body>
@@ -1172,20 +1301,44 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _write_svg_pair(
+    data: BaselineSummary,
+    out_dir: Path,
+    suffix: str,
+) -> tuple[Path, Path]:
+    """Write one leaderboard and one frontier SVG with a shared filename suffix."""
+    leaderboard_svg = out_dir / f"leaderboard{suffix}.svg"
+    frontier_svg = out_dir / f"frontier{suffix}.svg"
+    leaderboard_svg.write_text(render_leaderboard_svg(data), encoding="utf-8")
+    frontier_svg.write_text(render_frontier_svg(data), encoding="utf-8")
+    return leaderboard_svg, frontier_svg
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Write both chart styles; skip PNGs when asked or when rsvg-convert is absent."""
+    """Write both chart styles and one chart pair per effort tier."""
     args = build_parser().parse_args(argv)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     data: BaselineSummary = json.loads(args.summary.read_text(encoding="utf-8"))
 
-    leaderboard_svg = args.out_dir / "leaderboard.svg"
-    frontier_svg = args.out_dir / "frontier.svg"
+    combined = _write_svg_pair(data, args.out_dir, "")
+    leaderboard_svg, frontier_svg = combined
     frontier_html = args.out_dir / "frontier.html"
-    leaderboard_svg.write_text(render_leaderboard_svg(data), encoding="utf-8")
-    frontier_svg.write_text(render_frontier_svg(data), encoding="utf-8")
     frontier_html.write_text(render_interactive_html(data), encoding="utf-8")
-
     print(f"wrote: {leaderboard_svg}, {frontier_svg}, {frontier_html}")
+
+    svg_pairs = [("combined", *combined)]
+    efforts = distinct_efforts(data["models"])
+    if len(efforts) > 1:
+        for effort in efforts:
+            tier_models = [
+                model for model in data["models"] if model.get("effort") == effort
+            ]
+            tier_data = cast("BaselineSummary", {**data, "models": tier_models})
+            suffix = f"-{effort_slug(effort)}"
+            tier_pair = _write_svg_pair(tier_data, args.out_dir, suffix)
+            svg_pairs.append((effort, *tier_pair))
+            print(f"wrote {effort}: {tier_pair[0]}, {tier_pair[1]}")
+
     if args.svg_only:
         print("svg-only: PNG rendering skipped")
         return 0
@@ -1197,11 +1350,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    leaderboard_png = args.out_dir / "leaderboard.png"
-    frontier_png = args.out_dir / "frontier.png"
-    render_png(rsvg, leaderboard_svg, leaderboard_png)
-    render_png(rsvg, frontier_svg, frontier_png)
-    print(f"rendered: {leaderboard_png}, {frontier_png}")
+    for label, board_svg, scatter_svg in svg_pairs:
+        leaderboard_png = board_svg.with_suffix(".png")
+        frontier_png = scatter_svg.with_suffix(".png")
+        render_png(rsvg, board_svg, leaderboard_png)
+        render_png(rsvg, scatter_svg, frontier_png)
+        print(f"rendered {label}: {leaderboard_png}, {frontier_png}")
     return 0
 
 

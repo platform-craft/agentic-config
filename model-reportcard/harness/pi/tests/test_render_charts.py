@@ -11,13 +11,15 @@ from render_charts import (
     render_frontier_svg,
     render_interactive_html,
     render_leaderboard_svg,
+    split_outliers,
 )
 
 FRONTIER_WIDTH = 1120
 FRONTIER_HEIGHT = 660
-DIMENSION_RADIUS = "5.5"
 CROWDED_MODEL_COUNT = 14
-CROWDED_HEIGHT = 904  # max(660, 120 + 56 * 14)
+CROWDED_HEIGHT = 708  # max(660, 120 + 42 * 14)
+DENSE_MODEL_COUNT = 17
+DENSE_HEIGHT = 834  # max(660, 120 + 42 * 17)
 PLOT_X0 = 418  # left_w 340 + 78
 PLOT_X1 = 1072  # width 1120 - 48
 
@@ -173,6 +175,68 @@ def crowded_data(count: int = CROWDED_MODEL_COUNT) -> dict[str, object]:
     }
 
 
+def fleet_data() -> dict[str, object]:
+    """Return a 17-model fleet with one run far beyond the healthy time range."""
+    labels = (
+        "Ernie 5.5 Flash · OpenRouter",
+        "DeepSeek V4.1 Flash · OpenRouter",
+        "GLM-5.3 Flash · OpenRouter",
+        "HY4 Flash · OpenRouter",
+        "Muse Glimmer 30B · OpenRouter",
+        "Qwen4-35B-A3B · OpenRouter",
+        "Qwen3.8-27B · OpenRouter",
+        "Qwen3.8 Flash · OpenRouter",
+        "HY4 Flash IQR · Radiance TP4",
+        "Qwen3.8-27B · Radiance TP1",
+        "DeepSeek V4.1 Flash · Radiance TP4",
+        "Qwen3.8 Flash Next 1M · Radiance TP4",
+        "Ernie 5.5 Flash · Radiance TP4",
+        "Muse Glimmer 30B · Radiance TP1",
+        "Qwen4-35B-A3B · Strata Q4_K_M",
+        "Qwen4-35B-A3B · Basalt NVFP4",
+    )
+    models = [
+        make_model(
+            id=f"fleet-{idx:02d}",
+            label=label,
+            kind="local-radiance" if idx % 2 == 0 else "api",
+            score_pct=45.0 + idx * 2.0,
+            total_minutes=3.0 + idx * 2.5,
+            total_output_tokens=100_000 + idx * 5_000,
+            avg_output_tokens=6_000 + idx * 200,
+            dimensions={},
+        )
+        for idx, label in enumerate(labels)
+    ]
+    models.append(
+        make_model(
+            id="oom-run",
+            label="GLM-5.3 Flash · Radiance TP4 (OOM)",
+            sublabel="4x R9700 · OOM after task 1",
+            kind="local-radiance",
+            score_pct=25.0,
+            total_minutes=206.78,
+            total_output_tokens=35_712,
+            avg_output_tokens=595,
+            dimensions={},
+        ),
+    )
+    return {
+        "title": "Fleet Benchmark",
+        "subtitle": "17 completed models · Pi validation",
+        "footnote": "Blind judge: single pass over randomized packets.",
+        "models": models,
+    }
+
+
+def effort_data() -> dict[str, object]:
+    """Return a summary with two distinct effort tiers."""
+    data = sample_data()
+    data["models"][0]["effort"] = "high"
+    data["models"][1]["effort"] = "default"
+    return data
+
+
 def label_boxes(svg: str) -> dict[str, tuple[float, float, float, float]]:
     """Recover each bubble label's combined two-line box from rendered SVG text.
 
@@ -284,26 +348,21 @@ class RenderLeaderboardSvgTest(unittest.TestCase):
 
 
 class RenderFrontierSvgTest(unittest.TestCase):
-    """The frontier SVG is dark, bounded, and safe for fourteen models."""
+    """The frontier SVG is dark, bounded, and safe for large fleets."""
 
-    def test_outputs_valid_svg_with_bounded_dots_and_pareto_line(self) -> None:
-        """Dimension dots stay inside the viewport and a dashed frontier is drawn."""
+    def test_outputs_valid_svg_with_one_bubble_per_model_and_pareto_line(self) -> None:
+        """One bubble per model replaces the old per-dimension sub-dots."""
         svg = render_frontier_svg(sample_data())
         self.assertEqual(svg.count("<svg "), 1)
         self.assertEqual(svg.count("</svg>"), 1)
         self.assertIn("http://www.w3.org/2000/svg", svg)
-        dot_pattern = re.compile(
-            rf'<circle cx="([\d.]+)" cy="([\d.]+)" r="{re.escape(DIMENSION_RADIUS)}"',
+        self.assertNotIn('r="5.5"', svg)
+        self.assertNotIn("Small dots = per-dimension subtotals", svg)
+        bubble_pattern = re.compile(
+            r'<circle cx="[\d.]+" cy="[\d.]+" r="[\d.]+" fill="[^"]+" '
+            r'fill-opacity="0.72"',
         )
-        dots = dot_pattern.findall(svg)
-        self.assertTrue(dots)
-        for cx_text, cy_text in dots:
-            cx = float(cx_text)
-            cy = float(cy_text)
-            self.assertGreaterEqual(cx, 0.0)
-            self.assertLessEqual(cx, FRONTIER_WIDTH)
-            self.assertGreaterEqual(cy, 0.0)
-            self.assertLessEqual(cy, FRONTIER_HEIGHT)
+        self.assertEqual(len(bubble_pattern.findall(svg)), 2)
         polylines = re.findall(r'<polyline points="([^"]+)"', svg)
         self.assertEqual(len(polylines), 1)
         self.assertIn(" ", polylines[0])
@@ -339,16 +398,27 @@ class RenderFrontierSvgTest(unittest.TestCase):
         self.assertIn(78.0, sidebar_y)
         self.assertIn(152.0, sidebar_y)
 
-    def test_fourteen_models_get_a_taller_compact_sidebar(self) -> None:
-        """Fourteen models expand the canvas and use compact 56px sidebar rows."""
+    def test_fourteen_models_get_a_dense_sidebar(self) -> None:
+        """More than ten models expand the canvas and use 42px sidebar rows."""
         svg = render_frontier_svg(crowded_data())
         self.assertIn(f'height="{CROWDED_HEIGHT}"', svg)
         sidebar_y = [
             float(value) for value in re.findall(r'<text x="56" y="([\d.]+)"', svg)
         ]
-        expected = [70.0 + idx * 56 for idx in range(CROWDED_MODEL_COUNT)]
+        expected = [60.0 + idx * 42 for idx in range(CROWDED_MODEL_COUNT)]
         self.assertTrue(set(expected).issubset(set(sidebar_y)))
         self.assertLessEqual(max(expected), CROWDED_HEIGHT - 80)
+
+    def test_seventeen_models_get_a_dense_sidebar(self) -> None:
+        """Seventeen models keep every sidebar row inside the taller canvas."""
+        svg = render_frontier_svg(crowded_data(DENSE_MODEL_COUNT))
+        self.assertIn(f'height="{DENSE_HEIGHT}"', svg)
+        sidebar_y = [
+            float(value) for value in re.findall(r'<text x="56" y="([\d.]+)"', svg)
+        ]
+        expected = [60.0 + idx * 42 for idx in range(DENSE_MODEL_COUNT)]
+        self.assertTrue(set(expected).issubset(set(sidebar_y)))
+        self.assertLessEqual(max(expected), DENSE_HEIGHT - 80)
 
     def test_fourteen_model_labels_stay_in_plot_and_do_not_overlap(self) -> None:
         """Every crowded label stays in the plot and misses every other label."""
@@ -360,6 +430,26 @@ class RenderFrontierSvgTest(unittest.TestCase):
             self.assertLessEqual(x1, PLOT_X1)
             self.assertGreaterEqual(y0, 86)
             self.assertLessEqual(y1, CROWDED_HEIGHT - 88)
+        placed = list(boxes.items())
+        for idx in range(len(placed)):
+            for jdx in range(idx + 1, len(placed)):
+                a = placed[idx][1]
+                b = placed[jdx][1]
+                self.assertFalse(
+                    a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3],
+                    f"{placed[idx][0]} overlaps {placed[jdx][0]}",
+                )
+
+    def test_seventeen_model_labels_stay_in_plot_and_do_not_overlap(self) -> None:
+        """Seventeen labels use collision-free slots inside the larger plot."""
+        svg = render_frontier_svg(crowded_data(DENSE_MODEL_COUNT))
+        boxes = label_boxes(svg)
+        self.assertEqual(len(boxes), DENSE_MODEL_COUNT)
+        for x0, y0, x1, y1 in boxes.values():
+            self.assertGreaterEqual(x0, PLOT_X0)
+            self.assertLessEqual(x1, PLOT_X1)
+            self.assertGreaterEqual(y0, 86)
+            self.assertLessEqual(y1, DENSE_HEIGHT - 88)
         placed = list(boxes.items())
         for idx in range(len(placed)):
             for jdx in range(idx + 1, len(placed)):
@@ -384,6 +474,75 @@ class RenderFrontierSvgTest(unittest.TestCase):
             self.assertIn(color, svg)
 
 
+class OutlierBannerTest(unittest.TestCase):
+    """A stalled run gets a callout instead of flattening the healthy x axis."""
+
+    def test_split_outliers_flags_only_the_stalled_run(self) -> None:
+        """The healthy set keeps sixteen runs and the OOM run stands apart."""
+        data = fleet_data()
+        healthy, outliers = split_outliers(data["models"])
+        self.assertEqual(len(healthy), 16)
+        self.assertEqual([model["id"] for model in outliers], ["oom-run"])
+
+    def test_outlier_stays_in_sidebar_and_gets_a_callout(self) -> None:
+        """The sidebar and banner name the outlier, while the plot drops its bubble."""
+        svg = render_frontier_svg(fleet_data())
+        self.assertIn('data-outlier-banner="1"', svg)
+        self.assertIn("Off-scale outlier: GLM-5.3 Flash · Radiance TP4 (OOM)", svg)
+        self.assertIn("25.0% in 206.8m", svg)
+        self.assertIn("GLM-5.3 Flash · Radiance TP4 (OOM)", svg)
+        self.assertNotIn('data-label-id="oom-run"', svg)
+        bubble_pattern = re.compile(
+            r'<circle cx="[\d.]+" cy="[\d.]+" r="[\d.]+" fill="[^"]+" '
+            r'fill-opacity="0.72"',
+        )
+        self.assertEqual(len(bubble_pattern.findall(svg)), 16)
+
+    def test_bubble_names_are_compact_and_unique(self) -> None:
+        """Each plotted bubble carries a short name that identifies its model."""
+        svg = render_frontier_svg(fleet_data())
+        names = re.findall(
+            r'font-size="12\.5" font-weight="700"[^>]*data-label-id="[^"]+">'
+            r"([^<]*)</text>",
+            svg,
+        )
+        self.assertEqual(len(names), 16)
+        self.assertEqual(len(set(names)), 16)
+        self.assertIn("Ernie 5.5 Flash · OR", names)
+        self.assertIn("Qwen4-35B · Strata", names)
+        self.assertIn("Qwen4-35B · Basalt", names)
+
+    def test_healthy_x_axis_ignores_outlier_time(self) -> None:
+        """The x ticks stop near the healthy maximum, not the stalled run."""
+        svg = render_frontier_svg(fleet_data())
+        ticks = [
+            float(value)
+            for value in re.findall(r'text-anchor="middle">([\d.]+)m</text>', svg)
+        ]
+        self.assertTrue(ticks)
+        self.assertLessEqual(max(ticks), 50.0)
+
+    def test_banner_does_not_take_a_bubble_label_slot(self) -> None:
+        """The callout reserves plot space before labels choose their slots."""
+        svg = render_frontier_svg(fleet_data())
+        match = re.search(
+            r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"'
+            r'[^>]*data-outlier-banner="1"',
+            svg,
+        )
+        self.assertIsNotNone(match)
+        x0, y0, width, height = (float(value) for value in match.groups())
+        banner = (x0, y0, x0 + width, y0 + height)
+        for model_id, box in label_boxes(svg).items():
+            self.assertFalse(
+                box[0] < banner[2]
+                and banner[0] < box[2]
+                and box[1] < banner[3]
+                and banner[1] < box[3],
+                f"{model_id} overlaps the outlier banner",
+            )
+
+
 class RenderInteractiveHtmlTest(unittest.TestCase):
     """The interactive HTML is themed dark and embeds the data payload."""
 
@@ -395,8 +554,17 @@ class RenderInteractiveHtmlTest(unittest.TestCase):
         self.assertIn("basalt", page)
         self.assertIn('id="model-list"', page)
         self.assertIn('type="checkbox"', page)
-        for selector in ("x-axis", "y-axis", "size-axis", "show-dims"):
+        for selector in ("effort-filter", "x-axis", "y-axis", "size-axis", "show-dims"):
             self.assertIn(f'id="{selector}"', page)
+
+    def test_effort_filter_lists_each_tier(self) -> None:
+        """The interactive page offers all efforts and one option per tier."""
+        page = render_interactive_html(effort_data())
+        self.assertIn('<option value="all" selected>All efforts</option>', page)
+        self.assertIn('<option value="high">high</option>', page)
+        self.assertIn('<option value="default">default</option>', page)
+        self.assertIn('effort === "all"', page)
+        self.assertIn('"effort-filter"', page)
 
     def test_agentic_axis_options_and_details(self) -> None:
         """Agentic axis options and detail lines are present when data carries them."""
@@ -429,8 +597,22 @@ class RenderInteractiveHtmlTest(unittest.TestCase):
         self.assertIn("function axisValue(m, key)", page)
 
 
-class MainSvgOnlyTest(unittest.TestCase):
-    """The svg-only mode writes the three vector outputs without rsvg-convert."""
+def write_fake_rsvg(path: Path) -> None:
+    """Write a tiny rsvg stand-in that copies a marker into each requested PNG."""
+    script = (
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "out = Path(args[args.index('-o') + 1])\n"
+        "out.write_bytes(b'PNG')\n"
+    )
+    path.write_text(script, encoding="utf-8")
+    path.chmod(0o700)
+
+
+class MainOutputTest(unittest.TestCase):
+    """The chart generator writes combined and per-effort outputs."""
 
     def test_writes_svg_and_html_without_rsvg(self) -> None:
         """A temp directory receives leaderboard.svg, frontier.svg, and frontier.html."""
@@ -445,6 +627,48 @@ class MainSvgOnlyTest(unittest.TestCase):
                 self.assertTrue((out_dir / name).is_file(), name)
             for name in ("leaderboard.png", "frontier.png"):
                 self.assertFalse((out_dir / name).exists(), name)
+            self.assertFalse((out_dir / "leaderboard-high.svg").exists())
+
+    def test_svg_only_writes_effort_tier_files(self) -> None:
+        """Two effort tiers get one SVG pair each beside the combined pair."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            summary = root / "summary.json"
+            summary.write_text(json.dumps(effort_data()), encoding="utf-8")
+            out_dir = root / "charts"
+            code = main([str(summary), str(out_dir), "--svg-only"])
+            self.assertEqual(code, 0)
+            for name in (
+                "leaderboard.svg",
+                "frontier.svg",
+                "frontier.html",
+                "leaderboard-high.svg",
+                "frontier-high.svg",
+                "leaderboard-default.svg",
+                "frontier-default.svg",
+            ):
+                self.assertTrue((out_dir / name).is_file(), name)
+
+    def test_effort_tiers_get_png_files(self) -> None:
+        """Each effort pair gets matching PNG files when rsvg-convert is available."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            summary = root / "summary.json"
+            summary.write_text(json.dumps(effort_data()), encoding="utf-8")
+            rsvg = root / "fake-rsvg"
+            write_fake_rsvg(rsvg)
+            out_dir = root / "charts"
+            code = main([str(summary), str(out_dir), "--rsvg-bin", str(rsvg)])
+            self.assertEqual(code, 0)
+            for name in (
+                "leaderboard.png",
+                "frontier.png",
+                "leaderboard-high.png",
+                "frontier-high.png",
+                "leaderboard-default.png",
+                "frontier-default.png",
+            ):
+                self.assertTrue((out_dir / name).is_file(), name)
 
 
 if __name__ == "__main__":

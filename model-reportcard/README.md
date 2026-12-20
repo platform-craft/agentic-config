@@ -2,6 +2,18 @@
 
 This suite grades a candidate model on 18 tasks. The [teacher instructions](agents/teacher.md) own dispatch, limits, failure classes and grading. Each task holds one public `## Candidate` scenario and one private `## Grading` section with four numbered checks.
 
+## Fleet benchmark overview
+
+The 17-model fleet run has one leaderboard and one speed versus quality chart.
+
+![Leaderboard for the 17-model fleet](reports/fleet-bench/leaderboard.png)
+
+![Speed versus quality scatter for the 17-model fleet](reports/fleet-bench/frontier.png)
+
+Read the [fleet benchmark report](reports/fleet-bench/README.md) for scores and failed loads.
+Open the [interactive frontier](reports/fleet-bench/frontier.html) to filter by effort and axis.
+The [Qwen4-35B-A3B baseline](reports/baseline-qwen4-35b-a3b/README.md) gives the single-model comparison.
+
 ## One label per task
 
 Give each task exactly one primary dimension label. Write it on the line immediately above `## Candidate`. Use one of five labels: `one-off`, `long-run`, `agentic-flow`, `broad-spectrum` and `tool-use`. The label sets dispatch, limits and failure class.
