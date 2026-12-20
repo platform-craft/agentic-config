@@ -70,7 +70,7 @@
               };
             in [
               pkgs.agentic-director pkgs.rulesync pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
-              pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy
+              pkgs.python3 pkgs.git pkgs.uv pkgs.ruff pkgs.mypy pkgs.librsvg
               (benchmark "betterbench" "26.12.2.2" betterbench)
               (benchmark "qualitybench" "0.4.0" qualitybench)
             ];
@@ -79,6 +79,31 @@
         consumer = pkgs.mkShell {
           packages = [ pkgs.python3 pkgs.git pkgs.rulesync ];
           shellHook = lib.consumerShellHook;
+        };
+        # Per-task benchmark shells: pinned Pi plus one task toolchain.
+        bench-rust = pkgs.mkShell {
+          packages = [
+            pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
+            pkgs.python3 pkgs.git pkgs.rustc pkgs.cargo
+          ];
+        };
+        bench-kotlin = pkgs.mkShell {
+          packages = [
+            pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
+            pkgs.python3 pkgs.git pkgs.kotlin pkgs.jdk21_headless
+          ];
+        };
+        bench-dotnet = pkgs.mkShell {
+          packages = [
+            pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
+            pkgs.python3 pkgs.git pkgs.dotnet-sdk_10
+          ];
+        };
+        bench-python = pkgs.mkShell {
+          packages = [
+            pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
+            pkgs.python3 pkgs.git
+          ];
         };
       });
     };

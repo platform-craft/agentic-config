@@ -25,24 +25,33 @@ PI_COMMAND = "pi"
 PROVIDER = "student"
 PI_ENV_NAME = "PI_API_KEY"
 CANDIDATE_HEADING = "## Candidate"
-DISPATCH_TIMEOUT_SECONDS = 900
 DEFAULT_LIMIT = 50000
 DEFAULT_MAX_TOKENS = 32768
+DEFAULT_TOOLS = "none"
+POLL_SECONDS = 0.5
+TERMINATE_GRACE_POLLS = 10
+GIT_STATUS_TIMEOUT_SECONDS = 30
+# Flags present on every dispatch, whatever the tool mode.
 PI_FLAGS = (
     "--mode",
     "json",
     "--no-session",
-    "--no-tools",
-    "--no-builtin-tools",
     "--no-approve",
     "--no-context-files",
     "--no-mcp",
     "--no-prompt-templates",
 )
+# Flags present only when the tool mode is "none".
+NO_TOOLS_FLAGS = ("--no-tools", "--no-builtin-tools")
 SYSTEM_PROMPT = (
     "You are answering one evaluation task directly in text. "
     "No filesystem, shell, or external tools are available in this session. "
     "Use only the prompt and any inline task attachments provided by the user."
+)
+TOOL_SYSTEM_PROMPT = (
+    "You are working inside a local repository workspace. "
+    "Use the available tools to inspect files, run checks, and complete the task accurately. "
+    "Follow every constraint in the prompt."
 )
 TELEMETRY_EVENT_TYPES = frozenset({"message_update", "turn_end", "message_end"})
 ASSET_LINK_RE = re.compile(r"\]\((assets/[^)]+)\)")
@@ -77,6 +86,9 @@ class EventMetrics:
     cache_read_tokens: int
     cache_write_tokens: int
     total_tokens: int
+    cost_usd: float
+    tool_calls: int
+    tool_errors: int
     output_tok_per_s: float | None
     stop_reason: str | None
     served_model: str | None
@@ -110,10 +122,16 @@ class RunRecord:
     cache_read_tokens: int
     cache_write_tokens: int
     total_tokens: int
+    cost_usd: float
+    tool_calls: int
+    tool_errors: int
     output_tok_per_s: float | None
     stop_reason: str | None
     served_model: str | None
     attached_assets: tuple[str, ...]
+    tools: str
+    max_turns: int
+    files_modified: tuple[str, ...]
 
 
 def extract_candidate_prompt(text: str) -> str:
@@ -161,13 +179,21 @@ def build_argv(
     model: str,
     prompt: str,
     pi_command: str = PI_COMMAND,
+    tools: str = DEFAULT_TOOLS,
 ) -> list[str]:
     """Return the exact Pi argv for one non-interactive dispatch."""
+    flags = list(PI_FLAGS)
+    system_prompt = SYSTEM_PROMPT
+    if tools == DEFAULT_TOOLS:
+        flags.extend(NO_TOOLS_FLAGS)
+    else:
+        flags.extend(("--tools", tools))
+        system_prompt = TOOL_SYSTEM_PROMPT
     return [
         pi_command,
-        *PI_FLAGS,
+        *flags,
         "--system-prompt",
-        SYSTEM_PROMPT,
+        system_prompt,
         "--provider",
         PROVIDER,
         "--model",
@@ -228,6 +254,13 @@ def str_value(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def float_value(value: object) -> float:
+    """Return a numeric telemetry value, or zero when it is absent."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0.0
+    return float(value)
+
+
 def summarize_events(events: list[dict[str, object]]) -> EventMetrics:
     """Sum delivery telemetry across every turn_end event."""
     turns = 0
@@ -238,6 +271,9 @@ def summarize_events(events: list[dict[str, object]]) -> EventMetrics:
     cache_read_tokens = 0
     cache_write_tokens = 0
     total_tokens = 0
+    cost_usd = 0.0
+    tool_calls = 0
+    tool_errors = 0
     stop_reason: str | None = None
     served_model: str | None = None
     for event in events:
@@ -257,6 +293,23 @@ def summarize_events(events: list[dict[str, object]]) -> EventMetrics:
         cache_read_tokens += int_value(usage.get("cacheRead"))
         cache_write_tokens += int_value(usage.get("cacheWrite"))
         total_tokens += int_value(usage.get("totalTokens"))
+        cost = usage.get("cost")
+        if isinstance(cost, dict):
+            cost_usd += float_value(cost.get("total"))
+        content = message.get("content")
+        if isinstance(content, list):
+            tool_calls += sum(
+                1
+                for block in content
+                if isinstance(block, dict) and block.get("type") == "toolCall"
+            )
+        tool_results = event.get("toolResults")
+        if isinstance(tool_results, list):
+            tool_errors += sum(
+                1
+                for result in tool_results
+                if isinstance(result, dict) and result.get("isError")
+            )
         stop_reason = str_value(message.get("stopReason"))
         served_model = str_value(message.get("model"))
     output_tok_per_s = (
@@ -271,6 +324,9 @@ def summarize_events(events: list[dict[str, object]]) -> EventMetrics:
         cache_read_tokens=cache_read_tokens,
         cache_write_tokens=cache_write_tokens,
         total_tokens=total_tokens,
+        cost_usd=round(cost_usd, 6),
+        tool_calls=tool_calls,
+        tool_errors=tool_errors,
         output_tok_per_s=output_tok_per_s,
         stop_reason=stop_reason,
         served_model=served_model,
@@ -282,22 +338,82 @@ def utc_stamp() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def json_object(line: str) -> dict[str, object] | None:
+    """Return the JSON object on one stdout line, or None for other text."""
+    try:
+        parsed: object = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(parsed, dict):
+        return parsed
+    return None
+
+
 def is_telemetry_line(line: str) -> bool:
     """Report whether a stdout line is a JSON event that marks delivery."""
-    try:
-        parsed = json.loads(line)
-    except json.JSONDecodeError:
-        return False
-    return isinstance(parsed, dict) and parsed.get("type") in TELEMETRY_EVENT_TYPES
+    event = json_object(line)
+    return event is not None and event.get("type") in TELEMETRY_EVENT_TYPES
 
 
-def dispatch(argv: list[str], env: dict[str, str], cwd: Path) -> Completion:
-    """Stream one Pi run, drain both streams and record delivery telemetry."""
+def is_turn_end_line(line: str) -> bool:
+    """Report whether a stdout line is a completed-turn event."""
+    event = json_object(line)
+    return event is not None and event.get("type") == "turn_end"
+
+
+class StreamCollector:
+    """Collect child streams and enforce the live turn cap."""
+
+    def __init__(
+        self,
+        process: subprocess.Popen[str],
+        start: float,
+        max_turns: int,
+    ) -> None:
+        """Hold one child process and its output buffers."""
+        self.process = process
+        self.start = start
+        self.max_turns = max_turns
+        self.stdout: list[str] = []
+        self.stderr: list[str] = []
+        self.ttft_ms: int | None = None
+        self.turn_limit_hit = False
+
+    def read_stdout(self) -> None:
+        """Collect stdout lines, note TTFT and stop at the turn cap."""
+        stream = self.process.stdout
+        if stream is None:
+            return
+        seen_turns = 0
+        for line in stream:
+            self.stdout.append(line)
+            if self.ttft_ms is None and is_telemetry_line(line):
+                self.ttft_ms = int((time.monotonic() - self.start) * 1000)
+            if self.max_turns > 0 and is_turn_end_line(line):
+                seen_turns += 1
+                if seen_turns >= self.max_turns:
+                    self.turn_limit_hit = True
+                    self.process.terminate()
+                    break
+
+    def read_stderr(self) -> None:
+        """Drain stderr so the child never blocks on a full pipe."""
+        stream = self.process.stderr
+        if stream is None:
+            return
+        self.stderr.extend(stream)
+
+
+def dispatch(
+    argv: list[str],
+    env: dict[str, str],
+    cwd: Path,
+    timeout: int = 0,
+    max_turns: int = 0,
+) -> Completion:
+    """Stream one Pi run and enforce the wall-time and turn limits."""
     started_utc = utc_stamp()
     start = time.monotonic()
-    stdout: list[str] = []
-    stderr: list[str] = []
-    ttft_ms: int | None = None
     status = "completed"
     try:
         process = subprocess.Popen(
@@ -319,47 +435,49 @@ def dispatch(argv: list[str], env: dict[str, str], cwd: Path) -> Completion:
             finished_utc=utc_stamp(),
             elapsed_ms=int((time.monotonic() - start) * 1000),
         )
-    stdout_stream = process.stdout
-    stderr_stream = process.stderr
-
-    def collect_stdout() -> None:
-        """Collect stdout lines and note the first telemetry event."""
-        nonlocal ttft_ms
-        if stdout_stream is None:
-            return
-        for line in stdout_stream:
-            stdout.append(line)
-            if ttft_ms is None and is_telemetry_line(line):
-                ttft_ms = int((time.monotonic() - start) * 1000)
-
-    def collect_stderr() -> None:
-        """Collect stderr lines so the child never blocks on a full pipe."""
-        if stderr_stream is None:
-            return
-        stderr.extend(stderr_stream)
-
-    stdout_thread = threading.Thread(target=collect_stdout)
-    stderr_thread = threading.Thread(target=collect_stderr)
+    collector = StreamCollector(process, start, max_turns)
+    stdout_thread = threading.Thread(target=collector.read_stdout)
+    stderr_thread = threading.Thread(target=collector.read_stderr)
     stdout_thread.start()
     stderr_thread.start()
-    try:
-        process.wait(timeout=DISPATCH_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait()
-        status = "launch-timeout"
-    finally:
-        stdout_thread.join()
-        stderr_thread.join()
+    # Each timed-out poll represents one POLL_SECONDS slice of child runtime,
+    # so limits are accounted by poll count rather than a wall-clock deadline.
+    polls_left = int(timeout / POLL_SECONDS) if timeout > 0 else 0
+    grace_polls = 0
+    while True:
+        try:
+            process.wait(timeout=POLL_SECONDS)
+            break
+        except subprocess.TimeoutExpired:
+            if collector.turn_limit_hit and grace_polls == 0:
+                grace_polls = TERMINATE_GRACE_POLLS
+            if grace_polls > 0:
+                grace_polls -= 1
+                if grace_polls == 0:
+                    process.kill()
+                    process.wait()
+                    break
+                continue
+            if polls_left > 0:
+                polls_left -= 1
+                if polls_left == 0:
+                    process.kill()
+                    process.wait()
+                    status = "launch-timeout"
+                    break
+    stdout_thread.join()
+    stderr_thread.join()
+    if collector.turn_limit_hit:
+        status = "turn-limit"
     return Completion(
-        stdout="".join(stdout),
-        stderr="".join(stderr),
+        stdout="".join(collector.stdout),
+        stderr="".join(collector.stderr),
         returncode=process.returncode,
         status=status,
         started_utc=started_utc,
         finished_utc=utc_stamp(),
         elapsed_ms=int((time.monotonic() - start) * 1000),
-        ttft_ms=ttft_ms,
+        ttft_ms=collector.ttft_ms,
     )
 
 
@@ -406,22 +524,58 @@ def write_private(path: Path, text: str) -> None:
         handle.write(text)
 
 
+def git_modified_paths(workspace: Path) -> tuple[str, ...]:
+    """Return sorted relative paths changed in a workspace git repo."""
+    if not (workspace / ".git").exists():
+        return ()
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(workspace), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=GIT_STATUS_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ()
+    if result.returncode != 0:
+        return ()
+    paths = {line[3:].split(" -> ", 1)[-1] for line in result.stdout.splitlines()}
+    return tuple(sorted(paths))
+
+
+def check_args(args: argparse.Namespace) -> str | None:
+    """Return a validation message when one supervisor argument is invalid."""
+    if args.limit < 1:
+        return "--limit must be a positive integer"
+    if args.max_tokens < 1:
+        return "--max-tokens must be a positive integer"
+    if args.timeout < 0:
+        return "--timeout must be zero or greater"
+    if args.max_turns < 0:
+        return "--max-turns must be zero or greater"
+    if args.workspace is not None and not args.workspace.resolve().is_dir():
+        return "--workspace must be an existing directory"
+    return None
+
+
 def run(args: argparse.Namespace, template_dir: Path) -> int:
     """Dispatch one task and persist evidence only after secret validation."""
-    if args.limit < 1:
-        print("--limit must be a positive integer")
+    problem = check_args(args)
+    if problem is not None:
+        print(problem)
         return 2
-    if args.max_tokens < 1:
-        print("--max-tokens must be a positive integer")
-        return 2
+    workspace = args.workspace.resolve() if args.workspace is not None else None
     prompt = extract_candidate_prompt(args.task.read_text(encoding="utf-8"))
     prompt, attached_assets = attach_linked_assets(prompt, args.task.parent)
     args.out.mkdir(parents=True, exist_ok=True, mode=0o700)
     secret_value = os.environ.get(PI_ENV_NAME)
     with tempfile.TemporaryDirectory(prefix="pi-run-") as temp:
         agent_dir = Path(temp) / "agent"
-        workspace = Path(temp) / "workspace"
-        workspace.mkdir(parents=True, exist_ok=True)
+        cwd = workspace if workspace is not None else Path(temp) / "workspace"
+        if workspace is None:
+            cwd.mkdir(parents=True, exist_ok=True)
         checked = write_run_config(
             template_dir,
             agent_dir,
@@ -434,9 +588,16 @@ def run(args: argparse.Namespace, template_dir: Path) -> int:
             for problem in checked.problems:
                 print(problem)
             return 2
-        argv = build_argv(agent_dir, args.model, prompt)
+        argv = build_argv(agent_dir, args.model, prompt, tools=args.tools)
         env = build_child_env()
-        completion = dispatch(argv, env, workspace)
+        completion = dispatch(
+            argv,
+            env,
+            cwd,
+            timeout=args.timeout,
+            max_turns=args.max_turns,
+        )
+        modified = git_modified_paths(cwd)
         if secret_in_streams(
             completion.stdout,
             completion.stderr,
@@ -474,10 +635,16 @@ def run(args: argparse.Namespace, template_dir: Path) -> int:
             cache_read_tokens=metrics.cache_read_tokens,
             cache_write_tokens=metrics.cache_write_tokens,
             total_tokens=metrics.total_tokens,
+            cost_usd=metrics.cost_usd,
+            tool_calls=metrics.tool_calls,
+            tool_errors=metrics.tool_errors,
             output_tok_per_s=metrics.output_tok_per_s,
             stop_reason=metrics.stop_reason,
             served_model=metrics.served_model,
             attached_assets=attached_assets,
+            tools=args.tools,
+            max_turns=args.max_turns,
+            files_modified=modified,
         )
         evidence = "".join(f"{json.dumps(event, sort_keys=True)}\n" for event in events)
         write_private(args.out / EVIDENCE_NAME, evidence)
@@ -498,6 +665,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", required=True)
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
+    parser.add_argument("--tools", default=DEFAULT_TOOLS)
+    parser.add_argument("--workspace", type=Path, default=None)
+    parser.add_argument("--timeout", type=int, default=0)
+    parser.add_argument("--max-turns", type=int, default=0)
     args = parser.parse_args(argv)
     template_dir = Path(__file__).resolve().parent / "agent"
     try:

@@ -66,16 +66,35 @@ The supervisor accepts these arguments.
 | `--model` | Model id sent to Pi. |
 | `--max-tokens` | Token limit written to the run config. Default is 32768. Must be at least 1. |
 | `--limit` | Maximum JSONL events written. Default is 50000. |
+| `--tools` | Tool allowlist, or `none` to disable all tools. Default is `none`. |
+| `--workspace` | Existing directory for the run. Default is an empty temporary directory. |
+| `--timeout` | Wall-time limit in seconds. Zero means no cap. Default is zero. |
+| `--max-turns` | Stop after this many turns. Zero means no cap. Default is zero. |
 
 Pi JSON mode emits one event per token delta, so long tasks need a high cap to retain the final answer.
 
-Each dispatch uses this exact argv shape.
+The value `none` sends `--no-tools` and `--no-builtin-tools` to Pi.
+The system prompt then tells the model that no tools are available.
+Any other value sends `--tools` with the value as an allowlist.
+The system prompt then tells the model to use the tools in the workspace.
+Both modes keep the same flags for sessions and config files.
+
+With `--workspace`, Pi runs from that directory instead of a temporary directory.
+The directory must exist before the run starts.
+Without `--workspace`, the supervisor creates an empty temporary directory.
+
+A positive `--timeout` kills the child after the limit.
+A positive `--max-turns` stops the child when that many `turn_end` events appear.
+The captured streams stay in the evidence files in both cases.
+The run status becomes `launch-timeout` or `turn-limit`.
+
+Each dispatch uses this argv shape.
 
 ```text
-pi --mode json --no-session --no-tools --no-builtin-tools --no-approve \
-   --no-context-files --no-mcp --no-prompt-templates \
-   --system-prompt SYSTEM_PROMPT --provider student --model MODEL \
-   --agent-dir DIR -- PROMPT
+pi --mode json --no-session --no-approve --no-context-files --no-mcp \
+   --no-prompt-templates --system-prompt SYSTEM_PROMPT --provider student \
+   --model MODEL --agent-dir DIR \
+   [--no-tools --no-builtin-tools | --tools TOOLS] -- PROMPT
 ```
 
 `--session-dir` is never used.
@@ -102,7 +121,8 @@ A symlink or an escaping path stops the run.
 The supervisor writes a fresh agent config for each run.
 It keeps the non-secret endpoint URL and model id from the arguments.
 It keeps the env reference in place of the key.
-Pi runs from an empty temporary workspace, never from the output folder.
+Pi runs from the workspace given by `--workspace`, or from an empty temporary directory.
+Pi never runs from the output folder.
 
 ## Environment variable names
 
@@ -150,9 +170,18 @@ The record never holds an env value or captured stderr text.
 | `output_tok_per_s` | Output tokens per second, or null. |
 | `stop_reason` | Stop reason from the last turn. |
 | `served_model` | Model name from the last turn. |
+| `cost_usd` | Sum of reported cost totals, rounded to six decimal places. |
+| `tool_calls` | Number of `toolCall` blocks in the turn events. |
+| `tool_errors` | Number of tool results with `isError` set. |
+| `tools` | Tool mode from the supervisor arguments. |
+| `max_turns` | Turn cap from the supervisor arguments. |
+| `files_modified` | Sorted paths that git reports as changed in the workspace. |
 
 Time to first delivery counts the first JSON event of type `message_update`, `turn_end` or `message_end`.
 Turn totals come from the `message.usage` object in each `turn_end` event.
+The cost total comes from `message.usage.cost.total` in each turn.
+The supervisor rounds the sum of those totals to six decimal places.
+`files_modified` is empty when the workspace has no git repository.
 
 ## Open risks
 

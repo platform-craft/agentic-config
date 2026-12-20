@@ -11,10 +11,13 @@ from unittest.mock import patch
 
 from launch import (
     DEFAULT_MAX_TOKENS,
-    DISPATCH_TIMEOUT_SECONDS,
+    DEFAULT_TOOLS,
+    NO_TOOLS_FLAGS,
     PI_ENV_NAME,
     PI_FLAGS,
+    POLL_SECONDS,
     SYSTEM_PROMPT,
+    TOOL_SYSTEM_PROMPT,
     Completion,
     attach_linked_assets,
     build_argv,
@@ -44,6 +47,10 @@ def arguments(
     task: Path,
     limit: int = 5,
     max_tokens: int = DEFAULT_MAX_TOKENS,
+    tools: str = DEFAULT_TOOLS,
+    workspace: Path | None = None,
+    timeout: int = 0,
+    max_turns: int = 0,
 ) -> SimpleNamespace:
     """Return the parsed-argument shape the supervisor expects."""
     return SimpleNamespace(
@@ -53,6 +60,10 @@ def arguments(
         model="student-model",
         limit=limit,
         max_tokens=max_tokens,
+        tools=tools,
+        workspace=workspace,
+        timeout=timeout,
+        max_turns=max_turns,
     )
 
 
@@ -64,27 +75,32 @@ class FakeProcess:
         stdout: str = "",
         stderr: str = "",
         returncode: int = 0,
-        timeout: bool = False,
+        timeout_calls: int = 0,
     ) -> None:
-        """Store the streams and the outcome the fake process reports."""
+        """Store the streams and the number of waits that time out."""
         self.stdout = iter(stdout.splitlines(keepends=True))
         self.stderr = iter(stderr.splitlines(keepends=True))
         self.returncode: int | None = None
         self.final_code = returncode
-        self.times_out = timeout
+        self.timeout_calls = timeout_calls
         self.wait_calls = 0
-        self.last_timeout: float | None = None
+        self.wait_timeouts: list[float | None] = []
         self.killed = False
+        self.terminated = False
 
     def wait(self, timeout: float | None = None) -> int:
-        """Return the final code, or raise once to simulate the deadline."""
+        """Return the final code, or raise while the scripted calls last."""
         self.wait_calls += 1
-        self.last_timeout = timeout
-        if self.times_out and self.wait_calls == 1:
+        self.wait_timeouts.append(timeout)
+        if self.wait_calls <= self.timeout_calls and not self.killed:
             command = "pi"
             raise subprocess.TimeoutExpired(command, timeout or 0)
-        self.returncode = self.final_code
+        self.returncode = -9 if self.killed else self.final_code
         return self.returncode
+
+    def terminate(self) -> None:
+        """Mark the process as politely stopped."""
+        self.terminated = True
 
     def kill(self) -> None:
         """Mark the process as killed and set its final code."""
@@ -105,6 +121,7 @@ class ArgvTest(unittest.TestCase):
             [
                 "pi",
                 *PI_FLAGS,
+                *NO_TOOLS_FLAGS,
                 "--system-prompt",
                 SYSTEM_PROMPT,
                 "--provider",
@@ -117,6 +134,29 @@ class ArgvTest(unittest.TestCase):
                 prompt,
             ],
         )
+
+    def test_build_argv_tool_modes(self) -> None:
+        """Text-only mode suppresses tools; tool mode sends an allowlist."""
+        plain = build_argv(Path("agent-dir"), "student-model", "Do the work.")
+        for flag in NO_TOOLS_FLAGS:
+            self.assertIn(flag, plain)
+        self.assertNotIn("--tools", plain)
+        self.assertEqual(plain[plain.index("--system-prompt") + 1], SYSTEM_PROMPT)
+        tooled = build_argv(
+            Path("agent-dir"),
+            "student-model",
+            "Do the work.",
+            tools="read,write,edit,bash",
+        )
+        for flag in NO_TOOLS_FLAGS:
+            self.assertNotIn(flag, tooled)
+        self.assertEqual(tooled[tooled.index("--tools") + 1], "read,write,edit,bash")
+        self.assertEqual(
+            tooled[tooled.index("--system-prompt") + 1],
+            TOOL_SYSTEM_PROMPT,
+        )
+        for flag in PI_FLAGS:
+            self.assertIn(flag, tooled)
 
     def test_no_session_directory_flag(self) -> None:
         """No session-dir flag appears anywhere in the argv."""
@@ -271,9 +311,41 @@ class MetricsTest(unittest.TestCase):
         """No turn_end event yields zero counts and no rate."""
         metrics = summarize_events([{"type": "message_update"}])
         self.assertEqual(metrics.turns, 0)
+        self.assertEqual(metrics.cost_usd, 0.0)
+        self.assertEqual(metrics.tool_calls, 0)
+        self.assertEqual(metrics.tool_errors, 0)
         self.assertIsNone(metrics.output_tok_per_s)
         self.assertIsNone(metrics.stop_reason)
         self.assertIsNone(metrics.served_model)
+
+    def test_summarize_events_costs_and_tool_activity(self) -> None:
+        """Cost, tool calls and tool errors sum across turn events."""
+        events: list[dict[str, object]] = [
+            {
+                "type": "turn_end",
+                "message": {
+                    "content": [
+                        {"type": "toolCall"},
+                        {"type": "toolCall"},
+                        {"type": "text"},
+                    ],
+                    "usage": {"cost": {"total": 0.0123456}},
+                },
+                "toolResults": [{"isError": True}, {"isError": False}],
+            },
+            {
+                "type": "turn_end",
+                "message": {
+                    "content": [{"type": "toolCall"}],
+                    "usage": {"cost": {"total": 0.0000004}},
+                },
+                "toolResults": [{"isError": True}],
+            },
+        ]
+        metrics = summarize_events(events)
+        self.assertEqual(metrics.cost_usd, 0.012346)
+        self.assertEqual(metrics.tool_calls, 3)
+        self.assertEqual(metrics.tool_errors, 2)
 
 
 class DispatchTest(unittest.TestCase):
@@ -291,7 +363,7 @@ class DispatchTest(unittest.TestCase):
         self.assertTrue(mocked.call_args.kwargs["text"])
         self.assertEqual(mocked.call_args.kwargs["encoding"], "utf-8")
         self.assertNotIn("shell", mocked.call_args.kwargs)
-        self.assertEqual(fake.last_timeout, DISPATCH_TIMEOUT_SECONDS)
+        self.assertEqual(fake.wait_timeouts, [POLL_SECONDS])
         self.assertEqual(completion.status, "completed")
         self.assertEqual(completion.stdout, '{"type": "turn_end"}\n')
         self.assertEqual(completion.stderr, "warn\n")
@@ -318,12 +390,35 @@ class DispatchTest(unittest.TestCase):
         self.assertIsNone(completion.ttft_ms)
 
     def test_dispatch_kills_process_at_deadline(self) -> None:
-        """A deadline kill yields the timeout status and no shell."""
-        fake = FakeProcess('{"type": "message_end"}\n', timeout=True)
+        """A positive deadline kill yields the timeout status and no shell."""
+        fake = FakeProcess('{"type": "message_end"}\n', timeout_calls=20)
         with patch("launch.subprocess.Popen", return_value=fake) as mocked:
-            completion = dispatch(["pi"], {}, Path("workspace"))
+            completion = dispatch(["pi"], {}, Path("workspace"), timeout=1)
         self.assertEqual(completion.status, "launch-timeout")
         self.assertTrue(fake.killed)
+        self.assertNotIn("shell", mocked.call_args.kwargs)
+
+    def test_dispatch_zero_timeout_has_no_deadline(self) -> None:
+        """A zero timeout polls a slow child without killing it."""
+        fake = FakeProcess('{"type": "message_update"}\n', timeout_calls=3)
+        with patch("launch.subprocess.Popen", return_value=fake):
+            completion = dispatch(["pi"], {}, Path("workspace"), timeout=0)
+        self.assertEqual(completion.status, "completed")
+        self.assertFalse(fake.killed)
+        self.assertGreaterEqual(fake.wait_calls, 4)
+        self.assertEqual(set(fake.wait_timeouts), {POLL_SECONDS})
+
+    def test_dispatch_enforces_max_turns_live(self) -> None:
+        """The second turn_end stops the child and keeps captured streams."""
+        turns = "".join('{"type": "turn_end"}\n' for _ in range(3))
+        fake = FakeProcess(f'{{"type": "message_update"}}\n{turns}', "warn\n")
+        with patch("launch.subprocess.Popen", return_value=fake) as mocked:
+            completion = dispatch(["pi"], {}, Path("workspace"), max_turns=2)
+        self.assertEqual(completion.status, "turn-limit")
+        self.assertTrue(fake.terminated)
+        self.assertFalse(fake.killed)
+        self.assertEqual(completion.stdout.count('"type": "turn_end"'), 2)
+        self.assertEqual(completion.stderr, "warn\n")
         self.assertNotIn("shell", mocked.call_args.kwargs)
 
     def test_dispatch_reports_launch_failure(self) -> None:
@@ -412,9 +507,12 @@ class RunTest(unittest.TestCase):
                 argv: list[str],
                 env: dict[str, str],
                 cwd: Path,
+                timeout: int = 0,
+                max_turns: int = 0,
             ) -> Completion:
                 """Capture the argv and cwd, then return the stub completion."""
                 self.assertIn(PI_ENV_NAME, env)
+                self.assertEqual((timeout, max_turns), (0, 0))
                 seen.append((argv, cwd))
                 return done
 
@@ -442,6 +540,65 @@ class RunTest(unittest.TestCase):
         self.assertEqual(metadata["served_model"], "student-model")
         self.assertIn("### Attachment: assets/code-pack.md", argv[-1])
         self.assertIn(SYSTEM_PROMPT, argv)
+
+    def test_run_records_workspace_changes_and_tool_mode(self) -> None:
+        """A workspace git repo yields sorted paths and tool settings."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            task = root / "task.md"
+            task.write_text(TASK, encoding="utf-8")
+            workspace = root / "workspace"
+            workspace.mkdir()
+            subprocess.run(["git", "init", "-q", str(workspace)], check=True)
+            (workspace / "b.txt").write_text("b\n", encoding="utf-8")
+            (workspace / "a.txt").write_text("a\n", encoding="utf-8")
+            out = root / "out"
+            done = Completion('{"type": "ok"}\n', "", 0, "completed")
+            seen: list[Path] = []
+
+            def fake_dispatch(
+                argv: list[str],
+                _env: dict[str, str],
+                cwd: Path,
+                timeout: int = 0,
+                max_turns: int = 0,
+            ) -> Completion:
+                """Capture the workspace cwd and return the stub completion."""
+                self.assertEqual((timeout, max_turns), (0, 7))
+                self.assertEqual(argv[argv.index("--tools") + 1], "read,bash")
+                seen.append(cwd)
+                return done
+
+            args = arguments(
+                out,
+                task,
+                tools="read,bash",
+                workspace=workspace,
+                max_turns=7,
+            )
+            with patch("launch.dispatch", side_effect=fake_dispatch):
+                code = run(args, TEMPLATE_DIR)
+            metadata = json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual(code, 0)
+        self.assertEqual(seen, [workspace.resolve()])
+        self.assertEqual(metadata["files_modified"], ["a.txt", "b.txt"])
+        self.assertEqual(metadata["tools"], "read,bash")
+        self.assertEqual(metadata["max_turns"], 7)
+
+    def test_run_rejects_missing_workspace(self) -> None:
+        """A workspace path that is not a directory stops before dispatch."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            task = root / "task.md"
+            task.write_text(TASK, encoding="utf-8")
+            out = root / "out"
+            with patch("launch.dispatch") as mocked:
+                code = run(
+                    arguments(out, task, workspace=root / "absent"),
+                    TEMPLATE_DIR,
+                )
+                mocked.assert_not_called()
+        self.assertEqual(code, 2)
 
     def test_run_refuses_to_write_on_secret_in_stream(self) -> None:
         """A secret in either captured stream stops all persistence."""
