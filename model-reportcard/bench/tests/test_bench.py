@@ -3,8 +3,10 @@
 import json
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import bench
 
@@ -14,6 +16,7 @@ def make_task(root: Path, name: str, **overrides: object) -> Path:
     task_dir = root / name
     (task_dir / "workspace").mkdir(parents=True)
     (task_dir / "hidden").mkdir()
+    (task_dir / "workspace" / "seed.txt").write_text("seed\n", encoding="utf-8")
     (task_dir / "prompt.md").write_text(
         "## Candidate\n\nFix the seed.\n",
         encoding="utf-8",
@@ -151,6 +154,280 @@ class GitDetectionTests(unittest.TestCase):
             (root / "new.txt").write_text("new\n", encoding="utf-8")
             actual = bench.modified_paths(root)
         self.assertEqual(actual, ("new.txt", "tracked.txt"))
+
+
+class SeedFailureThresholdTests(unittest.TestCase):
+    """Cover task-specific hidden-failure thresholds."""
+
+    def test_task_can_lower_min_seed_failures(self) -> None:
+        """A task with one aggregate gate can declare a threshold of one."""
+        with tempfile.TemporaryDirectory(prefix="bench-threshold-") as temp:
+            root = Path(temp)
+            make_task(root, "jmh", min_seed_failures=1)
+            task = bench.discover_tasks(root)[0]
+        self.assertEqual(task.min_seed_failures, 1)
+        self.assertFalse(bench.seed_verdict(False, True, 0, 1))
+        self.assertTrue(bench.seed_verdict(False, True, 0, 1, task.min_seed_failures))
+
+    def test_min_seed_failures_must_be_positive(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="bench-threshold-") as temp:
+            root = Path(temp)
+            make_task(root, "bad", min_seed_failures=0)
+            with self.assertRaises(ValueError):
+                bench.discover_tasks(root)
+
+
+class SelectionAndBatchTests(unittest.TestCase):
+    """Cover named task selection and the parallel batch summary."""
+
+    def test_tasks_selects_named_tasks_in_requested_order(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="bench-selection-") as temp:
+            root = Path(temp)
+            make_task(root, "beta")
+            make_task(root, "alpha")
+            make_task(root, "gamma")
+            seen: list[str] = []
+
+            def fake_evaluate(
+                task: bench.TaskSpec,
+                _out: Path,
+                _settings: bench.RunSettings,
+                max_iters: int = 1,
+            ) -> dict[str, object]:
+                seen.append(task.name)
+                return {"task": task.name, "iters": max_iters}
+
+            with (
+                patch.object(bench, "TASKS_ROOT", root),
+                patch.object(bench, "evaluate_task", fake_evaluate),
+            ):
+                code = bench.main(
+                    [
+                        "--tasks",
+                        "beta, alpha",
+                        "--out",
+                        str(root / "out"),
+                        "--base-url",
+                        "http://example.invalid",
+                        "--model",
+                        "test-model",
+                    ],
+                )
+        self.assertEqual(code, 0)
+        self.assertEqual(seen, ["beta", "alpha"])
+
+    def test_parallel_batch_summary_records_concurrency(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="bench-parallel-") as temp:
+            root = Path(temp)
+            make_task(root, "beta")
+            make_task(root, "alpha")
+            barrier = threading.Barrier(2, timeout=5)
+            seen: list[str] = []
+            lock = threading.Lock()
+
+            def fake_evaluate(
+                task: bench.TaskSpec,
+                _out: Path,
+                _settings: bench.RunSettings,
+                _max_iters: int = 1,
+            ) -> dict[str, object]:
+                barrier.wait()
+                with lock:
+                    seen.append(task.name)
+                return {
+                    "task": task.name,
+                    "compiles": True,
+                    "hidden_passed": 2,
+                    "hidden_total": 2,
+                    "auto_score": 1.0,
+                    "iters": 1,
+                    "launch_exit_code": 0,
+                }
+
+            out = root / "out"
+            with (
+                patch.object(bench, "TASKS_ROOT", root),
+                patch.object(bench, "evaluate_task", fake_evaluate),
+            ):
+                code = bench.main(
+                    [
+                        "--all",
+                        "--parallel",
+                        "2",
+                        "--out",
+                        str(out),
+                        "--base-url",
+                        "http://example.invalid",
+                        "--model",
+                        "test-model",
+                    ],
+                )
+            batch_path = out / "batch.json"
+            batch = json.loads(batch_path.read_text(encoding="utf-8"))
+            mode = batch_path.stat().st_mode & 0o777
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(seen), ["alpha", "beta"])
+        self.assertEqual(mode, 0o600)
+        self.assertEqual(batch["concurrency"], 2)
+        self.assertIn("started_utc", batch)
+        self.assertIn("finished_utc", batch)
+        self.assertGreaterEqual(batch["batch_minutes"], 0.0)
+        self.assertEqual(
+            [summary["task"] for summary in batch["tasks"]],
+            ["alpha", "beta"],
+        )
+        self.assertTrue(all(summary["iters"] == 1 for summary in batch["tasks"]))
+
+    def test_parallel_and_max_iters_reject_zero(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="bench-zero-") as temp:
+            out = Path(temp) / "out"
+            for flag in ("--parallel", "--max-iters"):
+                with self.subTest(flag=flag), self.assertRaises(SystemExit):
+                    bench.main(
+                        [
+                            "--all",
+                            flag,
+                            "0",
+                            "--out",
+                            str(out),
+                            "--base-url",
+                            "http://example.invalid",
+                            "--model",
+                            "test-model",
+                        ],
+                    )
+
+
+class RepairLoopTests(unittest.TestCase):
+    """Cover repair feedback without launching Pi or leaking hidden files."""
+
+    def test_repair_prompt_has_no_hidden_source(self) -> None:
+        hidden_marker = "SECRET_HIDDEN_SOURCE_MARKER"
+        with tempfile.TemporaryDirectory(prefix="bench-repair-") as temp:
+            root = Path(temp)
+            task_dir = make_task(root, "repair")
+            (task_dir / "hidden" / "HiddenTest.py").write_text(
+                f"print({hidden_marker!r})\n"
+                "print('CHECK speedup FAIL')\n"
+                "print('CHECK sanity PASS')\n",
+                encoding="utf-8",
+            )
+            task = bench.load_task(task_dir)
+            settings = bench.RunSettings(
+                base_url="http://example.invalid",
+                model="test-model",
+                max_turns=None,
+                max_tokens=100,
+            )
+            prompts: list[str] = []
+            launch_count = [0]
+            hidden_count = [0]
+
+            def fake_launch(
+                task_spec: bench.TaskSpec,
+                workspace: Path,
+                run_out: Path,
+                _run_settings: bench.RunSettings,
+                prompt_path: Path | None = None,
+            ) -> int:
+                launch_count[0] += 1
+                self.assertFalse((workspace / "test" / "HiddenTest.py").exists())
+                if prompt_path is not None:
+                    prompts.append(prompt_path.read_text(encoding="utf-8"))
+                metadata = {
+                    "task": task_spec.name,
+                    "started_utc": f"start-{launch_count[0]}",
+                    "finished_utc": f"end-{launch_count[0]}",
+                    "elapsed_ms": launch_count[0] * 100,
+                    "turns": launch_count[0],
+                    "tool_calls": launch_count[0] + 1,
+                    "tool_errors": 1 if launch_count[0] == 1 else 0,
+                    "output_tokens": launch_count[0] * 10,
+                    "reasoning_tokens": launch_count[0] * 2,
+                    "cost_usd": launch_count[0] / 10,
+                }
+                bench.write_private(
+                    run_out / "metadata.json",
+                    f"{json.dumps(metadata)}\n",
+                )
+                bench.write_private(run_out / "evidence.jsonl", "{}\n")
+                return 0
+
+            def fake_eval(
+                _shell: str,
+                workspace: Path,
+                command: str,
+            ) -> tuple[int, str]:
+                candidate = workspace.parent / "workspace"
+                self.assertFalse((candidate / "test" / "HiddenTest.py").exists())
+                self.assertTrue((workspace / "test" / "HiddenTest.py").exists())
+                if command == task.build_cmd:
+                    return 0, ""
+                hidden_count[0] += 1
+                if hidden_count[0] == 1:
+                    return 0, "CHECK speedup FAIL\nCHECK sanity PASS\n"
+                return 0, "CHECK speedup PASS\nCHECK sanity PASS\n"
+
+            out = root / "out"
+            with (
+                patch.object(bench, "run_launch", fake_launch),
+                patch.object(bench, "run_eval", fake_eval),
+            ):
+                record = bench.evaluate_task(task, out, settings, max_iters=3)
+            run_out = out / task.name
+            eval_record = json.loads(
+                (run_out / "eval.json").read_text(encoding="utf-8"),
+            )
+            metadata = json.loads(
+                (run_out / "metadata.json").read_text(encoding="utf-8"),
+            )
+            evidence = (run_out / "evidence.jsonl").read_text(encoding="utf-8")
+            per_iteration = tuple(
+                (run_out / f"iter-{number}" / name).is_file()
+                for number in (1, 2)
+                for name in ("metadata.json", "evidence.jsonl")
+            )
+        self.assertEqual(launch_count[0], 2)
+        self.assertEqual(len(prompts), 1)
+        self.assertIn("compiles: PASS", prompts[0])
+        self.assertIn("- speedup", prompts[0])
+        self.assertNotIn("sanity", prompts[0])
+        self.assertNotIn("CHECK", prompts[0])
+        self.assertNotIn(hidden_marker, prompts[0])
+        self.assertEqual(record["iters"], 2)
+        self.assertEqual(
+            record["iteration_history"],
+            [
+                {
+                    "iter": 1,
+                    "compiles": True,
+                    "hidden_passed": 1,
+                    "hidden_total": 2,
+                    "auto_score": 0.5,
+                },
+                {
+                    "iter": 2,
+                    "compiles": True,
+                    "hidden_passed": 2,
+                    "hidden_total": 2,
+                    "auto_score": 1.0,
+                },
+            ],
+        )
+        self.assertEqual(eval_record["iters"], 2)
+        self.assertEqual(eval_record["iteration_history"], record["iteration_history"])
+        self.assertEqual(metadata["iters"], 2)
+        self.assertEqual(metadata["started_utc"], "start-1")
+        self.assertEqual(metadata["finished_utc"], "end-2")
+        self.assertEqual(metadata["elapsed_ms"], 300)
+        self.assertEqual(metadata["turns"], 3)
+        self.assertEqual(metadata["tool_calls"], 5)
+        self.assertEqual(metadata["tool_errors"], 1)
+        self.assertEqual(metadata["output_tokens"], 30)
+        self.assertEqual(metadata["reasoning_tokens"], 6)
+        self.assertAlmostEqual(metadata["cost_usd"], 0.3)
+        self.assertTrue(all(per_iteration))
+        self.assertEqual(evidence, "{}\n{}\n")
 
 
 if __name__ == "__main__":

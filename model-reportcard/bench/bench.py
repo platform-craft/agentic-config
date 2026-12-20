@@ -1,6 +1,7 @@
 """Run agentic benchmark tasks and grade hidden checks with stdlib only."""
 
 import argparse
+import concurrent.futures
 import json
 import os
 import re
@@ -9,7 +10,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 BENCH_ROOT = Path(__file__).resolve().parent
@@ -43,6 +46,7 @@ class TaskSpec:
     hidden_cmd: str
     hidden_files: tuple[tuple[str, str], ...]
     read_only: bool
+    min_seed_failures: int
 
 
 @dataclass(frozen=True)
@@ -83,6 +87,13 @@ def config_int(config: dict[str, object], key: str) -> int:
         message = f"task.json key {key!r} must be a positive integer"
         raise ValueError(message)
     return value
+
+
+def config_optional_int(config: dict[str, object], key: str, default: int) -> int:
+    """Return an optional positive integer setting, defaulting when absent."""
+    if key not in config:
+        return default
+    return config_int(config, key)
 
 
 def config_bool(config: dict[str, object], key: str) -> bool:
@@ -143,6 +154,11 @@ def load_task(directory: Path) -> TaskSpec:
         hidden_cmd=config_string(config, "hidden_cmd"),
         hidden_files=config_hidden_files(config, directory),
         read_only=config_bool(config, "read_only"),
+        min_seed_failures=config_optional_int(
+            config,
+            "min_seed_failures",
+            MIN_SEED_FAILURES,
+        ),
     )
 
 
@@ -267,8 +283,10 @@ def run_launch(
     workspace: Path,
     run_out: Path,
     settings: RunSettings,
+    prompt_path: Path | None = None,
 ) -> int:
     """Dispatch one task through Pi with the parent environment inherited."""
+    prompt = task.directory / "prompt.md" if prompt_path is None else prompt_path
     turns = task.max_turns if settings.max_turns is None else settings.max_turns
     argv = [
         "nix",
@@ -278,7 +296,7 @@ def run_launch(
         "python3",
         str(LAUNCH_SCRIPT),
         "--task",
-        str(task.directory / "prompt.md"),
+        str(prompt),
         "--out",
         str(run_out),
         "--base-url",
@@ -343,36 +361,145 @@ def build_record(
     }
 
 
+def utc_stamp() -> str:
+    """Return the current UTC time as an ISO-8601 string ending in Z."""
+    return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def metadata_number(value: object) -> int | float:
+    """Return one numeric metadata value, or zero when it is absent."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return value
+
+
+def read_metadata(path: Path) -> dict[str, object]:
+    """Return one per-iteration metadata object, or an empty object."""
+    if not path.is_file():
+        return {}
+    raw: object = json.loads(path.read_text(encoding="utf-8"))
+    return raw if isinstance(raw, dict) else {}
+
+
+def aggregate_metadata(
+    records: tuple[dict[str, object], ...],
+    iters: int,
+) -> dict[str, object]:
+    """Return final-run metadata with cumulative supervisor totals."""
+    if not records:
+        return {"iters": iters}
+    aggregated = dict(records[-1])
+    for key in (
+        "elapsed_ms",
+        "turns",
+        "tool_calls",
+        "tool_errors",
+        "output_tokens",
+        "reasoning_tokens",
+        "cost_usd",
+    ):
+        aggregated[key] = sum(metadata_number(record.get(key)) for record in records)
+    aggregated["started_utc"] = records[0].get("started_utc", "")
+    aggregated["finished_utc"] = records[-1].get("finished_utc", "")
+    aggregated["iters"] = iters
+    return aggregated
+
+
+def repair_prompt_text(compiles: bool, failing_checks: tuple[str, ...]) -> str:
+    """Return a repair prompt with only build status and failing check names."""
+    lines = ["## Candidate", "", f"compiles: {'PASS' if compiles else 'FAIL'}"]
+    if failing_checks:
+        lines.extend(("", "failing checks:"))
+        lines.extend(f"- {name}" for name in failing_checks)
+    return "\n".join(lines) + "\n"
+
+
 def evaluate_task(
     task: TaskSpec,
     out: Path,
     settings: RunSettings,
+    max_iters: int = 1,
 ) -> dict[str, object]:
-    """Run one task end to end and persist its evaluation record."""
+    """Run one task with optional repair iterations and persist its record."""
     run_out = (out / task.name).resolve()
     run_out.mkdir(parents=True, exist_ok=True, mode=PRIVATE_DIR_MODE)
+    history: list[dict[str, object]] = []
+    metadata_records: list[dict[str, object]] = []
+    evidence_chunks: list[str] = []
+    compiles = False
+    failing_checks: tuple[str, ...] = ()
+    launch_code = 1
     with tempfile.TemporaryDirectory(prefix="bench-run-") as temp:
-        workspace = prepare_workspace(task, Path(temp))
-        launch_code = run_launch(task, workspace, run_out, settings)
-        print(f"bench: {task.name} launch exit {launch_code}")
-        files_modified = modified_paths(workspace)
-        no_patch = not files_modified
-        copy_hidden_files(task, workspace)
-        build_exit_code, _ = run_eval(task.shell, workspace, task.build_cmd)
-        hidden_exit_code, hidden_stdout = run_eval(
-            task.shell,
-            workspace,
-            task.hidden_cmd,
-        )
-    checks = parse_checks(hidden_stdout)
-    record = build_record(
-        task,
-        files_modified,
-        no_patch,
-        build_exit_code,
-        hidden_exit_code,
-        checks,
+        temp_root = Path(temp)
+        workspace = prepare_workspace(task, temp_root)
+        for iteration in range(1, max_iters + 1):
+            prompt_path: Path | None = None
+            if iteration > 1:
+                prompt_path = temp_root / f"repair-{iteration}.md"
+                prompt_path.write_text(
+                    repair_prompt_text(compiles, failing_checks),
+                    encoding="utf-8",
+                )
+            iter_out = run_out / f"iter-{iteration}"
+            iter_out.mkdir(parents=True, exist_ok=True, mode=PRIVATE_DIR_MODE)
+            launch_code = run_launch(
+                task,
+                workspace,
+                iter_out,
+                settings,
+                prompt_path,
+            )
+            print(f"bench: {task.name} iter {iteration} launch exit {launch_code}")
+            files_modified = modified_paths(workspace)
+            no_patch = not files_modified
+            eval_workspace = temp_root / f"eval-{iteration}"
+            shutil.copytree(workspace, eval_workspace)
+            copy_hidden_files(task, eval_workspace)
+            build_exit_code, _ = run_eval(task.shell, eval_workspace, task.build_cmd)
+            hidden_exit_code, hidden_stdout = run_eval(
+                task.shell,
+                eval_workspace,
+                task.hidden_cmd,
+            )
+            checks = parse_checks(hidden_stdout)
+            passed, total, score = summarize_checks(checks)
+            compiles = build_exit_code == 0
+            failing_checks = tuple(
+                sorted(name for name, ok in checks.items() if not ok),
+            )
+            history.append(
+                {
+                    "iter": iteration,
+                    "compiles": compiles,
+                    "hidden_passed": passed,
+                    "hidden_total": total,
+                    "auto_score": score,
+                },
+            )
+            metadata_records.append(read_metadata(iter_out / "metadata.json"))
+            evidence_path = iter_out / "evidence.jsonl"
+            if evidence_path.is_file():
+                evidence_chunks.append(evidence_path.read_text(encoding="utf-8"))
+            record = build_record(
+                task,
+                files_modified,
+                no_patch,
+                build_exit_code,
+                hidden_exit_code,
+                checks,
+            )
+            solved = compiles and passed == total
+            if solved or task.read_only or iteration == max_iters:
+                break
+    record["iters"] = iteration
+    record["iteration_history"] = history
+    record["launch_exit_code"] = launch_code
+    aggregated = aggregate_metadata(tuple(metadata_records), iteration)
+    write_private(
+        run_out / "metadata.json",
+        f"{json.dumps(aggregated, sort_keys=True)}\n",
     )
+    write_private(run_out / "evidence.jsonl", "".join(evidence_chunks))
     write_private(run_out / "eval.json", f"{json.dumps(record, sort_keys=True)}\n")
     print(
         f"bench: {task.name} checks {record['hidden_passed']}/{record['hidden_total']} score {record['auto_score']}",
@@ -385,6 +512,7 @@ def seed_verdict(
     compiles: bool,
     hidden_exit_code: int,
     failed_checks: int,
+    min_seed_failures: int = MIN_SEED_FAILURES,
 ) -> bool:
     """Return whether one seed meets its task's verification rule."""
     if not compiles or hidden_exit_code != 0:
@@ -392,7 +520,7 @@ def seed_verdict(
     if read_only:
         # A read-only audit seed must keep every workspace integrity check green.
         return failed_checks == 0
-    return failed_checks >= MIN_SEED_FAILURES
+    return failed_checks >= min_seed_failures
 
 
 def verify_seed(task: TaskSpec) -> SeedResult:
@@ -420,6 +548,7 @@ def verify_seed(task: TaskSpec) -> SeedResult:
             build_exit_code == 0,
             hidden_exit_code,
             failed,
+            task.min_seed_failures,
         ),
     )
 
@@ -439,14 +568,34 @@ def verify_all(tasks: tuple[TaskSpec, ...]) -> int:
     return 0 if all_ok else 1
 
 
+def parse_task_names(text: str) -> tuple[str, ...]:
+    """Return unique non-empty task names from one comma-separated value."""
+    names = tuple(
+        dict.fromkeys(part.strip() for part in text.split(",") if part.strip()),
+    )
+    if not names:
+        message = "--tasks needs at least one task name"
+        raise ValueError(message)
+    return names
+
+
 def select_tasks(
     tasks: tuple[TaskSpec, ...],
     name: str | None,
     all_tasks: bool,
+    names: str | None = None,
 ) -> tuple[TaskSpec, ...]:
     """Return the requested task subset."""
     if all_tasks:
         return tasks
+    if names is not None:
+        requested = parse_task_names(names)
+        by_name = {task.name: task for task in tasks}
+        unknown = tuple(item for item in requested if item not in by_name)
+        if unknown:
+            message = f"unknown task: {', '.join(unknown)}"
+            raise ValueError(message)
+        return tuple(by_name[item] for item in requested)
     selected = tuple(task for task in tasks if task.name == name)
     if not selected:
         message = f"unknown task: {name}"
@@ -454,11 +603,30 @@ def select_tasks(
     return selected
 
 
+def run_selected(
+    tasks: tuple[TaskSpec, ...],
+    out: Path,
+    settings: RunSettings,
+    parallel: int,
+    max_iters: int,
+) -> tuple[dict[str, object], ...]:
+    """Run selected tasks serially or in a bounded thread pool."""
+    if parallel == 1:
+        return tuple(evaluate_task(task, out, settings, max_iters) for task in tasks)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=parallel) as executor:
+        futures = [
+            executor.submit(evaluate_task, task, out, settings, max_iters)
+            for task in tasks
+        ]
+        return tuple(future.result() for future in futures)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Return the benchmark command-line parser."""
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--task", metavar="NAME")
+    mode.add_argument("--tasks", metavar="NAMES")
     mode.add_argument("--all", action="store_true")
     mode.add_argument("--verify-seeds", action="store_true")
     parser.add_argument("--out", type=Path)
@@ -466,6 +634,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model")
     parser.add_argument("--max-turns", type=int)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
+    parser.add_argument("--parallel", type=int, default=1)
+    parser.add_argument("--max-iters", type=int, default=1)
     return parser
 
 
@@ -473,20 +643,60 @@ def main(argv: list[str] | None = None) -> int:
     """Parse arguments and run one benchmark mode."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.parallel < 1:
+        parser.error("--parallel must be an integer of at least one")
+    if args.max_iters < 1:
+        parser.error("--max-iters must be an integer of at least one")
     tasks = discover_tasks(TASKS_ROOT)
     if args.verify_seeds:
         return verify_all(tasks)
     if args.out is None or not args.base_url or not args.model:
         parser.error("--out, --base-url and --model are required for task runs")
-    selected = select_tasks(tasks, args.task, args.all)
+    try:
+        selected = select_tasks(tasks, args.task, args.all, args.tasks)
+    except ValueError as exc:
+        parser.error(str(exc))
     settings = RunSettings(
         base_url=args.base_url,
         model=args.model,
         max_turns=args.max_turns,
         max_tokens=args.max_tokens,
     )
-    for task in selected:
-        evaluate_task(task, args.out, settings)
+    args.out.mkdir(parents=True, exist_ok=True, mode=PRIVATE_DIR_MODE)
+    started_utc = utc_stamp()
+    started_clock = time.monotonic()
+    records = run_selected(
+        selected,
+        args.out,
+        settings,
+        args.parallel,
+        args.max_iters,
+    )
+    finished_utc = utc_stamp()
+    batch_minutes = round((time.monotonic() - started_clock) / 60, SCORE_DIGITS)
+    summaries = [
+        {
+            key: record.get(key)
+            for key in (
+                "task",
+                "compiles",
+                "hidden_passed",
+                "hidden_total",
+                "auto_score",
+                "iters",
+                "launch_exit_code",
+            )
+        }
+        for record in records
+    ]
+    batch = {
+        "concurrency": args.parallel,
+        "started_utc": started_utc,
+        "finished_utc": finished_utc,
+        "batch_minutes": batch_minutes,
+        "tasks": summaries,
+    }
+    write_private(args.out / "batch.json", f"{json.dumps(batch, sort_keys=True)}\n")
     return 0
 
 

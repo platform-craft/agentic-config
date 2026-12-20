@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "aa-agentperf-local": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797575367,
+        "narHash": "sha256-uhVli1OnZ57WtwE1cELidS3V33cK2TpYfyVFLWALlN8=",
+        "owner": "ArtificialAnalysis",
+        "repo": "aa-agentperf-local",
+        "rev": "f1530bbdfdc16dba58de0abe0ef8cba95b1a840d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ArtificialAnalysis",
+        "repo": "aa-agentperf-local",
+        "rev": "f1530bbdfdc16dba58de0abe0ef8cba95b1a840d",
+        "type": "github"
+      }
+    },
     "betterbench": {
       "flake": false,
       "locked": {
@@ -14,6 +31,23 @@
         "owner": "GGZ14",
         "repo": "BetterBench",
         "rev": "a8269df081461ad1eb520660bbeaf259850614ca",
+        "type": "github"
+      }
+    },
+    "local-llm-benchmark": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797702481,
+        "narHash": "sha256-NUyofbSXSoZMfNt/uf7nqn7FV+7cGrA3ElzSvpm3erM=",
+        "owner": "wonderrico",
+        "repo": "local_llm_benchmark",
+        "rev": "1d2630ebf357bbaaed36e360aa98928a81e3510e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "wonderrico",
+        "repo": "local_llm_benchmark",
+        "rev": "1d2630ebf357bbaaed36e360aa98928a81e3510e",
         "type": "github"
       }
     },
@@ -85,6 +119,23 @@
         "type": "github"
       }
     },
+    "polyglot-benchmark": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1734904030,
+        "narHash": "sha256-r5+ihUgXGygoheBiWDbldyt7Yus3OBxoXc48pwJf5Sw=",
+        "owner": "Aider-AI",
+        "repo": "polyglot-benchmark",
+        "rev": "7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Aider-AI",
+        "repo": "polyglot-benchmark",
+        "rev": "7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f",
+        "type": "github"
+      }
+    },
     "qualitybench": {
       "flake": false,
       "locked": {
@@ -102,12 +153,33 @@
         "type": "github"
       }
     },
+    "repoagentbench": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1777530461,
+        "narHash": "sha256-A294Moa4i/h2My9yxnoRXwpeGXzc8w2SywoQBl7aE6M=",
+        "owner": "HumphreySun98",
+        "repo": "repoagentbench",
+        "rev": "133e58416f7a6ff29fbd78de47477c90dc9974ee",
+        "type": "github"
+      },
+      "original": {
+        "owner": "HumphreySun98",
+        "repo": "repoagentbench",
+        "rev": "133e58416f7a6ff29fbd78de47477c90dc9974ee",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
+        "aa-agentperf-local": "aa-agentperf-local",
         "betterbench": "betterbench",
+        "local-llm-benchmark": "local-llm-benchmark",
         "nixpkgs": "nixpkgs",
         "pi": "pi",
-        "qualitybench": "qualitybench"
+        "polyglot-benchmark": "polyglot-benchmark",
+        "qualitybench": "qualitybench",
+        "repoagentbench": "repoagentbench"
       }
     }
   },

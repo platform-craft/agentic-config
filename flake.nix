@@ -10,14 +10,34 @@
     url = "github:launch80/QualityBench/8d23e2f45e99b9b62391d862d296dd82a913a5c0";
     flake = false;
   };
+  inputs."aa-agentperf-local" = {
+    url = "github:ArtificialAnalysis/aa-agentperf-local/f1530bbdfdc16dba58de0abe0ef8cba95b1a840d";
+    flake = false;
+  };
+  inputs.repoagentbench = {
+    url = "github:HumphreySun98/repoagentbench/133e58416f7a6ff29fbd78de47477c90dc9974ee";
+    flake = false;
+  };
+  inputs."polyglot-benchmark" = {
+    url = "github:Aider-AI/polyglot-benchmark/7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f";
+    flake = false;
+  };
+  inputs."local-llm-benchmark" = {
+    url = "github:wonderrico/local_llm_benchmark/1d2630ebf357bbaaed36e360aa98928a81e3510e";
+    flake = false;
+  };
   # Pinned upstream Pi CLI: development and build tooling, never a runtime dependency.
   inputs.pi = {
     url = "github:earendil-works/pi/v1.10.0";
     flake = true;
   };
 
-  outputs = { self, nixpkgs, betterbench, qualitybench, pi }:
+  outputs = { self, nixpkgs, betterbench, qualitybench, pi, ... }@inputs:
     let
+      aaAgentPerfLocal = inputs."aa-agentperf-local";
+      repoAgentBench = inputs.repoagentbench;
+      polyglotBenchmark = inputs."polyglot-benchmark";
+      localLlmBenchmark = inputs."local-llm-benchmark";
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       # One package source: nixpkgs extended with overlays.default feeds packages and both dev shells alike.
       forAll = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; overlays = [ self.overlays.default ]; }));
@@ -59,6 +79,10 @@
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           BETTERBENCH_NO_UPDATE_CHECK = "1";
+          BENCH_AA_AGENTPERF_SRC = "${aaAgentPerfLocal}";
+          BENCH_REPOAGENTBENCH_SRC = "${repoAgentBench}";
+          BENCH_POLYGLOT_SRC = "${polyglotBenchmark}";
+          BENCH_LOCAL_LLM_SRC = "${localLlmBenchmark}";
           # The package as consumers get it, built from this tree on each shell entry.
           packages =
             let
@@ -103,6 +127,52 @@
           packages = [
             pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
             pkgs.python3 pkgs.git
+          ];
+        };
+        bench-ocaml = pkgs.mkShell {
+          packages = [
+            pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
+            pkgs.python3 pkgs.git pkgs.ocaml pkgs.dune_3
+          ];
+        };
+        bench-lean = pkgs.mkShell {
+          packages = [
+            pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
+            pkgs.python3 pkgs.git pkgs.lean4
+          ];
+        };
+        bench-jmh = pkgs.mkShell {
+          JMH_CLASSPATH = pkgs.lib.concatStringsSep ":" [
+            (pkgs.fetchurl {
+              url = "https://repo1.maven.org/maven2/org/openjdk/jmh/jmh-core/1.37/jmh-core-1.37.jar";
+              sha256 = "sha256-3A6vK78ANqcLYHmMeF1uA6na8GtouO2w8bqes0IbrrM=";
+            })
+            (pkgs.fetchurl {
+              url = "https://repo1.maven.org/maven2/org/openjdk/jmh/jmh-generator-annprocess/1.37/jmh-generator-annprocess-1.37.jar";
+              sha256 = "sha256-alYEtbgE4NrKEUXfEHdgkyFodzSotJOH5J8QVXwYbHc=";
+            })
+            (pkgs.fetchurl {
+              url = "https://repo1.maven.org/maven2/net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar";
+              sha256 = "sha256-3ybMWPI19HfbB/dTulo6skPr5Xidn4ns9o3WLqmmbCg=";
+            })
+            (pkgs.fetchurl {
+              url = "https://repo1.maven.org/maven2/org/apache/commons/commons-math3/3.6.1/commons-math3-3.6.1.jar";
+              sha256 = "sha256-HlbXsFjSi2Wr0la4RY44hbZ0wdWI+kPNfRy7nH7yswg=";
+            })
+          ];
+          packages = [
+            pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
+            pkgs.python3 pkgs.git pkgs.jdk21_headless pkgs.kotlin
+          ];
+        };
+        bench-external = pkgs.mkShell {
+          BENCH_AA_AGENTPERF_SRC = "${aaAgentPerfLocal}";
+          BENCH_REPOAGENTBENCH_SRC = "${repoAgentBench}";
+          BENCH_POLYGLOT_SRC = "${polyglotBenchmark}";
+          BENCH_LOCAL_LLM_SRC = "${localLlmBenchmark}";
+          packages = [
+            pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
+            pkgs.python3 pkgs.git pkgs.rustc pkgs.cargo pkgs.uv pkgs.docker-client
           ];
         };
       });
