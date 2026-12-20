@@ -19,10 +19,10 @@ REPO_ROOT = BENCH_ROOT.parent.parent
 DEFAULT_MAX_TOKENS = 32768
 EVAL_TIMEOUT_SECONDS = 120
 GIT_TIMEOUT_SECONDS = 30
-LAUNCH_TIMEOUT_SECONDS = 1800
 SCORE_DIGITS = 4
 MIN_SEED_FAILURES = 3
 PRIVATE_MODE = 0o600
+PRIVATE_DIR_MODE = 0o700
 BENCH_EMAIL = "bench@example.invalid"
 BENCH_USER = "bench"
 CHECK_PATTERN = re.compile(
@@ -302,7 +302,7 @@ def run_launch(
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=LAUNCH_TIMEOUT_SECONDS,
+        stdin=subprocess.DEVNULL,
         check=False,
     )
     return result.returncode
@@ -349,8 +349,8 @@ def evaluate_task(
     settings: RunSettings,
 ) -> dict[str, object]:
     """Run one task end to end and persist its evaluation record."""
-    run_out = out / task.name
-    run_out.mkdir(parents=True, exist_ok=True, mode=PRIVATE_MODE)
+    run_out = (out / task.name).resolve()
+    run_out.mkdir(parents=True, exist_ok=True, mode=PRIVATE_DIR_MODE)
     with tempfile.TemporaryDirectory(prefix="bench-run-") as temp:
         workspace = prepare_workspace(task, Path(temp))
         launch_code = run_launch(task, workspace, run_out, settings)
