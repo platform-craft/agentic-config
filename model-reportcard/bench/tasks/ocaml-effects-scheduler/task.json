@@ -1,0 +1,12 @@
+{
+  "shell": "bench-ocaml",
+  "tools": "read,write,edit,bash",
+  "max_turns": 60,
+  "read_only": false,
+  "build_cmd": "dune build",
+  "hidden_cmd": "bash run_hidden.sh",
+  "hidden_files": {
+    "hidden_test.ml": "test/hidden_test.ml",
+    "run_hidden.sh": "run_hidden.sh"
+  }
+}

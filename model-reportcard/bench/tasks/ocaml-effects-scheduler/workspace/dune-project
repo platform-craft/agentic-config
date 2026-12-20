@@ -1,0 +1,2 @@
+(lang dune 3.23)
+(name effects_bench)

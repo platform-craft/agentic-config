@@ -22,9 +22,12 @@ language shell uses only its offline standard library or base toolchain.
 | `csharp-feature-dag` | agentic-flow | `bench-dotnet` | read, write, edit, bash | 12 | no |
 | `py-policy-engine` | security | `bench-python` | read, write, edit, bash | 12 | no |
 | `readonly-adr-drift` | standards | `bench-python` | read, grep, find, ls, bash | 10 | yes |
+| `ocaml-effects-scheduler` | functional programming | `bench-ocaml` | read, write, edit, bash | 60 | no |
+| `lean-proof-invariants` | formal methods | `bench-lean` | read, write, edit, bash | 60 | no |
+| `jmh-hotpath-optimize` | performance engineering | `bench-jmh` | read, write, edit, bash | 60 | no |
 
-The five coding tasks ship a seed. The seed passes its public build command. It
-also leaves three interacting defects for the agent to fix. Their hidden harness
+The eight coding tasks ship a seed. Each seed passes its public build command.
+Each seed also leaves graded failures for the agent to fix. Every hidden harness
 prints one `CHECK <name> PASS|FAIL [detail]` line per graded behavior. The
 read-only audit task checks that the git tree stays clean. It also checks that
 public tests stay untouched.
@@ -39,6 +42,9 @@ public build command and the hidden command.
 - `nix develop .#bench-dotnet` provides the .NET 10 SDK. Telemetry is off and
   `HOME` is writable for offline builds.
 - `nix develop .#bench-python` provides Python 3 and git, standard library only.
+- `nix develop .#bench-ocaml` provides OCaml 5 and Dune for algebraic effects.
+- `nix develop .#bench-lean` provides Lean 4 for theorem proofs.
+- `nix develop .#bench-jmh` provides Java 21 and JMH 1.37 through `$JMH_CLASSPATH`.
 
 `bench.py` selects the shell from `task.json`. It invokes commands through a
 non-login `bash -c`, so the flake PATH (for example `dotnet`) is preserved.
@@ -74,8 +80,12 @@ the default token budget.
 ## Seed verification rules
 
 A coding seed is valid under three conditions. Its public build passes. Its
-hidden harness exits zero. At least three hidden checks fail on the unmodified
-seed. Those failures prove the defects are real and independently graded.
+hidden harness exits zero. A configured number of hidden checks fail on the
+unmodified seed.
+
+Most coding tasks require three failures. The JMH task requires one failure
+because its two speedup checks fail while its equivalence checks pass. Those
+failures prove the graded behaviors are real and independent.
 
 A read-only seed also needs a passing build and a zero hidden exit. In addition,
 every workspace integrity check must pass. This proves the audit task starts

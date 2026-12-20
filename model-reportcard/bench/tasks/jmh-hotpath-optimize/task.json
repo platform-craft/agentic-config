@@ -1,0 +1,16 @@
+{
+  "shell": "bench-jmh",
+  "tools": "read,write,edit,bash",
+  "max_turns": 60,
+  "read_only": false,
+  "min_seed_failures": 1,
+  "build_cmd": "mkdir -p build/classes && javac -cp \"$JMH_CLASSPATH\" -d build/classes src/main/java/bench/*.java && javac -cp \"$JMH_CLASSPATH:build/classes\" -d build/classes src/test/java/bench/PublicSmoke.java && java -cp \"$JMH_CLASSPATH:build/classes\" bench.PublicSmoke",
+  "hidden_cmd": "python3 check_bench.py",
+  "hidden_files": {
+    "Data.java": "src/test/java/benchcheck/Data.java",
+    "Equivalence.java": "src/test/java/benchcheck/Equivalence.java",
+    "ReferenceMatcher.java": "src/test/java/benchcheck/ReferenceMatcher.java",
+    "SpeedBenchmark.java": "src/test/java/benchcheck/SpeedBenchmark.java",
+    "check_bench.py": "check_bench.py"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "shell": "bench-lean",
+  "tools": "read,write,edit,bash",
+  "max_turns": 60,
+  "read_only": false,
+  "build_cmd": "lean ProofBench.lean",
+  "hidden_cmd": "python3 check_proofs.py",
+  "hidden_files": {
+    "check_proofs.py": "check_proofs.py"
+  }
+}

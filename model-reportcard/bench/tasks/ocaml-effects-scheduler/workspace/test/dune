@@ -1,0 +1,3 @@
+(test
+ (name public_test)
+ (libraries effects_scheduler))
