@@ -37,6 +37,23 @@ python3 -m unittest discover -s model-reportcard/harness/pi/tests \
   -t model-reportcard/harness/pi
 ```
 
+## Charts
+
+The chart tool renders both baseline chart styles from one summary file.
+Run it from the repository root with the checked-in baseline:
+
+```sh
+python3 model-reportcard/harness/pi/render_charts.py \
+  model-reportcard/reports/baseline-qwen4-35b-a3b/baseline-summary.json \
+  /tmp/opencode/charts --svg-only
+```
+
+The tool writes `leaderboard.svg`, `leaderboard.png`, `frontier.svg`, `frontier.png` and `frontier.html`.
+The `--svg-only` flag skips PNG rendering and needs no `rsvg-convert`.
+Without that flag the tool finds `rsvg-convert` on `PATH` or takes its path from `--rsvg-bin`.
+If no converter is found, the tool writes the SVG and HTML files and prints a skip note.
+Both renderers use the standard library only.
+
 ## Exact CLI contract
 
 The supervisor accepts these arguments.

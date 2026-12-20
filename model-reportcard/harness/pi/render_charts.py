@@ -1,0 +1,773 @@
+"""Render Image-1 leaderboard and Image-2 frontier charts from fleet JSON."""
+
+import argparse
+import html
+import json
+import math
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import NotRequired, TypedDict
+
+FONT = "DejaVu Sans, sans-serif"
+MILLION = 1_000_000
+THOUSAND = 1_000
+GRID_SINGLE_STEP_MAX = 60.0
+MIN_FRONTIER_POINTS = 2
+EXIT_USAGE = 2
+PNG_ZOOM = "2"
+PNG_TIMEOUT_SECONDS = 120
+LEGEND_X0 = 44
+LEGEND_X1 = 174
+LEGEND_Y = 108
+CATEGORY_LEGEND_STEP = 128
+
+KIND_COLORS: dict[str, tuple[str, str]] = {
+    "api": ("#4A89DC", "#2B5FA5"),
+    "local-basalt": ("#E87D55", "#B54A24"),
+    "local-strata": ("#D96B8A", "#9E3556"),
+    "local-radiance": ("#2F9E8F", "#1D6B61"),
+}
+
+CATEGORY_LEGEND: tuple[tuple[str, str, str], ...] = (
+    ("API control", "#4A89DC", "api"),
+    ("Basalt (local)", "#E87D55", "local-basalt"),
+    ("Strata (local)", "#D96B8A", "local-strata"),
+    ("Radiance (local)", "#2F9E8F", "local-radiance"),
+)
+
+LEADERBOARD_COLS: tuple[tuple[str, int], ...] = (
+    ("judge\nscore", 748),
+    ("pass\n(4/4)", 816),
+    ("cap /\nerr", 882),
+    ("tokens /\ntask*", 954),
+    ("min /\ntask", 1024),
+    ("total\nmin", 1090),
+    ("tok/s", 1152),
+    ("Wh\n(VM)", 1218),
+)
+
+SCORE_TICKS: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75, 1.0)
+
+MODEL_PALETTE: tuple[str, ...] = (
+    "#3B82F6",  # API blue
+    "#E87D55",  # Basalt coral
+    "#A855F7",  # Strata purple
+    "#14B8A6",  # Radiance teal
+    "#F59E0B",
+    "#EF4444",
+    "#10B981",
+    "#6366F1",
+    "#EC4899",
+    "#84CC16",
+    "#06B6D4",
+    "#F97316",
+    "#8B5CF6",
+    "#0EA5E9",
+)
+
+
+class DimensionStats(TypedDict):
+    """Score and delivery subtotal for one capability dimension."""
+
+    score_pct: float
+    pass_count: int
+    graded_count: int
+    minutes: float
+    output_tokens: int
+
+
+class ModelRecord(TypedDict):
+    """One model row in the baseline summary."""
+
+    id: str
+    label: str
+    sublabel: str
+    kind: str
+    score_pct: float
+    mean_checks: float
+    pass_count: int
+    pass_pct: float
+    graded_count: int
+    total_tasks: int
+    cap_or_err_count: int
+    total_minutes: float
+    min_per_task: float
+    median_task_s: float
+    total_output_tokens: int
+    avg_output_tokens: float
+    total_reasoning_tokens: int
+    reasoning_pct: float
+    eff_tok_s: float
+    avg_ttft_ms: float
+    total_turns: int
+    wh: float | None
+    task_scores_01: list[float]
+    dimensions: dict[str, DimensionStats]
+    tasks: dict[str, object]
+    highlight: NotRequired[bool]
+
+
+class BaselineSummary(TypedDict):
+    """Top-level payload shared by both chart styles."""
+
+    title: str
+    subtitle: str
+    footnote: str
+    models: list[ModelRecord]
+
+
+def fmt_tokens(val: float) -> str:
+    """Format a token count for a compact table cell."""
+    if val >= MILLION:
+        return f"{val / MILLION:.2f}M"
+    if val >= THOUSAND:
+        return f"{val / THOUSAND:.1f}k"
+    return str(round(val))
+
+
+def kde_curve(
+    values: list[float],
+    x_min: float,
+    x_max: float,
+    steps: int = 80,
+    bw: float = 0.14,
+) -> list[tuple[float, float]]:
+    """Return a normalized Gaussian density curve over the score range."""
+    if not values:
+        return []
+    xs = [x_min + (x_max - x_min) * i / (steps - 1) for i in range(steps)]
+    ys: list[float] = []
+    for x in xs:
+        density = sum(math.exp(-0.5 * ((x - value) / bw) ** 2) for value in values)
+        ys.append(density / (len(values) * bw * math.sqrt(2 * math.pi)))
+    peak = max(ys) or 1.0
+    return [(x, y / peak) for x, y in zip(xs, ys, strict=True)]
+
+
+def percentile(sorted_vals: list[float], p: float) -> float:
+    """Interpolate the p-quantile of an already sorted sample."""
+    if not sorted_vals:
+        return 0.0
+    if len(sorted_vals) == 1:
+        return sorted_vals[0]
+    k = (len(sorted_vals) - 1) * p
+    lo = math.floor(k)
+    hi = min(len(sorted_vals) - 1, lo + 1)
+    frac = k - lo
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * frac
+
+
+def _score_x(score01: float, x0: float, plot_w: float) -> float:
+    """Map a zero-to-one score to a leaderboard plot coordinate."""
+    return x0 + max(0.0, min(1.0, score01)) * plot_w
+
+
+def _leaderboard_legend(models: list[ModelRecord]) -> list[str]:
+    """Build the score-spread key and the category dots for the leaderboard header."""
+    lx0, lx1, ly = LEGEND_X0, LEGEND_X1, LEGEND_Y
+    parts = [
+        (
+            f'<path d="M {lx0} {ly} C {lx0 + 30} {ly - 1}, {lx0 + 46} {ly - 14}, {(lx0 + lx1) / 2} {ly - 14} '
+            f"C {lx1 - 46} {ly - 14}, {lx1 - 30} {ly - 1}, {lx1} {ly} "
+            f"C {lx1 - 30} {ly + 1}, {lx1 - 46} {ly + 14}, {(lx0 + lx1) / 2} {ly + 14} "
+            f'C {lx0 + 46} {ly + 14}, {lx0 + 30} {ly + 1}, {lx0} {ly} Z" fill="#D5D2CC"/>'
+        ),
+        f'<line x1="{lx0 + 42}" y1="{ly}" x2="{lx1 - 42}" y2="{ly}" stroke="#57606A" stroke-width="3.2" stroke-linecap="round"/>',
+        f'<circle cx="{(lx0 + lx1) / 2}" cy="{ly}" r="5" fill="#FAF8F5" stroke="#1F2328" stroke-width="2.2"/>',
+        f'<text x="190" y="{ly - 3}" font-size="12" fill="#57606A">per-task score spread · median (dot) · IQR (bar)</text>',
+        f'<text x="190" y="{ly + 15}" font-size="12" fill="#57606A">further right = higher score · narrower = more consistent</text>',
+    ]
+    present_kinds = {model["kind"] for model in models}
+    lx = 560
+    for label, color, kind_key in CATEGORY_LEGEND:
+        if kind_key not in present_kinds:
+            continue
+        parts.append(f'<circle cx="{lx}" cy="{ly - 2}" r="6" fill="{color}"/>')
+        parts.append(
+            f'<text x="{lx + 12}" y="{ly + 3}" font-size="13" font-weight="600" fill="#1F2328">{label}</text>',
+        )
+        lx += CATEGORY_LEGEND_STEP
+    return parts
+
+
+def _column_headers(cols: tuple[tuple[str, int], ...]) -> list[str]:
+    """Build the two-line header above the leaderboard metric columns."""
+    parts: list[str] = []
+    for title, cx in cols:
+        for idx, line in enumerate(title.split("\n")):
+            parts.append(
+                f'<text x="{cx}" y="{134 + idx * 15}" font-size="11.5" font-weight="600" '
+                f'fill="#57606A" text-anchor="middle">{html.escape(line)}</text>',
+            )
+    return parts
+
+
+def _score_gridlines(x0: float, plot_w: float, top_y: float, bot_y: float) -> list[str]:
+    """Build the vertical score gridlines and their percentage labels."""
+    parts: list[str] = []
+    for tick in SCORE_TICKS:
+        tx = _score_x(tick, x0, plot_w)
+        parts.append(
+            f'<line x1="{tx:.1f}" y1="{top_y}" x2="{tx:.1f}" y2="{bot_y}" stroke="#E6E2DA" stroke-width="1"/>',
+        )
+        parts.append(
+            f'<text x="{tx:.1f}" y="{bot_y + 18}" font-size="11.5" fill="#57606A" text-anchor="middle">{int(tick * 100)}%</text>',
+        )
+    return parts
+
+
+def _metric_cells(model: ModelRecord, cy: float) -> list[str]:
+    """Build the aligned metric values for one leaderboard row."""
+    wh_str = f"{model['wh']:.1f}" if model.get("wh") is not None else "n/a"
+    vals: tuple[tuple[str, bool], ...] = (
+        (f"{model['score_pct'] / 100:.2f}", True),
+        (f"{model['pass_count']}/{model['graded_count']}", False),
+        (f"{model['cap_or_err_count']}/{model['total_tasks']}", False),
+        (fmt_tokens(model["avg_output_tokens"]), False),
+        (f"{model['min_per_task']:.2f}", False),
+        (f"{model['total_minutes']:.1f}", True),
+        (f"{model['eff_tok_s']:.0f}", False),
+        (wh_str, False),
+    )
+    parts: list[str] = []
+    for (txt, bold), (_, cx) in zip(vals, LEADERBOARD_COLS, strict=True):
+        weight = "700" if bold else "500"
+        parts.append(
+            f'<text x="{cx}" y="{cy + 5}" font-size="14" font-weight="{weight}" '
+            f'text-anchor="middle">{html.escape(txt)}</text>',
+        )
+    return parts
+
+
+def _leaderboard_row(
+    model: ModelRecord,
+    idx: int,
+    width: int,
+    row_h: int,
+    header_h: int,
+    x0: float,
+    plot_w: float,
+) -> list[str]:
+    """Build one leaderboard row with its spread, IQR, median, and metrics."""
+    ry = header_h + idx * row_h
+    cy = ry + row_h / 2
+    parts: list[str] = []
+    if model.get("highlight") or model["kind"] == "api":
+        parts.append(
+            f'<rect x="24" y="{ry + 4}" width="{width - 48}" height="{row_h - 8}" rx="6" fill="#EFF5FC"/>',
+        )
+    elif idx % 2 == 1:
+        parts.append(
+            f'<rect x="24" y="{ry + 4}" width="{width - 48}" height="{row_h - 8}" rx="6" fill="#F4F1EC"/>',
+        )
+
+    fill_col, stroke_col = KIND_COLORS.get(model["kind"], ("#64748B", "#334155"))
+    parts.append(
+        f'<text x="315" y="{cy + 4}" font-size="14.5" font-weight="700" '
+        f'text-anchor="end">{html.escape(model["label"])}</text>',
+    )
+    if model.get("sublabel"):
+        parts.append(
+            f'<text x="315" y="{cy + 20}" font-size="11" fill="#57606A" '
+            f'text-anchor="end">{html.escape(model["sublabel"])}</text>',
+        )
+
+    scores01 = sorted(model["task_scores_01"])
+    curve = kde_curve(scores01, 0.0, 1.0, steps=72, bw=0.13)
+    if curve:
+        amp = 21.0
+        top_pts = [
+            f"{_score_x(x, x0, plot_w):.1f},{cy - y * amp:.1f}" for x, y in curve
+        ]
+        bot_pts = [
+            f"{_score_x(x, x0, plot_w):.1f},{cy + y * amp:.1f}"
+            for x, y in reversed(curve)
+        ]
+        parts.append(
+            f'<polygon points="{" ".join(top_pts + bot_pts)}" fill="{fill_col}" fill-opacity="0.62"/>',
+        )
+    q25 = percentile(scores01, 0.25)
+    q50 = percentile(scores01, 0.50)
+    q75 = percentile(scores01, 0.75)
+    parts.append(
+        f'<line x1="{_score_x(q25, x0, plot_w):.1f}" y1="{cy:.1f}" '
+        f'x2="{_score_x(q75, x0, plot_w):.1f}" y2="{cy:.1f}" '
+        f'stroke="{stroke_col}" stroke-width="3.6" stroke-linecap="round"/>',
+    )
+    parts.append(
+        f'<circle cx="{_score_x(q50, x0, plot_w):.1f}" cy="{cy:.1f}" r="5.2" '
+        f'fill="#FAF8F5" stroke="{stroke_col}" stroke-width="2.4"/>',
+    )
+    parts.extend(_metric_cells(model, cy))
+    return parts
+
+
+def render_leaderboard_svg(data: BaselineSummary) -> str:
+    """Render the Image-1 leaderboard with a score spread and an aligned metrics table."""
+    models = sorted(data["models"], key=lambda m: (-m["score_pct"], m["total_minutes"]))
+    width = 1280
+    row_h = 62
+    header_h = 158
+    footer_h = 74
+    height = header_h + row_h * len(models) + footer_h
+    plot_x0 = 335
+    plot_x1 = 685
+    plot_w = plot_x1 - plot_x0
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        f'<rect width="{width}" height="{height}" fill="#FAF8F5"/>',
+        f"<style>text {{ font-family: {FONT}; fill: #1F2328; }}</style>",
+        f'<text x="36" y="46" font-size="28" font-weight="700">{html.escape(data["title"])}</text>',
+        f'<text x="36" y="74" font-size="14" fill="#57606A">{html.escape(data["subtitle"])}</text>',
+    ]
+    parts.extend(_leaderboard_legend(models))
+    parts.extend(_column_headers(LEADERBOARD_COLS))
+    top_y = header_h - 6
+    bot_y = header_h + row_h * len(models) + 4
+    parts.extend(_score_gridlines(plot_x0, plot_w, top_y, bot_y))
+    for idx, model in enumerate(models):
+        parts.extend(
+            _leaderboard_row(model, idx, width, row_h, header_h, plot_x0, plot_w),
+        )
+    foot_y = bot_y + 42
+    parts.append(
+        f'<text x="36" y="{foot_y}" font-size="11.5" fill="#57606A">{html.escape(data["footnote"])}</text>',
+    )
+    parts.append(
+        f'<text x="36" y="{foot_y + 18}" font-size="11" fill="#76808A">'
+        f"*Output tokens per task include reasoning tokens. Pass = 4/4 binary checks. "
+        f"VM Wh covers active run window (n/a for API &amp; Strata).</text>",
+    )
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+def _frontier_axes(
+    mx: Callable[[float], float],
+    my: Callable[[float], float],
+    px0: float,
+    py0: float,
+    px1: float,
+    py1: float,
+    min_y: float,
+    max_y: float,
+    max_x: float,
+    height: int,
+) -> list[str]:
+    """Build the gridlines, axis lines, and axis labels for the scatter."""
+    parts: list[str] = []
+    y_step = 10 if (max_y - min_y) <= GRID_SINGLE_STEP_MAX else 20
+    y_val = min_y
+    while y_val <= max_y + 0.01:
+        yy = my(y_val)
+        parts.append(
+            f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" stroke="#E6E2DA" stroke-width="1"/>',
+        )
+        parts.append(
+            f'<text x="{px0 - 12}" y="{yy + 4:.1f}" font-size="12" fill="#57606A" text-anchor="end">{int(y_val)}</text>',
+        )
+        y_val += y_step
+
+    x_ticks = 5
+    for i in range(x_ticks + 1):
+        xv = max_x * i / x_ticks
+        xx = mx(xv)
+        parts.append(
+            f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py1}" stroke="#E6E2DA" stroke-width="1"/>',
+        )
+        parts.append(
+            f'<text x="{xx:.1f}" y="{py1 + 22}" font-size="12" fill="#57606A" text-anchor="middle">{xv:.1f}m</text>',
+        )
+
+    parts.append(
+        f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" stroke="#8C959F" stroke-width="1.3"/>',
+    )
+    parts.append(
+        f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" stroke="#8C959F" stroke-width="1.3"/>',
+    )
+    parts.append(
+        f'<text x="{(px0 + px1) / 2:.1f}" y="{height - 26}" font-size="13" font-weight="600" '
+        f'fill="#57606A" text-anchor="middle">Total Suite Delivery Time (minutes)</text>',
+    )
+    parts.append(
+        f'<text x="{px0 - 50}" y="{(py0 + py1) / 2:.1f}" font-size="13" font-weight="600" fill="#57606A" '
+        f'text-anchor="middle" transform="rotate(-90 {px0 - 50} {(py0 + py1) / 2:.1f})">Score /100</text>',
+    )
+    return parts
+
+
+def _pareto_polyline(
+    models: list[ModelRecord],
+    mx: Callable[[float], float],
+    my: Callable[[float], float],
+) -> list[str]:
+    """Build the dashed speed-versus-quality frontier when two or more models define it."""
+    by_time = sorted(models, key=lambda m: (m["total_minutes"], -m["score_pct"]))
+    frontier: list[ModelRecord] = []
+    best_score = -1.0
+    for model in by_time:
+        if model["score_pct"] > best_score:
+            frontier.append(model)
+            best_score = model["score_pct"]
+    if len(frontier) < MIN_FRONTIER_POINTS:
+        return []
+    pts = " ".join(
+        f"{mx(m['total_minutes']):.1f},{my(m['score_pct']):.1f}" for m in frontier
+    )
+    return [
+        f'<polyline points="{pts}" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-dasharray="6,5"/>',
+    ]
+
+
+def _frontier_model(
+    model: ModelRecord,
+    idx: int,
+    mx: Callable[[float], float],
+    my: Callable[[float], float],
+    mr: Callable[[float], float],
+    px0: float,
+    px1: float,
+) -> list[str]:
+    """Build one sidebar entry, its dimension dots, and its main bubble."""
+    color = MODEL_PALETTE[idx % len(MODEL_PALETTE)]
+    sy = 78 + idx * 78
+    parts = [
+        f'<rect x="34" y="{sy - 11}" width="14" height="14" rx="3" fill="{color}"/>',
+        f'<text x="56" y="{sy}" font-size="13" font-weight="700">{html.escape(model["label"])}</text>',
+        (
+            f'<text x="56" y="{sy + 18}" font-size="11.5" fill="#57606A">'
+            f"Score {model['score_pct']:.1f} · {model['total_minutes']:.1f} min · "
+            f"{fmt_tokens(model['total_output_tokens'])} out</text>"
+        ),
+    ]
+    wh_label = f"{model['wh']:.1f}" if model.get("wh") is not None else "n/a"
+    parts.append(
+        f'<text x="56" y="{sy + 34}" font-size="11" fill="#76808A">'
+        f"{model['eff_tok_s']:.0f} tok/s · {model['reasoning_pct']:.0f}% reas · Wh: {wh_label}</text>",
+    )
+
+    for dim_stats in model.get("dimensions", {}).values():
+        dx = mx(dim_stats["minutes"])
+        dy = my(dim_stats["score_pct"])
+        parts.append(
+            f'<circle cx="{dx:.1f}" cy="{dy:.1f}" r="5.5" fill="{color}" '
+            f'fill-opacity="0.35" stroke="{color}" stroke-width="1"/>',
+        )
+
+    cx = mx(model["total_minutes"])
+    cy = my(model["score_pct"])
+    r = mr(model["total_output_tokens"])
+    parts.append(
+        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{color}" '
+        f'fill-opacity="0.72" stroke="#1F2328" stroke-width="1.5"/>',
+    )
+    short = model["label"].split(" · ", 1)[-1]
+    if idx % 2 == 0:
+        ly1 = cy + r + 16
+        ly2 = ly1 + 14
+        lx_pos = max(px0 + 75, min(px1 - 75, cx))
+        anchor = "middle"
+    else:
+        ly2 = cy - r - 8
+        ly1 = ly2 - 14
+        lx_pos = max(px0 + 75, min(px1 - 75, cx))
+        anchor = "middle"
+    parts.append(
+        f'<text x="{lx_pos:.1f}" y="{ly1:.1f}" font-size="12.5" font-weight="700" '
+        f'text-anchor="{anchor}">{html.escape(short)}</text>',
+    )
+    parts.append(
+        f'<text x="{lx_pos:.1f}" y="{ly2:.1f}" font-size="11" fill="#57606A" text-anchor="{anchor}">'
+        f"{model['score_pct']:.1f}% · {model['total_minutes']:.1f}m · "
+        f"{fmt_tokens(model['total_output_tokens'])}</text>",
+    )
+    return parts
+
+
+def _frontier_legend(height: int) -> list[str]:
+    """Build the two legend lines under the model sidebar."""
+    return [
+        f'<circle cx="41" cy="{height - 54}" r="5.5" fill="#64748B" fill-opacity="0.35" stroke="#64748B" stroke-width="1"/>',
+        f'<text x="56" y="{height - 50}" font-size="11" fill="#57606A">Small dots = per-dimension subtotals</text>',
+        f'<line x1="34" y1="{height - 34}" x2="48" y2="{height - 34}" stroke="#94A3B8" stroke-width="1.8" stroke-dasharray="4,3"/>',
+        f'<text x="56" y="{height - 30}" font-size="11" fill="#57606A">Dashed = speed/quality frontier</text>',
+    ]
+
+
+def render_frontier_svg(data: BaselineSummary) -> str:
+    """Render the Image-2 scatter with dimension dots and a Pareto frontier."""
+    models = data["models"]
+    width = 1120
+    height = 660
+    left_w = 320
+    px0, py0, px1, py1 = left_w + 78, 86, width - 48, height - 88
+    pw, ph = px1 - px0, py1 - py0
+    all_y = [model["score_pct"] for model in models]
+    all_y.extend(
+        ds["score_pct"]
+        for model in models
+        for ds in model.get("dimensions", {}).values()
+    )
+    max_x = max([model["total_minutes"] for model in models] + [1.0]) * 1.18
+    min_y = max(0.0, min([*all_y, 50.0]) - 8.0)
+    min_y = math.floor(min_y / 10.0) * 10.0
+    max_y = 100.0
+    max_tok = max([model["total_output_tokens"] for model in models] + [1.0])
+
+    def mx(val: float) -> float:
+        return px0 + (val / max_x) * pw
+
+    def my(val: float) -> float:
+        return py1 - ((val - min_y) / max(1.0, max_y - min_y)) * ph
+
+    def mr(tok: float) -> float:
+        return 12.0 + 22.0 * math.sqrt(max(0.0, tok) / max_tok)
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        f'<rect width="{width}" height="{height}" fill="#FAF8F5"/>',
+        f"<style>text {{ font-family: {FONT}; fill: #1F2328; }}</style>",
+        f'<rect x="18" y="18" width="{left_w - 26}" height="{height - 36}" rx="8" fill="#FFFFFF" stroke="#E2DDD5"/>',
+        '<text x="36" y="48" font-size="13" font-weight="700" fill="#57606A">MODELS IN BASELINE</text>',
+        f'<text x="{px0}" y="44" font-size="15" font-weight="700" fill="#57606A">— SCATTER GRAPH · QUALITY VS DELIVERY TIME</text>',
+        f'<text x="{px0}" y="66" font-size="12.5" fill="#6E7781">X: Total Suite Minutes  ·  Y: Score /100  ·  Bubble size: Total Output Tokens (incl. reasoning)  ·  Top-left = best</text>',
+    ]
+    parts.extend(
+        _frontier_axes(mx, my, px0, py0, px1, py1, min_y, max_y, max_x, height),
+    )
+    parts.extend(_pareto_polyline(models, mx, my))
+    for idx, model in enumerate(models):
+        parts.extend(_frontier_model(model, idx, mx, my, mr, px0, px1))
+    parts.extend(_frontier_legend(height))
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+def render_interactive_html(data: BaselineSummary) -> str:
+    """Render the interactive scatter HTML with checkboxes and axis selectors."""
+    payload = json.dumps(data)
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>{html.escape(data["title"])}</title>
+<style>
+  body {{ margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", DejaVu Sans, sans-serif; background: #FAF8F5; color: #1F2328; }}
+  .layout {{ display: flex; min-height: 100vh; }}
+  .sidebar {{ width: 300px; background: #FFFFFF; border-right: 1px solid #E2DDD5; padding: 20px; box-sizing: border-box; }}
+  .sidebar h2 {{ font-size: 13px; letter-spacing: 0.06em; color: #57606A; margin: 0 0 14px 0; }}
+  .model-item {{ display: flex; align-items: flex-start; gap: 10px; padding: 8px 6px; border-radius: 6px; cursor: pointer; }}
+  .model-item:hover {{ background: #F6F4F0; }}
+  .swatch {{ width: 14px; height: 14px; border-radius: 3px; margin-top: 2px; flex-shrink: 0; }}
+  .main {{ flex: 1; padding: 24px 32px; box-sizing: border-box; }}
+  .controls {{ display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 18px; }}
+  .controls label {{ font-size: 13px; font-weight: 600; color: #57606A; display: flex; align-items: center; gap: 6px; }}
+  .controls select {{ padding: 6px 10px; border: 1px solid #D0D7DE; border-radius: 6px; background: #FFFFFF; font-size: 13px; }}
+  #chart {{ width: 100%; max-width: 960px; height: 520px; background: #FFFFFF; border: 1px solid #E2DDD5; border-radius: 8px; }}
+  .tooltip {{ position: fixed; pointer-events: none; background: rgba(31,35,40,0.95); color: #fff; padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; display: none; z-index: 99; max-width: 320px; }}
+  table {{ border-collapse: collapse; margin-top: 22px; width: 100%; max-width: 960px; background: #FFFFFF; border: 1px solid #E2DDD5; font-size: 13px; }}
+  th, td {{ padding: 8px 10px; border-bottom: 1px solid #EAE6DF; text-align: right; }}
+  th:first-child, td:first-child {{ text-align: left; }}
+  th {{ background: #F6F4F0; color: #57606A; font-weight: 600; }}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <h2>MODELS</h2>
+    <div id="model-list"></div>
+    <hr style="border:none;border-top:1px solid #EAE6DF;margin:16px 0"/>
+    <label style="font-size:12.5px;display:flex;align-items:center;gap:8px;cursor:pointer">
+      <input type="checkbox" id="show-dims" checked/> Show per-dimension points
+    </label>
+  </aside>
+  <main class="main">
+    <h1 style="margin:0 0 4px 0;font-size:22px">{html.escape(data["title"])}</h1>
+    <div style="color:#57606A;font-size:13px;margin-bottom:16px">{html.escape(data["subtitle"])}</div>
+    <div class="controls">
+      <label>X:
+        <select id="x-axis">
+          <option value="total_minutes" selected>Total Minutes</option>
+          <option value="min_per_task">Minutes / Task</option>
+          <option value="median_task_s">Median Task (s)</option>
+          <option value="total_turns">Total Turns</option>
+          <option value="avg_ttft_ms">Avg TTFT (ms)</option>
+          <option value="eff_tok_s">Effective tok/s</option>
+        </select>
+      </label>
+      <label>Y:
+        <select id="y-axis">
+          <option value="score_pct" selected>Score /100</option>
+          <option value="pass_pct">Pass Rate (%)</option>
+        </select>
+      </label>
+      <label>SIZE:
+        <select id="size-axis">
+          <option value="total_output_tokens" selected>Output Tokens</option>
+          <option value="total_reasoning_tokens">Reasoning Tokens</option>
+          <option value="wh">Energy (Wh)</option>
+        </select>
+      </label>
+    </div>
+    <svg id="chart" viewBox="0 0 920 500"></svg>
+    <table id="summary-table"></table>
+  </main>
+</div>
+<div class="tooltip" id="tooltip"></div>
+<script>
+const DATA = {payload};
+const PALETTE = {json.dumps(MODEL_PALETTE)};
+const enabled = new Set(DATA.models.map(m => m.id));
+const listEl = document.getElementById("model-list");
+DATA.models.forEach((m, idx) => {{
+  const color = PALETTE[idx % PALETTE.length];
+  const label = document.createElement("label");
+  label.className = "model-item";
+  label.innerHTML = `<input type="checkbox" checked data-id="${{m.id}}"/><span class="swatch" style="background:${{color}}"></span><div><div style="font-weight:700;font-size:13px">${{m.label}}</div><div style="font-size:11.5px;color:#57606A">${{m.score_pct.toFixed(1)}}% · ${{m.total_minutes.toFixed(1)}} min</div></div>`;
+  label.querySelector("input").addEventListener("change", (e) => {{
+    if (e.target.checked) enabled.add(m.id); else enabled.delete(m.id);
+    draw();
+  }});
+  listEl.appendChild(label);
+}});
+
+const tip = document.getElementById("tooltip");
+function showTip(e, htmlText) {{
+  tip.innerHTML = htmlText;
+  tip.style.display = "block";
+  tip.style.left = (e.clientX + 14) + "px";
+  tip.style.top = (e.clientY + 14) + "px";
+}}
+function hideTip() {{ tip.style.display = "none"; }}
+
+function draw() {{
+  const xKey = document.getElementById("x-axis").value;
+  const yKey = document.getElementById("y-axis").value;
+  const sKey = document.getElementById("size-axis").value;
+  const showDims = document.getElementById("show-dims").checked;
+  const active = DATA.models.filter(m => enabled.has(m.id));
+  const svg = document.getElementById("chart");
+  const W = 920, H = 500, px0 = 76, py0 = 36, px1 = W - 40, py1 = H - 56;
+  const pw = px1 - px0, ph = py1 - py0;
+  const xVals = active.map(m => m[xKey] ?? 0);
+  const maxX = Math.max(...xVals, 1) * 1.18;
+  const maxS = Math.max(...active.map(m => m[sKey] ?? 1), 1);
+  const mx = v => px0 + (v / maxX) * pw;
+  const my = v => py1 - (v / 100) * ph;
+  const mr = v => 10 + 22 * Math.sqrt(Math.max(0, v ?? 0) / maxS);
+
+  let out = "";
+  for (let y = 0; y <= 100; y += 20) {{
+    const yy = my(y);
+    out += `<line x1="${{px0}}" y1="${{yy}}" x2="${{px1}}" y2="${{yy}}" stroke="#EAE6DF"/>`;
+    out += `<text x="${{px0-10}}" y="${{yy+4}}" font-size="11.5" fill="#57606A" text-anchor="end">${{y}}</text>`;
+  }}
+  for (let i = 0; i <= 5; i++) {{
+    const xv = maxX * i / 5;
+    const xx = mx(xv);
+    out += `<line x1="${{xx}}" y1="${{py0}}" x2="${{xx}}" y2="${{py1}}" stroke="#EAE6DF"/>`;
+    out += `<text x="${{xx}}" y="${{py1+20}}" font-size="11.5" fill="#57606A" text-anchor="middle">${{xv.toFixed(1)}}</text>`;
+  }}
+  out += `<line x1="${{px0}}" y1="${{py1}}" x2="${{px1}}" y2="${{py1}}" stroke="#8C959F"/>`;
+  out += `<line x1="${{px0}}" y1="${{py0}}" x2="${{px0}}" y2="${{py1}}" stroke="#8C959F"/>`;
+
+  active.forEach((m) => {{
+    const idx = DATA.models.findIndex(x => x.id === m.id);
+    const color = PALETTE[idx % PALETTE.length];
+    if (showDims && xKey === "total_minutes" && yKey === "score_pct") {{
+      Object.entries(m.dimensions || {{}}).forEach(([dn, ds]) => {{
+        out += `<circle cx="${{mx(ds.minutes)}}" cy="${{my(ds.score_pct)}}" r="5" fill="${{color}}" fill-opacity="0.35" stroke="${{color}}" class="pt" data-tip="<b>${{m.label}} · ${{dn}}</b><br/>Score: ${{ds.score_pct.toFixed(1)}}%<br/>Time: ${{ds.minutes.toFixed(2)}} min"/>`;
+      }});
+    }}
+    const cx = mx(m[xKey] ?? 0), cy = my(m[yKey] ?? 0), r = mr(m[sKey] ?? 0);
+    const whText = m.wh != null ? `${{m.wh.toFixed(1)}} Wh` : "n/a";
+    const info = `<b>${{m.label}}</b><br/>Score: ${{m.score_pct.toFixed(1)}}% (${{m.pass_count}}/${{m.graded_count}} pass)<br/>Total time: ${{m.total_minutes.toFixed(1)}} min (${{m.min_per_task.toFixed(2)}} min/task)<br/>Output: ${{(m.total_output_tokens/1000).toFixed(1)}}k tok (${{m.reasoning_pct.toFixed(0)}}% reasoning)<br/>Speed: ${{m.eff_tok_s.toFixed(1)}} tok/s · TTFT: ${{m.avg_ttft_ms.toFixed(0)}} ms<br/>Turns: ${{m.total_turns}} · Energy: ${{whText}}`;
+    out += `<circle cx="${{cx}}" cy="${{cy}}" r="${{r}}" fill="${{color}}" fill-opacity="0.72" stroke="#1F2328" stroke-width="1.4" class="pt" data-tip="${{info.replace(/"/g, '&quot;')}}"/>`;
+    out += `<text x="${{cx + r + 6}}" y="${{cy + 4}}" font-size="12" font-weight="700">${{m.label}}</text>`;
+  }});
+  svg.innerHTML = out;
+  svg.querySelectorAll(".pt").forEach(el => {{
+    el.addEventListener("mousemove", e => showTip(e, el.dataset.tip));
+    el.addEventListener("mouseleave", hideTip);
+  }});
+
+  const tbl = document.getElementById("summary-table");
+  tbl.innerHTML = `<thead><tr><th>Model</th><th>Score</th><th>Pass (4/4)</th><th>Total Min</th><th>Min/Task</th><th>Out Tok (Reas %)</th><th>Eff tok/s</th><th>TTFT ms</th><th>Turns</th><th>Wh (VM)</th></tr></thead><tbody>` +
+    active.map(m => `<tr><td><b>${{m.label}}</b></td><td>${{m.score_pct.toFixed(1)}}%</td><td>${{m.pass_count}}/${{m.graded_count}}</td><td>${{m.total_minutes.toFixed(1)}}</td><td>${{m.min_per_task.toFixed(2)}}</td><td>${{(m.total_output_tokens/1000).toFixed(1)}}k (${{m.reasoning_pct.toFixed(0)}}%)</td><td>${{m.eff_tok_s.toFixed(1)}}</td><td>${{m.avg_ttft_ms.toFixed(0)}}</td><td>${{m.total_turns}}</td><td>${{m.wh != null ? m.wh.toFixed(1) : "n/a"}}</td></tr>`).join("") +
+    `</tbody>`;
+}}
+
+["x-axis", "y-axis", "size-axis", "show-dims"].forEach(id => document.getElementById(id).addEventListener("change", draw));
+draw();
+</script>
+</body>
+</html>
+"""
+
+
+def resolve_rsvg(explicit: str | None) -> str | None:
+    """Return an executable rsvg-convert path, or None when none is available."""
+    return shutil.which(explicit or "rsvg-convert")
+
+
+def render_png(rsvg: str, svg: Path, png: Path) -> None:
+    """Convert one SVG to PNG with an argument list and no shell."""
+    subprocess.run(
+        [rsvg, f"--zoom={PNG_ZOOM}", "-o", str(png), str(svg)],
+        check=True,
+        timeout=PNG_TIMEOUT_SECONDS,
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the command-line parser for the chart generator."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("summary", type=Path, help="path to the baseline summary JSON")
+    parser.add_argument("out_dir", type=Path, help="directory for the chart files")
+    parser.add_argument(
+        "--rsvg-bin", default=None, help="rsvg-convert path; default: PATH lookup",
+    )
+    parser.add_argument(
+        "--svg-only", action="store_true", help="write SVG and HTML only",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Write both chart styles; skip PNGs when asked or when rsvg-convert is absent."""
+    args = build_parser().parse_args(argv)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    data: BaselineSummary = json.loads(args.summary.read_text(encoding="utf-8"))
+
+    leaderboard_svg = args.out_dir / "leaderboard.svg"
+    frontier_svg = args.out_dir / "frontier.svg"
+    frontier_html = args.out_dir / "frontier.html"
+    leaderboard_svg.write_text(render_leaderboard_svg(data), encoding="utf-8")
+    frontier_svg.write_text(render_frontier_svg(data), encoding="utf-8")
+    frontier_html.write_text(render_interactive_html(data), encoding="utf-8")
+
+    print(f"wrote: {leaderboard_svg}, {frontier_svg}, {frontier_html}")
+    if args.svg_only:
+        print("svg-only: PNG rendering skipped")
+        return 0
+
+    rsvg = resolve_rsvg(args.rsvg_bin)
+    if rsvg is None:
+        print(
+            "rsvg-convert not found: PNG rendering skipped; pass --rsvg-bin to set its path",
+        )
+        return 0
+
+    leaderboard_png = args.out_dir / "leaderboard.png"
+    frontier_png = args.out_dir / "frontier.png"
+    render_png(rsvg, leaderboard_svg, leaderboard_png)
+    render_png(rsvg, frontier_svg, frontier_png)
+    print(f"rendered: {leaderboard_png}, {frontier_png}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
