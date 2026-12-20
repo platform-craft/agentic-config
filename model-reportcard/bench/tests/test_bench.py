@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import external_bench
+
 import bench
 
 
@@ -428,6 +430,58 @@ class RepairLoopTests(unittest.TestCase):
         self.assertAlmostEqual(metadata["cost_usd"], 0.3)
         self.assertTrue(all(per_iteration))
         self.assertEqual(evidence, "{}\n{}\n")
+
+
+class ExternalBenchSourcesTest(unittest.TestCase):
+    def test_discover_and_list_synthetic_sources(self) -> None:
+        """The helper reads BENCH_* paths and lists available exercise folders."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            polyglot = root / "polyglot"
+            for language in ("python", "rust"):
+                exercise = (
+                    polyglot / language / "exercises" / "practice" / f"ex-{language}"
+                )
+                exercise.mkdir(parents=True)
+                (exercise / "README.md").write_text(language, encoding="utf-8")
+            environ = {
+                "BENCH_POLYGLOT_SRC": str(polyglot),
+                "BENCH_LOCAL_LLM_SRC": str(root / "absent"),
+            }
+            sources = external_bench.discover_sources(environ)
+            self.assertEqual(len(sources), 4)
+            self.assertEqual(sources[2].name, "polyglot")
+            self.assertTrue(sources[2].available)
+            self.assertFalse(sources[3].available)
+            text = external_bench.list_text(sources)
+            self.assertIn("polyglot/python: 1 exercises", text)
+            self.assertIn("polyglot/rust: 1 exercises", text)
+            self.assertIn("BENCH_AA_AGENTPERF_SRC=<unset> [unavailable]", text)
+
+
+class ExternalBenchSampleTest(unittest.TestCase):
+    def test_sample_polyglot_is_deterministic_and_bounded(self) -> None:
+        """Sampling takes the first sorted exercises and rejects bad requests."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            polyglot = root / "polyglot"
+            practice = polyglot / "python" / "exercises" / "practice"
+            for name in ("zeta", "alpha", "mid"):
+                exercise = practice / name
+                exercise.mkdir(parents=True)
+                (exercise / "README.md").write_text(name, encoding="utf-8")
+            out = root / "out"
+            copied = external_bench.sample_polyglot(polyglot, "python", 2, out)
+            self.assertEqual([path.name for path in copied], ["alpha", "mid"])
+            self.assertEqual(
+                (out / "python" / "alpha" / "README.md").read_text(encoding="utf-8"),
+                "alpha",
+            )
+            self.assertFalse((out / "python" / "zeta").exists())
+            with self.assertRaises(ValueError):
+                external_bench.sample_polyglot(polyglot, "python", 9, out)
+            with self.assertRaises(ValueError):
+                external_bench.sample_polyglot(polyglot, "ruby", 1, out)
 
 
 if __name__ == "__main__":

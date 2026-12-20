@@ -10,7 +10,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple, NotRequired, TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 
 FONT = "DejaVu Sans, sans-serif"
 MILLION = 1_000_000
@@ -201,41 +201,6 @@ class BaselineSummary(TypedDict):
     models: list[ModelRecord]
 
 
-class BubbleLabel(NamedTuple):
-    """Geometry and text for one frontier bubble label."""
-
-    model_id: str
-    cx: float
-    cy: float
-    r: float
-    short: str
-    detail: str
-
-
-class LabelCandidate(NamedTuple):
-    """One non-overlapping candidate slot for a bubble label."""
-
-    lx: float
-    ly1: float
-    ly2: float
-    anchor: str
-    staggered: bool
-    connector: tuple[tuple[float, float], tuple[float, float]] | None
-
-
-LabelBox = tuple[float, float, float, float]
-
-
-def bubble_box(label: BubbleLabel) -> LabelBox:
-    """Return the padded bounding box of one drawn frontier bubble."""
-    return (
-        label.cx - label.r - BUBBLE_BOX_PAD,
-        label.cy - label.r - BUBBLE_BOX_PAD,
-        label.cx + label.r + BUBBLE_BOX_PAD,
-        label.cy + label.r + BUBBLE_BOX_PAD,
-    )
-
-
 def avg_requests(model: ModelRecord) -> float:
     """Return the inner request count, accepting the legacy avg_turns key."""
     value = model.get("avg_turns")
@@ -334,24 +299,6 @@ def concurrency_note(models: list[ModelRecord]) -> str:
     if iters:
         parts.append("Avg iters: " + ", ".join(f"{value:.1f}" for value in iters))
     return "  ·  ".join(parts)
-
-
-def split_outliers(
-    models: list[ModelRecord],
-) -> tuple[list[ModelRecord], list[ModelRecord]]:
-    """Keep one extreme delivery-time stall from flattening the scatter's x axis."""
-    if len(models) < OUTLIER_MIN_MODELS:
-        return models, []
-    times = sorted(model["total_minutes"] for model in models)
-    reference = times[-2]
-    if reference <= 0.0:
-        return models, []
-    threshold = OUTLIER_RATIO * reference
-    healthy = [model for model in models if model["total_minutes"] <= threshold]
-    outliers = [model for model in models if model["total_minutes"] > threshold]
-    if not healthy or not outliers:
-        return models, []
-    return healthy, outliers
 
 
 def _score_x(score01: float, x0: float, plot_w: float) -> float:
@@ -588,569 +535,388 @@ def render_leaderboard_svg(data: BaselineSummary) -> str:
     return "\n".join(parts)
 
 
-def _frontier_axes(
-    mx: Callable[[float], float],
-    my: Callable[[float], float],
+SCATTER_WIDTH = 1720
+SCATTER_HEIGHT = 820
+SCATTER_TOP = 132
+SCATTER_BOTTOM = 620
+SCATTER_LEFT = 78
+SCATTER_GAP = 44
+SCATTER_RIGHT = 36
+SCATTER_BUBBLE_MIN = 11.0
+SCATTER_BUBBLE_MAX = 24.0
+SCATTER_LEGEND_STEP = 30
+LOG_MIN = 1.0
+PANEL_SPECS: tuple[tuple[str, str], ...] = (
+    ("PANEL 1 — QUALITY VS DELIVERY TIME", "Total suite minutes (log scale)"),
+    ("PANEL 2 — QUALITY VS OUTPUT TOKENS", "Total output tokens (log scale)"),
+)
+
+
+def _scatter_domain(values: list[float]) -> tuple[float, float]:
+    """Return inclusive power-of-ten bounds around one positive measure."""
+    positive = [max(value, LOG_MIN) for value in values] or [LOG_MIN]
+    low = 10.0 ** math.floor(math.log10(min(positive)))
+    high = 10.0 ** math.ceil(math.log10(max(positive)))
+    return low, max(high, low * 10.0)
+
+
+def _log_ticks(low: float, high: float) -> list[float]:
+    """Return the power-of-ten ticks inside one log domain."""
+    first = math.floor(math.log10(max(low, LOG_MIN)))
+    last = math.ceil(math.log10(max(high, low * 10.0)))
+    return [10.0**power for power in range(first, last + 1)]
+
+
+def _log_mapper(
+    low: float,
+    high: float,
     px0: float,
-    py0: float,
     px1: float,
-    py1: float,
-    min_y: float,
-    max_y: float,
-    max_x: float,
-    height: int,
-) -> list[str]:
-    """Build the gridlines, axis lines, and axis labels for the scatter."""
-    parts: list[str] = []
-    y_step = 10 if (max_y - min_y) <= GRID_SINGLE_STEP_MAX else 20
-    y_val = min_y
-    while y_val <= max_y + 0.01:
-        yy = my(y_val)
-        parts.append(
-            f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" stroke="{BORDER_COLOR}" stroke-width="1"/>',
-        )
-        parts.append(
-            f'<text x="{px0 - 12}" y="{yy + 4:.1f}" font-size="12" fill="{MUTED_COLOR}" text-anchor="end">{int(y_val)}</text>',
-        )
-        y_val += y_step
+) -> Callable[[float], float]:
+    """Return a log10 x mapper for one scatter panel."""
+    start = math.log10(max(low, LOG_MIN))
+    end = max(math.log10(max(high, low * 10.0)), start + 1.0)
 
-    x_ticks = 5
-    for i in range(x_ticks + 1):
-        xv = max_x * i / x_ticks
-        xx = mx(xv)
-        parts.append(
-            f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py1}" stroke="{BORDER_COLOR}" stroke-width="1"/>',
-        )
-        parts.append(
-            f'<text x="{xx:.1f}" y="{py1 + 22}" font-size="12" fill="{MUTED_COLOR}" text-anchor="middle">{xv:.1f}m</text>',
-        )
+    def map_value(value: float) -> float:
+        scaled = math.log10(max(value, LOG_MIN))
+        return px0 + (scaled - start) / (end - start) * (px1 - px0)
 
-    parts.append(
-        f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" stroke="{AXIS_COLOR}" stroke-width="1.3"/>',
-    )
-    parts.append(
-        f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" stroke="{AXIS_COLOR}" stroke-width="1.3"/>',
-    )
-    parts.append(
-        f'<text x="{(px0 + px1) / 2:.1f}" y="{height - 26}" font-size="13" font-weight="600" '
-        f'fill="{SUBTEXT_COLOR}" text-anchor="middle">Total Suite Delivery Time (minutes)</text>',
-    )
-    parts.append(
-        f'<text x="{px0 - 50}" y="{(py0 + py1) / 2:.1f}" font-size="13" font-weight="600" fill="{SUBTEXT_COLOR}" '
-        f'text-anchor="middle" transform="rotate(-90 {px0 - 50} {(py0 + py1) / 2:.1f})">Score /100</text>',
-    )
-    return parts
+    return map_value
 
 
-def _pareto_polyline(
+def _panel_geometry(width: int) -> tuple[tuple[float, float], ...]:
+    """Return the x bounds of the two side-by-side panels."""
+    panel_w = (width - SCATTER_LEFT - SCATTER_RIGHT - SCATTER_GAP) / 2
+    first = SCATTER_LEFT
+    second = first + panel_w + SCATTER_GAP
+    return ((first, first + panel_w), (second, second + panel_w))
+
+
+def _pareto_points(
     models: list[ModelRecord],
+    values: list[float],
     mx: Callable[[float], float],
     my: Callable[[float], float],
-) -> list[str]:
-    """Build the dashed speed-versus-quality frontier when two or more models define it."""
-    by_time = sorted(models, key=lambda m: (m["total_minutes"], -m["score_pct"]))
-    frontier: list[ModelRecord] = []
+) -> str:
+    """Return the speed-versus-quality frontier points for one panel."""
+    by_x = sorted(
+        zip(models, values, strict=True),
+        key=lambda pair: (pair[1], -pair[0]["score_pct"]),
+    )
+    frontier: list[tuple[ModelRecord, float]] = []
     best_score = -1.0
-    for model in by_time:
-        if model["score_pct"] > best_score:
-            frontier.append(model)
-            best_score = model["score_pct"]
-    if len(frontier) < MIN_FRONTIER_POINTS:
-        return []
-    pts = " ".join(
-        f"{mx(m['total_minutes']):.1f},{my(m['score_pct']):.1f}" for m in frontier
-    )
-    return [
-        f'<polyline points="{pts}" fill="none" stroke="{MUTED_COLOR}" stroke-width="1.8" stroke-dasharray="6,5"/>',
-    ]
-
-
-def _frontier_agentic_bits(model: ModelRecord) -> list[str]:
-    """Return the agentic telemetry labels present for one model."""
-    bits: list[str] = []
-    if (value := model.get("auto_score_pct")) is not None:
-        bits.append(f"Auto {value:.1f}%")
-    if "not_compiling" in model:
-        bits.append(f"Not comp {model['not_compiling']}")
-    if "no_patch" in model:
-        bits.append(f"No patch {model['no_patch']}")
-    if "avg_turns" in model or "avg_requests" in model:
-        bits.append(f"Turns {avg_requests(model):.1f}")
-    if (value := model.get("concurrency")) is not None:
-        bits.append(f"c={value}")
-    if (value := model.get("avg_iters")) is not None:
-        bits.append(f"Iters {value:.1f}")
-    if (value := model.get("batch_minutes")) is not None:
-        bits.append(f"Batch {value:.1f}m")
-    if (value := model.get("cost_usd")) is not None:
-        bits.append(f"Cost ${value:.2f}")
-    if "tool_errors" in model:
-        bits.append(f"Tool err {model['tool_errors']}")
-    return bits
-
-
-def _label_width(text: str, font_size: float, bold: bool = False) -> float:
-    """Estimate one label line's width from its character count."""
-    return len(text) * font_size * (BOLD_CHAR_WIDTH if bold else REGULAR_CHAR_WIDTH)
-
-
-def _label_box(
-    lx: float,
-    ly1: float,
-    ly2: float,
-    width: float,
-    anchor: str,
-) -> LabelBox:
-    """Return the bounding box of a two-line label at one candidate slot."""
-    if anchor == "middle":
-        x0, x1 = lx - width / 2, lx + width / 2
-    elif anchor == "end":
-        x0, x1 = lx - width, lx
-    else:
-        x0, x1 = lx, lx + width
-    return (x0, ly1 - 12, x1, ly2 + 3)
-
-
-def _boxes_overlap(a: LabelBox, b: LabelBox) -> bool:
-    """Return whether two label boxes touch within a small padding."""
-    return (
-        a[0] - LABEL_PAD < b[2]
-        and b[0] - LABEL_PAD < a[2]
-        and a[1] - LABEL_PAD < b[3]
-        and b[1] - LABEL_PAD < a[3]
+    for pair in by_x:
+        if pair[0]["score_pct"] > best_score:
+            frontier.append(pair)
+            best_score = pair[0]["score_pct"]
+    return " ".join(
+        f"{mx(value):.1f},{my(model['score_pct']):.1f}" for model, value in frontier
     )
 
 
-def _bubble_label_candidates(
-    cx: float,
-    cy: float,
-    r: float,
-    px0: float,
-    px1: float,
-    width: float,
-) -> list[LabelCandidate]:
-    """Build near-bubble label slots: below, above, right, then left."""
-    half = width / 2
-    min_lx, max_lx = px0 + half + 2, px1 - half - 2
-
-    def clamp_lx(value: float) -> float:
-        return max(min_lx, min(max_lx, value))
-
-    xs = (0, -40, 40, -80, 80, -120, 120)
-    cands: list[LabelCandidate] = []
-    # Below the bubble first, then progressively farther down for stagger.
-    for dy in (16, 30, 44, 58, 72, 90, 110, 135, 160, 190, 225, 265, 310, 360, 420):
-        for dx in xs:
-            ly1 = cy + r + dy
-            ly2 = ly1 + LABEL_LINE_GAP
-            lx = clamp_lx(cx + dx)
-            connector = None
-            if dy != DIRECT_BELOW_GAP or dx != 0:
-                connector = ((cx, cy + r), (lx, ly1 - 12))
-            cands.append(
-                LabelCandidate(
-                    lx,
-                    ly1,
-                    ly2,
-                    "middle",
-                    connector is not None,
-                    connector,
-                ),
-            )
-    # Above the bubble. Out-of-plot slots are dropped by the caller.
-    for dy in (8, 22, 36, 50, 68, 90, 115, 145, 180, 220, 265, 315, 370):
-        for dx in xs:
-            ly2 = cy - r - dy
-            ly1 = ly2 - LABEL_LINE_GAP
-            lx = clamp_lx(cx + dx)
-            connector = ((cx, cy - r), (lx, ly2 + 3))
-            cands.append(LabelCandidate(lx, ly1, ly2, "middle", True, connector))
-    # Directly right, then left, of the bubble.
-    for dy in (0, -20, 20, -40, 40, -64, 64):
-        ly1, ly2 = cy + dy - 2, cy + dy + 12
-        cands.append(
-            LabelCandidate(
-                cx + r + 8,
-                ly1,
-                ly2,
-                "start",
-                True,
-                ((cx + r, cy), (cx + r + 6, cy)),
-            ),
-        )
-        cands.append(
-            LabelCandidate(
-                cx - r - 8,
-                ly1,
-                ly2,
-                "end",
-                True,
-                ((cx - r, cy), (cx - r - 6, cy)),
-            ),
-        )
-    return cands
-
-
-def _grid_label_candidates(
-    cx: float,
-    cy: float,
-    r: float,
-    px0: float,
-    py0: float,
-    px1: float,
-    py1: float,
-    width: float,
-) -> list[LabelCandidate]:
-    """Build a full-plot lattice of slots, ordered nearest to the bubble first."""
-    half = width / 2
-    min_lx = px0 + half + 2
-    grid: list[tuple[float, LabelCandidate]] = []
-    row_h = LABEL_LINE_GAP + 18 + LABEL_PAD + 4
-    gy = py0 + 20
-    while gy + LABEL_LINE_GAP + 3 <= py1:
-        gx = min_lx
-        while gx + half + 2 <= px1:
-            ly1, ly2 = gy, gy + LABEL_LINE_GAP
-            far = abs(gx - cx) > r + half or abs(gy - cy) > r + 20
-            connector = ((cx, cy), (gx, gy - 4)) if far else None
-            grid.append(
-                (
-                    (gx - cx) ** 2 + (gy - cy) ** 2,
-                    LabelCandidate(gx, ly1, ly2, "middle", far, connector),
-                ),
-            )
-            gx += width + 12
-        gy += row_h
-    grid.sort(key=lambda item: item[0])
-    return [cand for _, cand in grid]
-
-
-def _box_in_plot(box: LabelBox, px0: float, py0: float, px1: float, py1: float) -> bool:
-    """Return whether a label box lies wholly inside the plot rectangle."""
-    return px0 <= box[0] and box[2] <= px1 and py0 <= box[1] and box[3] <= py1
-
-
-def _pick_label_slot(
-    label: BubbleLabel,
-    px0: float,
-    py0: float,
-    px1: float,
-    py1: float,
-    placed: list[LabelBox],
-) -> tuple[LabelCandidate, LabelBox]:
-    """Pick the first in-plot label slot that misses every placed label box."""
-    width = max(
-        _label_width(label.short, 12.5, bold=True),
-        _label_width(label.detail, 11.0),
-    )
-    cx, cy, r = label.cx, label.cy, label.r
-    cands = _bubble_label_candidates(cx, cy, r, px0, px1, width)
-    cands.extend(_grid_label_candidates(cx, cy, r, px0, py0, px1, py1, width))
-    for cand in cands:
-        box = _label_box(cand.lx, cand.ly1, cand.ly2, width, cand.anchor)
-        if not _box_in_plot(box, px0, py0, px1, py1):
-            continue
-        if any(_boxes_overlap(box, used) for used in placed):
-            continue
-        return cand, box
-    # Last resort for a pathologically full plot: scan a fine lattice for any
-    # slot that still misses every occupied box, including the bubble boxes.
-    row_h = LABEL_LINE_GAP + LABEL_PAD + 6
-    gy = py0 + 4
-    while gy + LABEL_LINE_GAP + 3 <= py1:
-        gx = px0 + width / 2 + 2
-        while gx + width / 2 + 2 <= px1:
-            box = _label_box(gx, gy, gy + LABEL_LINE_GAP, width, "middle")
-            if not any(_boxes_overlap(box, used) for used in placed):
-                cand = LabelCandidate(
-                    gx,
-                    gy,
-                    gy + LABEL_LINE_GAP,
-                    "middle",
-                    True,
-                    ((cx, cy + r), (gx, gy - 12)),
-                )
-                return cand, box
-            gx += width + 8
-        gy += row_h
-    # No free slot exists. Keep the label inside the plot rather than drop it.
-    rows = max(1, int((py1 - py0) / GRID_ROW_STEP))
-    ly1 = min(py0 + 14 + len(placed) % rows * GRID_ROW_STEP, py1 - LABEL_LINE_GAP - 3)
-    lx = max(px0 + width / 2 + 2, min(px1 - width / 2 - 2, cx))
-    cand = LabelCandidate(
-        lx,
-        ly1,
-        ly1 + LABEL_LINE_GAP,
-        "middle",
-        True,
-        ((cx, cy + r), (lx, ly1 - 12)),
-    )
-    return cand, _label_box(lx, ly1, cand.ly2, width, "middle")
-
-
-def _label_parts(label: BubbleLabel, cand: LabelCandidate) -> list[str]:
-    """Build the optional connector and the two lines of one bubble label."""
+def _scatter_bubble_parts(
+    model: ModelRecord,
+    index: int,
+    xs: list[float],
+    my: Callable[[float], float],
+    max_tokens: float,
+) -> list[str]:
+    """Draw one numbered bubble in each panel for one model."""
+    color = MODEL_PALETTE[index % len(MODEL_PALETTE)]
+    share = math.sqrt(max(0.0, model["total_output_tokens"]) / max_tokens)
+    radius = SCATTER_BUBBLE_MIN + (SCATTER_BUBBLE_MAX - SCATTER_BUBBLE_MIN) * share
+    cy = my(model["score_pct"])
+    model_id = html.escape(model["id"], quote=True)
     parts: list[str] = []
-    if cand.connector is not None:
-        (x0, y0), (x1, y1) = cand.connector
+    for px in xs:
         parts.append(
-            f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" '
-            f'stroke="{AXIS_COLOR}" stroke-width="1" '
-            f'data-connector="{html.escape(label.model_id)}"/>',
+            f'<circle cx="{px:.1f}" cy="{cy:.1f}" r="{radius:.1f}" fill="{color}" '
+            f'fill-opacity="0.82" stroke="{MANTLE_BG}" stroke-width="2" '
+            f'data-bubble-index="{index + 1}" data-model-id="{model_id}"/>',
         )
-    parts.append(
-        f'<text x="{cand.lx:.1f}" y="{cand.ly1:.1f}" font-size="12.5" font-weight="700" '
-        f'text-anchor="{cand.anchor}" data-label-id="{html.escape(label.model_id)}">'
-        f"{html.escape(label.short)}</text>",
-    )
-    parts.append(
-        f'<text x="{cand.lx:.1f}" y="{cand.ly2:.1f}" font-size="11" fill="{SUBTEXT_COLOR}" '
-        f'text-anchor="{cand.anchor}" data-label-id="{html.escape(label.model_id)}">'
-        f"{html.escape(label.detail)}</text>",
-    )
+        parts.append(
+            f'<text x="{px:.1f}" y="{cy + 4:.1f}" font-size="11" font-weight="700" '
+            f'fill="{MANTLE_BG}" text-anchor="middle" '
+            f'data-number-index="{index + 1}">{index + 1}</text>',
+        )
     return parts
 
 
-def _frontier_model(
-    model: ModelRecord,
-    idx: int,
-    mx: Callable[[float], float],
-    my: Callable[[float], float],
-    mr: Callable[[float], float],
-    sidebar_step: int,
-    compact: bool,
-    dense: bool,
-    show_bubble: bool,
-) -> tuple[list[str], BubbleLabel | None]:
-    """Build one sidebar entry and optional bubble, plus any pending bubble label."""
-    color = MODEL_PALETTE[idx % len(MODEL_PALETTE)]
-    if dense:
-        sy = SIDEBAR_TOP_DENSE + idx * sidebar_step
-        offsets = (0, 12, 22, 31)
-        fonts = (11.0, 9.0, 8.5, 8.0)
-        name = clip_text(model["label"], 38)
-        clip_limit = 36
-    elif compact:
-        sy = SIDEBAR_TOP_COMPACT + idx * sidebar_step
-        offsets = (0, 14, 27, 40)
-        fonts = (12.0, 10.0, 9.5, 9.0)
-        name = clip_text(model["label"], 40)
-        clip_limit = SIDEBAR_CLIP_CHARS
-    else:
-        sy = SIDEBAR_TOP_FULL + idx * sidebar_step
-        offsets = (0, 18, 34, 50)
-        fonts = (13.0, 11.5, 11.0, 10.0)
-        name = model["label"]
-        clip_limit = SIDEBAR_CLIP_CHARS
-    wh_label = f"{model['wh']:.1f}" if model.get("wh") is not None else "n/a"
-    line2 = (
-        f"Score {model['score_pct']:.1f} · {model['total_minutes']:.1f} min · "
-        f"{fmt_tokens(model['total_output_tokens'])} out"
-    )
-    line3 = (
-        f"{model['eff_tok_s']:.0f} tok/s · {model['reasoning_pct']:.0f}% reas · "
-        f"Wh: {wh_label}"
-    )
-    line4 = " · ".join(b for b in _frontier_agentic_bits(model) if not b.endswith(" 0"))
-    if compact:
-        line2, line3, line4 = (
-            clip_text(line, clip_limit) for line in (line2, line3, line4)
-        )
-    parts = [
-        f'<rect x="34" y="{sy - 11}" width="14" height="14" rx="3" fill="{color}"/>',
-        (
-            f'<text x="56" y="{sy}" font-size="{fonts[0]}" font-weight="700">'
-            f"{html.escape(name)}</text>"
-        ),
-        (
-            f'<text x="56" y="{sy + offsets[1]}" font-size="{fonts[1]}" '
-            f'fill="{SUBTEXT_COLOR}">{html.escape(line2)}</text>'
-        ),
-        (
-            f'<text x="56" y="{sy + offsets[2]}" font-size="{fonts[2]}" '
-            f'fill="{MUTED_COLOR}">{html.escape(line3)}</text>'
-        ),
-    ]
-    if line4:
-        parts.append(
-            f'<text x="56" y="{sy + offsets[3]}" font-size="{fonts[3]}" '
-            f'fill="{MUTED_COLOR}">{html.escape(line4)}</text>',
-        )
-
-    if not show_bubble:
-        return parts, None
-
-    cx = mx(model["total_minutes"])
-    cy = my(model["score_pct"])
-    r = mr(model["total_output_tokens"])
-    parts.append(
-        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{color}" '
-        f'fill-opacity="0.72" stroke="{TEXT_COLOR}" stroke-width="1.5"/>',
-    )
-    short = compact_bubble_name(model["label"])
-    detail = (
-        f"{model['score_pct']:.1f}% · {model['total_minutes']:.1f}m · "
-        f"{fmt_tokens(model['total_output_tokens'])}"
-    )
-    return parts, BubbleLabel(model["id"], cx, cy, r, short, detail)
-
-
-def _frontier_legend(height: int) -> list[str]:
-    """Build the single legend line under the model sidebar."""
-    return [
-        (
-            f'<line x1="34" y1="{height - 34}" x2="48" y2="{height - 34}" '
-            f'stroke="{MUTED_COLOR}" stroke-width="1.8" stroke-dasharray="4,3"/>'
-        ),
-        (
-            f'<text x="56" y="{height - 30}" font-size="11" fill="{SUBTEXT_COLOR}">'
-            f"Dashed = speed/quality frontier</text>"
-        ),
-    ]
-
-
-def _outlier_banner(
-    outliers: list[ModelRecord],
+def _scatter_panel(
+    title: str,
+    axis_label: str,
+    values: list[float],
+    models: list[ModelRecord],
     px0: float,
     px1: float,
-    py1: float,
-) -> tuple[list[str], LabelBox]:
-    """Build a small dark callout for runs that sit beyond the healthy x scale."""
-    lines = [
-        f"Off-scale outlier: {model['label']} — {model['score_pct']:.1f}% in "
-        f"{model['total_minutes']:.1f}m"
-        for model in outliers
-    ]
-    box_w = min(
-        px1 - px0 - 16.0,
-        max(_label_width(line, OUTLIER_BANNER_FONT) for line in lines) + 24.0,
-    )
-    box_h = len(lines) * OUTLIER_BANNER_LINE_H + 12
-    x1 = px1 - 8.0
-    x0 = max(px0 + 8.0, x1 - box_w)
-    y0 = py1 - box_h - 8.0
+    my: Callable[[float], float],
+    max_tokens: float,
+    panel_index: int,
+) -> list[str]:
+    """Render one log-x scatter panel with gridlines, bubbles, and a frontier."""
+    low, high = _scatter_domain(values)
+    mx = _log_mapper(low, high, px0, px1)
+    py0, py1 = SCATTER_TOP, SCATTER_BOTTOM
     parts = [
         (
-            f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{box_w:.1f}" '
-            f'height="{box_h}" rx="6" fill="{SURFACE_BG}" stroke="{BORDER_COLOR}" '
-            f'data-outlier-banner="1"/>'
+            f'<rect x="{px0 - 12}" y="{py0 - 34}" width="{px1 - px0 + 24}" '
+            f'height="{py1 - py0 + 76}" rx="8" fill="{MANTLE_BG}" '
+            f'stroke="{BORDER_COLOR}"/>'
+        ),
+        (
+            f'<text x="{px0}" y="{py0 - 12}" font-size="13" font-weight="700" '
+            f'fill="{SUBTEXT_COLOR}">{html.escape(title)}</text>'
         ),
     ]
-    for idx, line in enumerate(lines):
+    for tick in _log_ticks(low, high):
+        xx = mx(tick)
         parts.append(
-            f'<text x="{x0 + 12:.1f}" y="{y0 + 19 + idx * OUTLIER_BANNER_LINE_H:.1f}" '
-            f'font-size="{OUTLIER_BANNER_FONT}" fill="{TEXT_COLOR}" '
-            f'data-outlier-line="{idx}">{html.escape(line)}</text>',
+            f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py1}" '
+            f'stroke="{BORDER_COLOR}" stroke-width="1" data-log-tick="{tick:.0f}"/>',
         )
-    return parts, (x0, y0, x0 + box_w, y0 + box_h)
+        parts.append(
+            f'<text x="{xx:.1f}" y="{py1 + 20}" font-size="11" fill="{MUTED_COLOR}" '
+            f'text-anchor="middle">{html.escape(fmt_tokens(tick))}</text>',
+        )
+    for score in SCORE_TICKS:
+        yy = my(score * 100)
+        parts.append(
+            f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" '
+            f'stroke="{BORDER_COLOR}" stroke-width="1"/>',
+        )
+        parts.append(
+            f'<text x="{px0 - 10}" y="{yy + 4:.1f}" font-size="11" '
+            f'fill="{MUTED_COLOR}" text-anchor="end">{int(score * 100)}</text>',
+        )
+    parts.extend(
+        (
+            (
+                f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" '
+                f'stroke="{AXIS_COLOR}" stroke-width="1.3"/>'
+            ),
+            (
+                f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" '
+                f'stroke="{AXIS_COLOR}" stroke-width="1.3"/>'
+            ),
+            (
+                f'<text x="{(px0 + px1) / 2:.1f}" y="{py1 + 40}" font-size="12" '
+                f'font-weight="600" fill="{SUBTEXT_COLOR}" text-anchor="middle">'
+                f"{html.escape(axis_label)}</text>"
+            ),
+        ),
+    )
+    points = _pareto_points(models, values, mx, my)
+    if len(points.split()) >= MIN_FRONTIER_POINTS:
+        parts.append(
+            f'<polyline points="{points}" fill="none" stroke="{MUTED_COLOR}" '
+            f'stroke-width="1.8" stroke-dasharray="6,5" '
+            f'data-panel-index="{panel_index}"/>',
+        )
+    xs = [mx(value) for value in values]
+    for index, model in enumerate(models):
+        parts.extend(
+            _scatter_bubble_parts(model, index, [xs[index]], my, max_tokens),
+        )
+    return parts
+
+
+def _numbered_legend(
+    models: list[ModelRecord],
+    columns: tuple[float, ...],
+) -> list[str]:
+    """Render the numbered model key below both scatter panels."""
+    rows = math.ceil(len(models) / len(columns)) or 1
+    parts = [
+        (
+            f'<text x="{SCATTER_LEFT}" y="{SCATTER_BOTTOM + 62}" font-size="13" '
+            f'font-weight="700" fill="{SUBTEXT_COLOR}">NUMBERED MODELS</text>'
+        ),
+    ]
+    for index, model in enumerate(models):
+        column = index // rows
+        row = index % rows
+        x = columns[column]
+        y = SCATTER_BOTTOM + 86 + row * SCATTER_LEGEND_STEP
+        color = MODEL_PALETTE[index % len(MODEL_PALETTE)]
+        label = html.escape(clip_text(model["label"], 46))
+        detail = html.escape(
+            f"{model['score_pct']:.1f}% · {model['total_minutes']:.1f}m · "
+            f"{fmt_tokens(model['total_output_tokens'])}",
+        )
+        model_id = html.escape(model["id"], quote=True)
+        parts.extend(
+            (
+                (
+                    f'<circle cx="{x + 9}" cy="{y - 4}" r="9" fill="{color}" '
+                    f'stroke="{MANTLE_BG}" stroke-width="1.5"/>'
+                ),
+                (
+                    f'<text x="{x + 9}" y="{y}" font-size="10" font-weight="700" '
+                    f'fill="{MANTLE_BG}" text-anchor="middle" '
+                    f'data-legend-number="{index + 1}">{index + 1}</text>'
+                ),
+                (
+                    f'<text x="{x + 26}" y="{y}" font-size="11.5" '
+                    f'fill="{TEXT_COLOR}" data-legend-id="{model_id}">{label}</text>'
+                ),
+                (
+                    f'<text x="{x + 26}" y="{y + 13}" font-size="10.5" '
+                    f'fill="{MUTED_COLOR}">{detail}</text>'
+                ),
+            ),
+        )
+    return parts
+
+
+def _scatter_footer(height: int) -> list[str]:
+    """Return the shared legend and log-scale note at the canvas foot."""
+    return [
+        (
+            f'<line x1="{SCATTER_LEFT}" y1="{height - 40}" x2="{SCATTER_LEFT + 14}" '
+            f'y2="{height - 40}" stroke="{MUTED_COLOR}" stroke-width="1.8" '
+            f'stroke-dasharray="4,3"/>'
+        ),
+        (
+            f'<text x="{SCATTER_LEFT + 22}" y="{height - 36}" font-size="11" '
+            f'fill="{SUBTEXT_COLOR}">Dashed = speed/quality frontier</text>'
+        ),
+        (
+            f'<text x="{SCATTER_LEFT}" y="{height - 18}" font-size="11" '
+            f'fill="{MUTED_COLOR}">Both x axes use log10 ticks so fast and slow runs '
+            f"stay on one canvas; bubble numbers match the legend.</text>"
+        ),
+    ]
+
+
+def render_log_scatter_svg(data: BaselineSummary) -> str:
+    """Render two side-by-side log-x scatter panels with numbered bubbles."""
+    models = data["models"]
+    columns = _panel_geometry(SCATTER_WIDTH)
+    legend_rows = math.ceil(len(models) / len(columns))
+    height = max(
+        SCATTER_HEIGHT,
+        SCATTER_BOTTOM + 80 + legend_rows * SCATTER_LEGEND_STEP + 40,
+    )
+    min_y = 0.0
+    max_y = 100.0
+
+    def my(value: float) -> float:
+        return SCATTER_BOTTOM - (value - min_y) / max(
+            1.0,
+            max_y - min_y,
+        ) * (SCATTER_BOTTOM - SCATTER_TOP)
+
+    minutes = [max(model["total_minutes"], LOG_MIN) for model in models]
+    tokens = [max(float(model["total_output_tokens"]), LOG_MIN) for model in models]
+    max_tokens = max(tokens) if tokens else LOG_MIN
+    subtitle = (
+        "Y: Score /100  ·  Bubbles numbered 1..N  ·  "
+        "Bubble size: total output tokens (incl. reasoning)  ·  Top-left = best"
+    )
+    if note := concurrency_note(models):
+        subtitle += f"  ·  {note}"
+    parts = [
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{SCATTER_WIDTH}" '
+            f'height="{height}" viewBox="0 0 {SCATTER_WIDTH} {height}">'
+        ),
+        f'<rect width="{SCATTER_WIDTH}" height="{height}" fill="{CANVAS_BG}"/>',
+        f"<style>text {{ font-family: {FONT}; fill: {TEXT_COLOR}; }}</style>",
+        (
+            f'<text x="{SCATTER_LEFT}" y="44" font-size="16" font-weight="700" '
+            f'fill="{TEXT_COLOR}">— TWO-PANEL LOG SCATTER · QUALITY VS DELIVERY</text>'
+        ),
+        (
+            f'<text x="{SCATTER_LEFT}" y="68" font-size="12.5" '
+            f'fill="{MUTED_COLOR}">{html.escape(subtitle)}</text>'
+        ),
+    ]
+    panel_values = (minutes, tokens)
+    for index, ((title, axis_label), values) in enumerate(
+        zip(PANEL_SPECS, panel_values, strict=True),
+    ):
+        px0, px1 = columns[index]
+        parts.extend(
+            _scatter_panel(
+                title,
+                axis_label,
+                values,
+                models,
+                px0,
+                px1,
+                my,
+                max_tokens,
+                index,
+            ),
+        )
+    parts.extend(_numbered_legend(models, (SCATTER_LEFT, columns[1][0])))
+    parts.extend(_scatter_footer(height))
+    parts.append("</svg>")
+    return "\n".join(parts)
 
 
 def render_frontier_svg(data: BaselineSummary) -> str:
-    """Render the Image-2 scatter with one bubble per model and a Pareto frontier."""
+    """Return the static frontier chart from the two-panel log scatter."""
+    return render_log_scatter_svg(data)
+
+
+def render_categories_svg(data: BaselineSummary) -> str:
+    """Render per-dimension score bars, or an empty string when dimensions are absent."""
     models = data["models"]
-    healthy, outliers = split_outliers(models)
-    width = 1120
-    compact = len(models) > COMPACT_MODEL_LIMIT
-    dense = len(models) > DENSE_MODEL_LIMIT
-    if dense:
-        sidebar_step = DENSE_SIDEBAR_STEP
-    elif compact:
-        sidebar_step = COMPACT_SIDEBAR_STEP
-    else:
-        sidebar_step = FULL_SIDEBAR_STEP
-    height = max(660, 120 + sidebar_step * len(models))
-    left_w = 340
-    px0, py0, px1, py1 = left_w + 78, 86, width - 48, height - 88
-    pw, ph = px1 - px0, py1 - py0
-    all_y = [model["score_pct"] for model in models]
-    all_y.extend(
-        ds["score_pct"]
-        for model in models
-        for ds in model.get("dimensions", {}).values()
+    categories = sorted(
+        {name for model in models for name in model.get("dimensions", {})},
     )
-    headroom = HEALTHY_X_HEADROOM if outliers else DEFAULT_X_HEADROOM
-    max_x = (
-        max(
-            [model["total_minutes"] for model in healthy] + [1.0],
-        )
-        * headroom
-    )
-    min_y = max(0.0, min([*all_y, 50.0]) - 8.0)
-    min_y = math.floor(min_y / 10.0) * 10.0
-    max_y = 100.0
-    max_tok = max([model["total_output_tokens"] for model in models] + [1.0])
-
-    def mx(val: float) -> float:
-        return px0 + (val / max_x) * pw
-
-    def my(val: float) -> float:
-        return py1 - ((val - min_y) / max(1.0, max_y - min_y)) * ph
-
-    def mr(tok: float) -> float:
-        return 12.0 + 22.0 * math.sqrt(max(0.0, tok) / max_tok)
-
-    subtitle_text = (
-        "X: Total Suite Minutes  ·  Y: Score /100  ·  "
-        "Bubble size: Total Output Tokens (incl. reasoning)  ·  Top-left = best"
-    )
-    if note := concurrency_note(models):
-        subtitle_text += f"  ·  {note}"
+    if not categories:
+        return ""
+    width = 1240
+    row_h = 46
+    height = 120 + row_h * len(models) + 60
+    slot = 150
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" '
+            f'height="{height}" viewBox="0 0 {width} {height}">'
+        ),
         f'<rect width="{width}" height="{height}" fill="{CANVAS_BG}"/>',
         f"<style>text {{ font-family: {FONT}; fill: {TEXT_COLOR}; }}</style>",
         (
-            f'<rect x="18" y="18" width="{left_w - 26}" height="{height - 36}" '
-            f'rx="8" fill="{MANTLE_BG}" stroke="{BORDER_COLOR}"/>'
-        ),
-        (
-            f'<text x="36" y="48" font-size="13" font-weight="700" fill="{SUBTEXT_COLOR}">'
-            f"MODELS IN BASELINE</text>"
-        ),
-        (
-            f'<text x="{px0}" y="44" font-size="15" font-weight="700" fill="{TEXT_COLOR}">'
-            f"— SCATTER GRAPH · QUALITY VS DELIVERY TIME</text>"
-        ),
-        (
-            f'<text x="{px0}" y="66" font-size="12.5" fill="{MUTED_COLOR}">'
-            f"{html.escape(subtitle_text)}</text>"
+            f'<text x="36" y="44" font-size="16" font-weight="700" '
+            f'fill="{TEXT_COLOR}">— CATEGORY SCORES BY MODEL</text>'
         ),
     ]
-    parts.extend(
-        _frontier_axes(mx, my, px0, py0, px1, py1, min_y, max_y, max_x, height),
-    )
-    parts.extend(_pareto_polyline(healthy, mx, my))
-    placed: list[LabelBox] = []
-    if outliers:
-        banner_parts, banner_box = _outlier_banner(outliers, px0, px1, py1)
-        parts.extend(banner_parts)
-        placed.append(banner_box)
-    outlier_ids = {model["id"] for model in outliers}
-    entries = [
-        _frontier_model(
-            model,
-            idx,
-            mx,
-            my,
-            mr,
-            sidebar_step,
-            compact,
-            dense,
-            model["id"] not in outlier_ids,
+    for col, category in enumerate(categories):
+        parts.append(
+            f'<text x="{320 + col * slot}" y="86" font-size="11" '
+            f'fill="{SUBTEXT_COLOR}">{html.escape(category)}</text>',
         )
-        for idx, model in enumerate(models)
-    ]
-    # Reserve every drawn bubble before placing any label. A label then misses
-    # all bubbles, including the ones drawn later in the model order.
-    placed.extend(bubble_box(label) for _, label in entries if label is not None)
-    for bubble_parts, label in entries:
-        parts.extend(bubble_parts)
-        if label is None:
-            continue
-        cand, box = _pick_label_slot(label, px0, py0, px1, py1, placed)
-        placed.append(box)
-        parts.extend(_label_parts(label, cand))
-    parts.extend(_frontier_legend(height))
+    for row, model in enumerate(models):
+        y = 120 + row * row_h
+        parts.append(
+            f'<text x="36" y="{y + 16}" font-size="11.5" '
+            f'fill="{TEXT_COLOR}">{html.escape(clip_text(model["label"], 34))}</text>',
+        )
+        stats_by_category = model.get("dimensions", {})
+        for col, category in enumerate(categories):
+            stats = stats_by_category.get(category)
+            if stats is None:
+                continue
+            x = 320 + col * slot
+            score = float(stats["score_pct"])
+            color = MODEL_PALETTE[col % len(MODEL_PALETTE)]
+            parts.append(
+                f'<rect x="{x}" y="{y}" width="120" height="16" rx="3" '
+                f'fill="{BORDER_COLOR}"/>',
+            )
+            parts.append(
+                f'<rect x="{x}" y="{y}" width="{120 * max(0.0, min(score, 100.0)) / 100:.1f}" '
+                f'height="16" rx="3" fill="{color}" '
+                f'data-category="{html.escape(category, quote=True)}" '
+                f'data-model-id="{html.escape(model["id"], quote=True)}"/>',
+            )
+            parts.append(
+                f'<text x="{x + 126}" y="{y + 13}" font-size="10.5" '
+                f'fill="{MUTED_COLOR}">{score:.0f}%</text>',
+            )
     parts.append("</svg>")
     return "\n".join(parts)
 

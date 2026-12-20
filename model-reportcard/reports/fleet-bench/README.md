@@ -7,11 +7,15 @@ Strata used Q4_K_M and Basalt used NVFP4.
 
 ![Leaderboard for the 17-model fleet](leaderboard.png)
 
-![Speed versus quality scatter for the 17-model fleet](frontier.png)
+![Two-panel log scatter for the 17-model fleet](frontier.png)
 
-The scatter keeps the healthy runs across the full x axis.
-One run took far longer than the rest and appears in a small callout.
+The static scatter has two panels.
+The first panel compares score with suite minutes.
+The second panel compares score with output tokens.
+Both panels use log ticks on the x axis.
+Numbered bubbles match the legend under the panels.
 Open the [interactive frontier](frontier.html) to filter by effort and axis.
+
 The [summary data](fleet-summary.json) holds every score and run detail.
 
 ## Failed loads

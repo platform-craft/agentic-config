@@ -25,8 +25,10 @@ language shell uses only its offline standard library or base toolchain.
 | `ocaml-effects-scheduler` | functional programming | `bench-ocaml` | read, write, edit, bash | 60 | no |
 | `lean-proof-invariants` | formal methods | `bench-lean` | read, write, edit, bash | 60 | no |
 | `jmh-hotpath-optimize` | performance engineering | `bench-jmh` | read, write, edit, bash | 60 | no |
+| `rust-typestate-codegen` | code generation | `bench-rust` | read, write, edit, bash | 60 | no |
+| `kotlin-type-driven-schema` | type-driven schema | `bench-kotlin` | read, write, edit, bash | 60 | no |
 
-The eight coding tasks ship a seed. Each seed passes its public build command.
+The ten coding tasks ship a seed. Each seed passes its public build command.
 Each seed also leaves graded failures for the agent to fix. Every hidden harness
 prints one `CHECK <name> PASS|FAIL [detail]` line per graded behavior. The
 read-only audit task checks that the git tree stays clean. It also checks that
@@ -76,6 +78,25 @@ python3 model-reportcard/bench/bench.py \
 `--task`, `--all`, and `--verify-seeds` are mutually exclusive. Live runs also
 accept `--max-turns` and `--max-tokens`. These override the task turn cap and
 the default token budget.
+
+## External benchmark sources
+
+The default Nix shell pins four benchmark source trees. It exports each path
+through a `BENCH_*` variable. The helper reads those variables and works offline.
+
+```bash
+# List each source and its available polyglot languages.
+python3 model-reportcard/bench/external_bench.py --list
+
+# Copy the first two Rust exercises into /tmp/opencode/polyglot-sample.
+python3 model-reportcard/bench/external_bench.py \
+  --polyglot-sample rust 2 \
+  --out /tmp/opencode/polyglot-sample
+```
+
+`--polyglot-sample` needs `BENCH_POLYGLOT_SRC`. It writes each exercise under
+`<out>/<language>/<exercise>`. The supported languages are `cpp`, `go`, `java`,
+`javascript`, `python`, and `rust`.
 
 ## Seed verification rules
 

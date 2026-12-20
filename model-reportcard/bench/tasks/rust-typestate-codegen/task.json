@@ -1,0 +1,11 @@
+{
+  "shell": "bench-rust",
+  "tools": "read,write,edit,bash",
+  "max_turns": 60,
+  "read_only": false,
+  "build_cmd": "cargo build --offline",
+  "hidden_cmd": "cargo test --offline --test hidden_tests -- --nocapture",
+  "hidden_files": {
+    "hidden_tests.rs": "tests/hidden_tests.rs"
+  }
+}

@@ -1,6 +1,7 @@
 """Tests for the baseline chart generator."""
 
 import json
+import math
 import re
 import tempfile
 import unittest
@@ -9,20 +10,18 @@ from pathlib import Path
 from render_charts import (
     KIND_COLORS,
     main,
+    render_categories_svg,
     render_frontier_svg,
     render_interactive_html,
     render_leaderboard_svg,
-    split_outliers,
+    render_log_scatter_svg,
 )
 
-FRONTIER_WIDTH = 1120
-FRONTIER_HEIGHT = 660
+SCATTER_WIDTH = 1720
+SCATTER_HEIGHT = 820
 CROWDED_MODEL_COUNT = 14
-CROWDED_HEIGHT = 708  # max(660, 120 + 42 * 14)
 DENSE_MODEL_COUNT = 17
-DENSE_HEIGHT = 834  # max(660, 120 + 42 * 17)
-PLOT_X0 = 418  # left_w 340 + 78
-PLOT_X1 = 1072  # width 1120 - 48
+DENSE_SCATTER_HEIGHT = 1010
 
 MOCHA_TOKYO_ACCENTS = (
     "#7AA2F7",
@@ -238,70 +237,6 @@ def effort_data() -> dict[str, object]:
     return data
 
 
-def label_boxes(svg: str) -> dict[str, tuple[float, float, float, float]]:
-    """Recover each bubble label's combined two-line box from rendered SVG text.
-
-    Width factors match the renderer's DejaVu Sans estimate: 0.60 bold and
-    0.55 regular. The boxes are computed from the output, not from placement state.
-    """
-    pattern = re.compile(
-        r'<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)" '
-        r'(font-weight="700" |fill="[^"]+" )?text-anchor="(middle|start|end)" '
-        r'data-label-id="([^"]+)">([^<]*)</text>',
-    )
-    boxes: dict[str, tuple[float, float, float, float]] = {}
-    for x_text, y_text, size_text, weight, anchor, model_id, text in pattern.findall(
-        svg,
-    ):
-        x, y, size = float(x_text), float(y_text), float(size_text)
-        width = len(text) * size * (0.60 if weight == 'font-weight="700" ' else 0.55)
-        if anchor == "middle":
-            x0, x1 = x - width / 2, x + width / 2
-        elif anchor == "end":
-            x0, x1 = x - width, x
-        else:
-            x0, x1 = x, x + width
-        box = (x0, y - 12, x1, y + 3)
-        if model_id in boxes:
-            prior = boxes[model_id]
-            boxes[model_id] = (
-                min(prior[0], box[0]),
-                min(prior[1], box[1]),
-                max(prior[2], box[2]),
-                max(prior[3], box[3]),
-            )
-        else:
-            boxes[model_id] = box
-    return boxes
-
-
-def bubble_boxes(svg: str) -> list[tuple[float, float, float, float]]:
-    """Recover each drawn bubble's padded bounding box from the frontier SVG.
-
-    The renderer reserves ``(cx - r - 4, cy - r - 4, cx + r + 4, cy + r + 4)``
-    for every bubble, so the same margin is applied here.
-    """
-    pattern = re.compile(
-        r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" fill="[^"]+" '
-        r'fill-opacity="0.72" stroke="#CDD6F4" stroke-width="1.5"',
-    )
-    boxes: list[tuple[float, float, float, float]] = []
-    for cx_text, cy_text, r_text in pattern.findall(svg):
-        cx, cy, radius = float(cx_text), float(cy_text), float(r_text)
-        boxes.append(
-            (cx - radius - 4, cy - radius - 4, cx + radius + 4, cy + radius + 4),
-        )
-    return boxes
-
-
-def boxes_overlap(
-    a: tuple[float, float, float, float],
-    b: tuple[float, float, float, float],
-) -> bool:
-    """Return whether two recovered boxes touch."""
-    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
-
-
 def legend_badges(svg: str) -> dict[str, str]:
     """Recover each category badge label and its fill color from the leaderboard."""
     pattern = re.compile(
@@ -403,7 +338,7 @@ class RenderLeaderboardSvgTest(unittest.TestCase):
             self.assertIn(color, svg)
 
     def test_avg_requests_key_is_accepted(self) -> None:
-        """The reqs cell and sidebar bit accept avg_requests when avg_turns is absent."""
+        """The reqs cell accepts avg_requests when avg_turns is absent."""
         model = make_model()
         model["auto_score_pct"] = 76.0  # trigger the agentic layout
         model["avg_requests"] = 7.5  # avg_turns is absent on this record
@@ -416,8 +351,6 @@ class RenderLeaderboardSvgTest(unittest.TestCase):
         svg = render_leaderboard_svg(data)
         self.assertIn(">reqs<", svg)
         self.assertIn(">7.5<", svg)
-        frontier = render_frontier_svg(data)
-        self.assertIn("Turns 7.5", frontier)
 
 
 class KindLegendTest(unittest.TestCase):
@@ -466,228 +399,133 @@ class KindLegendTest(unittest.TestCase):
         self.assertEqual(badges["Radiance TP4"], "#94E2D5")
 
 
-class RenderFrontierSvgTest(unittest.TestCase):
-    """The frontier SVG is dark, bounded, and safe for large fleets."""
+def scatter_bubbles(svg: str) -> list[tuple[str, int, float]]:
+    """Recover bubble model ids, numbers, and radii from a rendered scatter."""
+    pattern = re.compile(
+        r'<circle cx="[\d.]+" cy="[\d.]+" r="([\d.]+)" fill="[^"]+" '
+        r'[^>]*data-bubble-index="(\d+)" data-model-id="([^"]+)"/>',
+    )
+    return [
+        (model_id, int(number), float(radius))
+        for radius, number, model_id in pattern.findall(svg)
+    ]
 
-    def test_outputs_valid_svg_with_one_bubble_per_model_and_pareto_line(self) -> None:
-        """One bubble per model replaces the old per-dimension sub-dots."""
+
+def scatter_value(svg: str, pattern: str) -> list[str]:
+    """Return one captured value per match in a rendered scatter."""
+    return re.findall(pattern, svg)
+
+
+class RenderLogScatterSvgTest(unittest.TestCase):
+    """The static chart uses two log-x panels and numbered bubbles."""
+
+    def test_outputs_two_panels_with_one_bubble_pair_per_model(self) -> None:
+        """Each model gets one numbered bubble in each of the two panels."""
         svg = render_frontier_svg(sample_data())
         self.assertEqual(svg.count("<svg "), 1)
         self.assertEqual(svg.count("</svg>"), 1)
         self.assertIn("http://www.w3.org/2000/svg", svg)
-        self.assertNotIn('r="5.5"', svg)
-        self.assertNotIn("Small dots = per-dimension subtotals", svg)
-        bubble_pattern = re.compile(
-            r'<circle cx="[\d.]+" cy="[\d.]+" r="[\d.]+" fill="[^"]+" '
-            r'fill-opacity="0.72"',
+        self.assertIn(f'width="{SCATTER_WIDTH}"', svg)
+        self.assertIn(f'height="{SCATTER_HEIGHT}"', svg)
+        self.assertEqual(len(scatter_bubbles(svg)), 4)
+        self.assertEqual(len(re.findall(r"data-panel-index=", svg)), 2)
+        self.assertIn("PANEL 1 — QUALITY VS DELIVERY TIME", svg)
+        self.assertIn("PANEL 2 — QUALITY VS OUTPUT TOKENS", svg)
+
+    def test_log_ticks_use_powers_of_ten(self) -> None:
+        """Every x tick is a power of ten on both log axes."""
+        svg = render_log_scatter_svg(fleet_data())
+        ticks = [int(value) for value in re.findall(r'data-log-tick="(\d+)"', svg)]
+        self.assertGreater(len(ticks), 4)
+        for tick in ticks:
+            self.assertEqual(tick, 10 ** round(math.log10(tick)))
+
+    def test_wide_range_keeps_every_model_in_the_plot(self) -> None:
+        """A slow run stays on the log axis instead of moving to a callout."""
+        svg = render_frontier_svg(fleet_data())
+        bubbles = scatter_bubbles(svg)
+        self.assertEqual(len(bubbles), 34)
+        self.assertEqual(len({model_id for model_id, _, _ in bubbles}), 17)
+        self.assertIn("oom-run", {model_id for model_id, _, _ in bubbles})
+        self.assertNotIn("data-outlier-banner", svg)
+
+    def test_numbered_legend_matches_bubbles_and_palette(self) -> None:
+        """The two-column key repeats each bubble number with its model color."""
+        svg = render_frontier_svg(crowded_data())
+        bubble_numbers = {number for _, number, _ in scatter_bubbles(svg)}
+        legend_numbers = {
+            int(value) for value in re.findall(r'data-legend-number="(\d+)"', svg)
+        }
+        expected = set(range(1, CROWDED_MODEL_COUNT + 1))
+        self.assertEqual(bubble_numbers, expected)
+        self.assertEqual(legend_numbers, expected)
+        self.assertEqual(
+            len(re.findall(r'data-legend-id="', svg)),
+            CROWDED_MODEL_COUNT,
         )
-        self.assertEqual(len(bubble_pattern.findall(svg)), 2)
-        polylines = re.findall(r'<polyline points="([^"]+)"', svg)
-        self.assertEqual(len(polylines), 1)
-        self.assertIn(" ", polylines[0])
-
-    def test_agentic_fields_appear_in_static_sidebar(self) -> None:
-        """The static frontier sidebar lists agentic telemetry when present."""
-        svg = render_frontier_svg(agentic_data())
-        self.assertIn("Auto 76.0%", svg)
-        self.assertIn("Not comp 1", svg)
-        self.assertIn("No patch 1", svg)
-        self.assertIn("Turns 12.5", svg)
-        self.assertIn("Cost $0.42", svg)
-        self.assertIn("Tool err 2", svg)
-
-    def test_dark_palette_bubble_rim_and_frontier(self) -> None:
-        """The scatter canvas, sidebar, bubble rims, and frontier use dark colors."""
-        svg = render_frontier_svg(sample_data())
-        self.assertIn('fill="#1E1E2E"', svg)
-        self.assertIn("fill: #CDD6F4", svg)
-        self.assertIn('fill="#181825"', svg)
-        self.assertIn('stroke="#313244"', svg)
-        self.assertIn('stroke="#585B70"', svg)
-        self.assertIn('stroke="#CDD6F4" stroke-width="1.5"', svg)
-        self.assertIn('stroke="#7F849C" stroke-width="1.8" stroke-dasharray="6,5"', svg)
-
-    def test_small_model_set_keeps_660_height_and_74_step(self) -> None:
-        """Six or fewer models keep the original height and roomy 74px sidebar rows."""
-        svg = render_frontier_svg(sample_data())
-        self.assertIn(f'height="{FRONTIER_HEIGHT}"', svg)
-        sidebar_y = [
-            float(value) for value in re.findall(r'<text x="56" y="([\d.]+)"', svg)
-        ]
-        self.assertIn(78.0, sidebar_y)
-        self.assertIn(152.0, sidebar_y)
-
-    def test_fourteen_models_get_a_dense_sidebar(self) -> None:
-        """More than ten models expand the canvas and use 42px sidebar rows."""
-        svg = render_frontier_svg(crowded_data())
-        self.assertIn(f'height="{CROWDED_HEIGHT}"', svg)
-        sidebar_y = [
-            float(value) for value in re.findall(r'<text x="56" y="([\d.]+)"', svg)
-        ]
-        expected = [60.0 + idx * 42 for idx in range(CROWDED_MODEL_COUNT)]
-        self.assertTrue(set(expected).issubset(set(sidebar_y)))
-        self.assertLessEqual(max(expected), CROWDED_HEIGHT - 80)
-
-    def test_seventeen_models_get_a_dense_sidebar(self) -> None:
-        """Seventeen models keep every sidebar row inside the taller canvas."""
-        svg = render_frontier_svg(crowded_data(DENSE_MODEL_COUNT))
-        self.assertIn(f'height="{DENSE_HEIGHT}"', svg)
-        sidebar_y = [
-            float(value) for value in re.findall(r'<text x="56" y="([\d.]+)"', svg)
-        ]
-        expected = [60.0 + idx * 42 for idx in range(DENSE_MODEL_COUNT)]
-        self.assertTrue(set(expected).issubset(set(sidebar_y)))
-        self.assertLessEqual(max(expected), DENSE_HEIGHT - 80)
-
-    def test_fourteen_model_labels_stay_in_plot_and_do_not_overlap(self) -> None:
-        """Every crowded label stays in the plot and misses every other label."""
-        svg = render_frontier_svg(crowded_data())
-        boxes = label_boxes(svg)
-        self.assertEqual(len(boxes), CROWDED_MODEL_COUNT)
-        for x0, y0, x1, y1 in boxes.values():
-            self.assertGreaterEqual(x0, PLOT_X0)
-            self.assertLessEqual(x1, PLOT_X1)
-            self.assertGreaterEqual(y0, 86)
-            self.assertLessEqual(y1, CROWDED_HEIGHT - 88)
-        placed = list(boxes.items())
-        for idx in range(len(placed)):
-            for jdx in range(idx + 1, len(placed)):
-                a = placed[idx][1]
-                b = placed[jdx][1]
-                self.assertFalse(
-                    a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3],
-                    f"{placed[idx][0]} overlaps {placed[jdx][0]}",
-                )
-
-    def test_seventeen_model_labels_stay_in_plot_and_do_not_overlap(self) -> None:
-        """Seventeen labels use collision-free slots inside the larger plot."""
-        svg = render_frontier_svg(crowded_data(DENSE_MODEL_COUNT))
-        boxes = label_boxes(svg)
-        self.assertEqual(len(boxes), DENSE_MODEL_COUNT)
-        for x0, y0, x1, y1 in boxes.values():
-            self.assertGreaterEqual(x0, PLOT_X0)
-            self.assertLessEqual(x1, PLOT_X1)
-            self.assertGreaterEqual(y0, 86)
-            self.assertLessEqual(y1, DENSE_HEIGHT - 88)
-        placed = list(boxes.items())
-        for idx in range(len(placed)):
-            for jdx in range(idx + 1, len(placed)):
-                a = placed[idx][1]
-                b = placed[jdx][1]
-                self.assertFalse(
-                    a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3],
-                    f"{placed[idx][0]} overlaps {placed[jdx][0]}",
-                )
-
-    def test_staggered_labels_draw_subtle_connectors(self) -> None:
-        """Crowded labels use staggered slots with light connectors to their bubbles."""
-        svg = render_frontier_svg(crowded_data())
-        connectors = re.findall(r'data-connector="([^"]+)"', svg)
-        self.assertTrue(connectors)
-        self.assertIn('stroke="#585B70" stroke-width="1" data-connector=', svg)
-
-    def test_fourteen_model_palette_is_distinct(self) -> None:
-        """Fourteen models exercise every distinct bright palette color."""
-        svg = render_frontier_svg(crowded_data())
         for color in MOCHA_TOKYO_ACCENTS:
             self.assertIn(color, svg)
 
-
-class OutlierBannerTest(unittest.TestCase):
-    """A stalled run gets a callout instead of flattening the healthy x axis."""
-
-    def test_split_outliers_flags_only_the_stalled_run(self) -> None:
-        """The healthy set keeps sixteen runs and the OOM run stands apart."""
-        data = fleet_data()
-        healthy, outliers = split_outliers(data["models"])
-        self.assertEqual(len(healthy), 16)
-        self.assertEqual([model["id"] for model in outliers], ["oom-run"])
-
-    def test_outlier_stays_in_sidebar_and_gets_a_callout(self) -> None:
-        """The sidebar and banner name the outlier, while the plot drops its bubble."""
-        svg = render_frontier_svg(fleet_data())
-        self.assertIn('data-outlier-banner="1"', svg)
-        self.assertIn("Off-scale outlier: GLM-5.3 Flash · Radiance TP4 (OOM)", svg)
-        self.assertIn("25.0% in 206.8m", svg)
-        self.assertIn("GLM-5.3 Flash · Radiance TP4 (OOM)", svg)
-        self.assertNotIn('data-label-id="oom-run"', svg)
-        bubble_pattern = re.compile(
-            r'<circle cx="[\d.]+" cy="[\d.]+" r="[\d.]+" fill="[^"]+" '
-            r'fill-opacity="0.72"',
-        )
-        self.assertEqual(len(bubble_pattern.findall(svg)), 16)
-
-    def test_bubble_names_are_compact_and_unique(self) -> None:
-        """Each plotted bubble carries a short name that identifies its model."""
-        svg = render_frontier_svg(fleet_data())
-        names = re.findall(
-            r'font-size="12\.5" font-weight="700"[^>]*data-label-id="[^"]+">'
-            r"([^<]*)</text>",
-            svg,
-        )
-        self.assertEqual(len(names), 16)
-        self.assertEqual(len(set(names)), 16)
-        self.assertIn("Ernie 5.5 Flash · OR", names)
-        self.assertIn("Qwen4-35B · Strata", names)
-        self.assertIn("Qwen4-35B · Basalt", names)
-
-    def test_healthy_x_axis_ignores_outlier_time(self) -> None:
-        """The x ticks stop near the healthy maximum, not the stalled run."""
-        svg = render_frontier_svg(fleet_data())
-        ticks = [
+    def test_dense_fleet_keeps_the_legend_inside_the_canvas(self) -> None:
+        """Seventeen legend rows fit above the footer of a taller canvas."""
+        svg = render_frontier_svg(crowded_data(DENSE_MODEL_COUNT))
+        height_match = re.search(r'<svg[^>]*height="(\d+)"', svg)
+        self.assertIsNotNone(height_match)
+        height = int(height_match.group(1)) if height_match else 0
+        self.assertGreaterEqual(height, DENSE_SCATTER_HEIGHT)
+        legend_y = [
             float(value)
-            for value in re.findall(r'text-anchor="middle">([\d.]+)m</text>', svg)
-        ]
-        self.assertTrue(ticks)
-        self.assertLessEqual(max(ticks), 50.0)
-
-    def test_banner_does_not_take_a_bubble_label_slot(self) -> None:
-        """The callout reserves plot space before labels choose their slots."""
-        svg = render_frontier_svg(fleet_data())
-        match = re.search(
-            r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"'
-            r'[^>]*data-outlier-banner="1"',
-            svg,
-        )
-        self.assertIsNotNone(match)
-        x0, y0, width, height = (float(value) for value in match.groups())
-        banner = (x0, y0, x0 + width, y0 + height)
-        for model_id, box in label_boxes(svg).items():
-            self.assertFalse(
-                box[0] < banner[2]
-                and banner[0] < box[2]
-                and box[1] < banner[3]
-                and banner[1] < box[3],
-                f"{model_id} overlaps the outlier banner",
+            for value in re.findall(
+                r'<text x="[\d.]+" y="([\d.]+)" font-size="10"[^>]*'
+                r"data-legend-number=",
+                svg,
             )
+        ]
+        self.assertEqual(len(legend_y), DENSE_MODEL_COUNT)
+        self.assertLess(max(legend_y), height - 50)
+
+    def test_bubble_size_tracks_output_tokens(self) -> None:
+        """Numbered bubbles scale between the configured radius bounds."""
+        svg = render_frontier_svg(sample_data())
+        radii = [radius for _, _, radius in scatter_bubbles(svg)]
+        self.assertEqual(len(radii), 4)
+        for radius in radii:
+            self.assertGreaterEqual(radius, 11.0)
+            self.assertLessEqual(radius, 24.0)
+        self.assertGreater(max(radii), min(radii))
+
+    def test_dark_canvas_frontier_and_subtitle(self) -> None:
+        """The chart keeps the dark palette and names both log axes."""
+        svg = render_frontier_svg(concurrency_data())
+        self.assertIn('fill="#1E1E2E"', svg)
+        self.assertIn('fill="#181825"', svg)
+        self.assertIn('stroke="#313244"', svg)
+        self.assertIn('stroke="#585B70"', svg)
+        self.assertIn('stroke="#7F849C" stroke-width="1.8" stroke-dasharray="6,5"', svg)
+        self.assertIn("Total suite minutes (log scale)", svg)
+        self.assertIn("Total output tokens (log scale)", svg)
+        self.assertIn("Concurrency: c=1, c=4", svg)
 
 
-class BubbleCollisionTest(unittest.TestCase):
-    """Labels never cover a drawn bubble, even at the score ceiling."""
+class RenderCategoriesSvgTest(unittest.TestCase):
+    """The optional category chart renders dimension bars only when data exists."""
 
-    def test_top_cluster_labels_clear_every_bubble_box(self) -> None:
-        """Twelve bubbles at 97 to 100 percent leave every label box clear."""
-        svg = render_frontier_svg(top_cluster_data())
-        labels = label_boxes(svg)
-        bubbles = bubble_boxes(svg)
-        self.assertEqual(len(bubbles), 12)
-        self.assertEqual(len(labels), 12)
-        for model_id, box in labels.items():
-            for idx, bubble in enumerate(bubbles):
-                self.assertFalse(
-                    boxes_overlap(box, bubble),
-                    f"{model_id} label overlaps bubble {idx}",
-                )
+    def test_renders_one_bar_per_model_and_category(self) -> None:
+        """Each available dimension score becomes one labeled bar."""
+        svg = render_categories_svg(sample_data())
+        self.assertIn("<svg ", svg)
+        self.assertEqual(
+            len(re.findall(r'data-category="one-off" data-model-id=', svg)),
+            2,
+        )
+        self.assertIn("one-off", svg)
+        self.assertIn('data-model-id="api"', svg)
+        self.assertIn('data-model-id="basalt"', svg)
 
-    def test_top_cluster_labels_stagger_below_the_bubble_band(self) -> None:
-        """Collision avoidance moves crowded labels down with connector lines."""
-        svg = render_frontier_svg(top_cluster_data())
-        connectors = re.findall(r'data-connector="([^"]+)"', svg)
-        self.assertGreaterEqual(len(connectors), 10)
-        self.assertIn('stroke="#585B70" stroke-width="1" data-connector=', svg)
-        label_tops = [box[1] for box in label_boxes(svg).values()]
-        bubble_bottoms = [box[3] for box in bubble_boxes(svg)]
-        self.assertGreater(min(label_tops), min(bubble_bottoms) - 4)
+    def test_returns_empty_text_without_dimensions(self) -> None:
+        """A fleet with no dimensions does not produce an empty chart file."""
+        svg = render_categories_svg(crowded_data())
+        self.assertEqual(svg, "")
 
 
 class RenderInteractiveHtmlTest(unittest.TestCase):
@@ -760,14 +598,11 @@ class ConcurrencySupportTest(unittest.TestCase):
         self.assertIn("Concurrency: c=1, c=4", page)
         self.assertIn("concurrency-filter", page.split('addEventListener("change"')[0])
 
-    def test_static_sidebar_and_subtitle_show_batch_telemetry(self) -> None:
-        """The static frontier lists c=N and iters in its sidebar and subtitle."""
+    def test_static_subtitle_shows_batch_telemetry(self) -> None:
+        """The static frontier lists c=N and iters in its subtitle."""
         svg = render_frontier_svg(concurrency_data())
         self.assertIn("Concurrency: c=1, c=4", svg)
-        self.assertIn("c=1", svg)
-        self.assertIn("c=4", svg)
-        self.assertIn("Iters 3.5", svg)
-        self.assertIn("Batch 42.5m", svg)
+        self.assertIn("Avg iters: 2.0, 3.5", svg)
 
     def test_main_writes_one_chart_pair_per_concurrency_level(self) -> None:
         """Two concurrency levels produce two extra SVG pairs and PNG pairs."""
