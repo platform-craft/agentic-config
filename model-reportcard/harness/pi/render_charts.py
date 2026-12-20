@@ -517,6 +517,7 @@ def _frontier_model(
     my: Callable[[float], float],
     mr: Callable[[float], float],
     px0: float,
+    py0: float,
     px1: float,
 ) -> list[str]:
     """Build one sidebar entry, its dimension dots, and its main bubble."""
@@ -539,8 +540,8 @@ def _frontier_model(
     agentic_bits = _frontier_agentic_bits(model)
     if agentic_bits:
         parts.append(
-            f'<text x="56" y="{sy + 50}" font-size="10.5" fill="#76808A">'
-            f"{html.escape(' · '.join(agentic_bits))}</text>",
+            f'<text x="56" y="{sy + 50}" font-size="10" fill="#76808A">'
+            f"{html.escape(' · '.join(b for b in agentic_bits if not b.endswith(' 0')))}</text>",
         )
 
     for dim_stats in model.get("dimensions", {}).values():
@@ -565,7 +566,7 @@ def _frontier_model(
         lx_pos = max(px0 + 75, min(px1 - 75, cx))
         anchor = "middle"
     else:
-        ly2 = cy - r - 8
+        ly2 = cy - r - 8 if cy - r - 28 >= py0 else cy + r + 30
         ly1 = ly2 - 14
         lx_pos = max(px0 + 75, min(px1 - 75, cx))
         anchor = "middle"
@@ -634,7 +635,7 @@ def render_frontier_svg(data: BaselineSummary) -> str:
     )
     parts.extend(_pareto_polyline(models, mx, my))
     for idx, model in enumerate(models):
-        parts.extend(_frontier_model(model, idx, mx, my, mr, px0, px1))
+        parts.extend(_frontier_model(model, idx, mx, my, mr, px0, py0, px1))
     parts.extend(_frontier_legend(height))
     parts.append("</svg>")
     return "\n".join(parts)
