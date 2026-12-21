@@ -222,7 +222,7 @@ prompts for routine checks. The composer writes each target file from the shared
 | `claude` | `.claude/settings.json` | `permissions.allow`, `ask`, `deny` and `additionalDirectories`, and `attribution`. It keeps every other key. |
 | `opencode` | `.opencode/opencode.json`, `.opencode/agents/<role>.md` | The whole file: one permission map for each role, and the cost tiers. Each role wrapper holds its description, `mode: subagent`, and the body of the matching Claude wrapper. |
 | `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden and prompt prefix rules. |
-| `antigravity` | `.agents/rules/agentic-flow.md` | The whole file: one always-on rules file that points at the shared flow. |
+| `antigravity` | `.agents/rules/agentic-flow.md`, `.agents/agents/<role>.md` | One always-on rules file that points at the shared flow and multi-model delegation. Also one subagent wrapper per non-supervisor role with its model and tool list. |
 
 Keep models and their variants, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission for a
 shared role in `opencode.json`, `opencode.jsonc`, or `.opencode/opencode.jsonc`. The composer checks
@@ -524,13 +524,15 @@ consumers (see the wrapper rule in **Reference check**). Models for both roles s
 
 ### Antigravity
 
-Add `antigravity` to `targets` and the composer writes one rules file:
-`.agents/rules/agentic-flow.md`. Antigravity loads every `.md` file in that folder as a workspace
-rule. The frontmatter sets `trigger: always_on`, so the file applies to every session
-(https://antigravity.google/docs/rules/). The body points at `core/FLOW.md`, `core/roles/`,
-`.agentic/agentic.toml`, and `.agentic/profile.md`, and lists the protected branches and the
-`host_api` hosts as instruction lines. The composer does not write `AGENTS.md`. Antigravity loads
-that hand-written file as an always-on rule.
+Add `antigravity` to `targets` and the composer writes one rules file
+(`.agents/rules/agentic-flow.md`) and one subagent wrapper per non-supervisor role
+(`.agents/agents/<role>.md`). Antigravity loads every `.md` file in `.agents/rules/` as a
+workspace rule. The frontmatter sets `trigger: always_on`, so the file applies to every session
+(https://antigravity.google/docs/rules/).
+
+The body points at `core/FLOW.md`, `core/roles/`, `.agentic/agentic.toml`, and `.agentic/profile.md`. It instructs the main session to run strictly as a multi-model flow via `invoke_subagent`. It also lists the protected branches and `host_api` hosts as instruction lines. The composer does not write `AGENTS.md`. Antigravity loads that hand-written file as an always-on rule.
+
+Each `.agents/agents/<role>.md` wrapper carries YAML frontmatter with `name`, `description`, `model` from `core/harness/antigravity.toml`, and `subagent: true`. It also sets `mainAgent: false`, plus `tools` and `commandExecutionPolicy` from `core/harness/roles.toml`. `implementer` and `bug-squasher` use `Gemini Hydrogen (Medium)`. Other roles use interspersed Neon, Carbon, and Helium models so each review gate differs from the stage it checks. Commit `.agents/` with `.gitignore` negations (`!.agents/`, `.agents/*`, `!.agents/agents/`, `!.agents/rules/`).
 
 `protected_branches` and `host_api` fill the instruction lines. `check`, `build`,
 `decision_records`, and `shared_dirs` add nothing. Antigravity documents no repository permission or

@@ -1,0 +1,18 @@
+# Antigravity multi-model role assignments.
+# Implementer and bug-squasher run on Gemini Hydrogen; planning, architecture, review, defense,
+# audit, security, and documentation use interspersed Neon, Carbon, and Helium models so each
+# review gate differs from the stage it checks (core/flow/models-per-role.md).
+
+[models]
+architect = "Gemini Neon (High)"
+architect-planner = "Gemini Carbon (Medium)"
+architect-reviewer = "Gemini Carbon (High)"
+implementer = "Gemini Hydrogen (Medium)"
+bug-squasher = "Gemini Hydrogen (Medium)"
+reviewer = "Gemini Neon (High)"
+security-reviewer = "Gemini Carbon (High)"
+performance-reviewer = "Gemini Carbon (High)"
+review-defender = "Gemini Helium (High)"
+reviewer-light = "Gemini Helium (Medium)"
+ponytail-auditor = "Gemini Helium (Medium)"
+documenter = "Gemini Helium (Medium)"

@@ -14,4 +14,9 @@ agent-artifacts/
 .opencode/*
 !.opencode/agents/
 !.opencode/opencode.json
+# Track the composed Antigravity rules and subagent wrappers.
+!.agents/
+.agents/*
+!.agents/agents/
+!.agents/rules/
 result

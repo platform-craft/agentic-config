@@ -11,6 +11,15 @@ description: "Agentic flow: read the shared FLOW, roles, and profile before any 
 - Switches: `.agentic/agentic.toml`.
 - Contract, checks, and paths: `.agentic/profile.md`.
 
+## Multi-model flow
+
+Run Antigravity strictly as a multi-model flow. As principal, never edit source code or fix bugs
+yourself. Dispatch every stage to `.agents/agents/<role>.md` via `invoke_subagent` with
+`TypeName` set to the role name and `Model` set to that wrapper's `model` field, never
+`inherit`. `implementer` and `bug-squasher` run on Gemini Hydrogen, while planning,
+architecture, review, defense, audit, security, and documentation run on interspersed Neon,
+Carbon, and Helium models.
+
 ## Boundaries
 
 Antigravity does not enforce these lines from this file. They are instructions. Host branch
