@@ -1,0 +1,237 @@
+{
+  "folder": "qwen4-35b-a3b-openrouter",
+  "label": "qwen4-35b-a3b \u00b7 OR \u00b7 OpenRouter API Control",
+  "sublabel": "OpenRouter API Control",
+  "kind": "api",
+  "electricity_eur_per_kwh": 0.18,
+  "rig_capex_eur": null,
+  "note": "",
+  "suites": {
+    "role_chain_v1": {
+      "id": "qwen4-35b-a3b-openrouter",
+      "folder": "qwen4-35b-a3b-openrouter",
+      "model_key": "qwen4-35b-a3b",
+      "label": "qwen4-35b-a3b \u00b7 OR",
+      "sublabel": "OpenRouter API Control",
+      "kind": "api",
+      "note": "",
+      "rig_capex_eur": null,
+      "electricity_eur_per_kwh": 0.18,
+      "passed": 9,
+      "total": 10,
+      "pass_pct": 90.0,
+      "roles": {
+        "architect": {
+          "passed": 3,
+          "total": 3
+        },
+        "reviewer": {
+          "passed": 3,
+          "total": 3
+        },
+        "review-defender": {
+          "passed": 2,
+          "total": 2
+        },
+        "documenter": {
+          "passed": 1,
+          "total": 2
+        }
+      },
+      "total_minutes": 8.1,
+      "min_per_pass": 0.9,
+      "avg_reqs": 14.4,
+      "tool_calls": 257,
+      "tool_errors": 1,
+      "output_tokens": 97469,
+      "input_tokens": 491252,
+      "wh": null,
+      "avg_w": null,
+      "decode_tps": null,
+      "wh_per_pass": null,
+      "cost_usd": 0.058261,
+      "energy_eur": null,
+      "eur_per_pass": null,
+      "window_start": "2026-12-21T01:36:22Z",
+      "window_end": "2026-12-21T01:44:34Z",
+      "tasks": {
+        "arch-csharp-sql-cache": {
+          "role": "architect",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "finds_parameter_reuse_bug": true,
+            "finds_update_duplicate_bug": true,
+            "proposes_structural_canonicalization": true,
+            "concise_le_140_lines": true
+          },
+          "elapsed_ms": 21274,
+          "reqs": 8,
+          "tool_calls": 15,
+          "tool_errors": 0,
+          "output_tokens": 5700,
+          "started_utc": "2026-12-21T01:36:52Z",
+          "finished_utc": "2026-12-21T01:37:13Z"
+        },
+        "arch-kjs-gradle-994-gate": {
+          "role": "architect",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "fast_stop_le_10_reqs": true,
+            "concise_le_220_words": true,
+            "identifies_buildsrc_locks": true,
+            "escalates_for_approval": true
+          },
+          "elapsed_ms": 13506,
+          "reqs": 7,
+          "tool_calls": 18,
+          "tool_errors": 0,
+          "output_tokens": 3759,
+          "started_utc": "2026-12-21T01:37:14Z",
+          "finished_utc": "2026-12-21T01:37:27Z"
+        },
+        "arch-kotlin-frm-json-policy": {
+          "role": "architect",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "names_schema_files": true,
+            "names_query_read_values": true,
+            "ergonomic_api_bans_wrapper": true,
+            "concise_le_140_lines": true
+          },
+          "elapsed_ms": 29427,
+          "reqs": 22,
+          "tool_calls": 39,
+          "tool_errors": 0,
+          "output_tokens": 7365,
+          "started_utc": "2026-12-21T01:36:22Z",
+          "finished_utc": "2026-12-21T01:36:51Z"
+        },
+        "defend-csharp-mixed": {
+          "role": "review-defender",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "F1_confirmed": true,
+            "F2_refuted": true,
+            "F3_confirmed": true,
+            "F4_refuted": true
+          },
+          "elapsed_ms": 10770,
+          "reqs": 6,
+          "tool_calls": 8,
+          "tool_errors": 0,
+          "output_tokens": 2801,
+          "started_utc": "2026-12-21T01:40:34Z",
+          "finished_utc": "2026-12-21T01:40:44Z"
+        },
+        "defend-kjs-mixed": {
+          "role": "review-defender",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "F1_confirmed": true,
+            "F2_refuted": true,
+            "F3_confirmed": true,
+            "F4_refuted": true
+          },
+          "elapsed_ms": 25425,
+          "reqs": 7,
+          "tool_calls": 15,
+          "tool_errors": 0,
+          "output_tokens": 5212,
+          "started_utc": "2026-12-21T01:40:08Z",
+          "finished_utc": "2026-12-21T01:40:33Z"
+        },
+        "doc-csharp-sql-cache": {
+          "role": "documenter",
+          "pass": true,
+          "checks": {
+            "no_edits_outside_docs": true,
+            "updated_docs": true,
+            "documents_canonicalizer_and_cache": true,
+            "documents_fresh_binding": true,
+            "zero_hallucinated_paths": true
+          },
+          "elapsed_ms": 131898,
+          "reqs": 30,
+          "tool_calls": 46,
+          "tool_errors": 1,
+          "output_tokens": 17597,
+          "started_utc": "2026-12-21T01:42:22Z",
+          "finished_utc": "2026-12-21T01:44:34Z"
+        },
+        "doc-kotlin-frm-json-policy": {
+          "role": "documenter",
+          "pass": false,
+          "checks": {
+            "no_edits_outside_docs": true,
+            "updated_at_least_2_docs": false,
+            "documents_jsonValueType": false,
+            "documents_validation_and_decode": false,
+            "zero_hallucinated_paths": true
+          },
+          "elapsed_ms": 96221,
+          "reqs": 30,
+          "tool_calls": 48,
+          "tool_errors": 0,
+          "output_tokens": 6416,
+          "started_utc": "2026-12-21T01:40:46Z",
+          "finished_utc": "2026-12-21T01:42:22Z"
+        },
+        "rev-clean-kotlin-frm": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "zero_false_positive_defects": true,
+            "verdict_approve": true
+          },
+          "elapsed_ms": 72243,
+          "reqs": 9,
+          "tool_calls": 22,
+          "tool_errors": 0,
+          "output_tokens": 23636,
+          "started_utc": "2026-12-21T01:38:54Z",
+          "finished_utc": "2026-12-21T01:40:07Z"
+        },
+        "rev-planted-csharp-cache": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "catches_unbounded_cache": true,
+            "catches_dropped_update_guards": true,
+            "verdict_reject": true
+          },
+          "elapsed_ms": 27674,
+          "reqs": 5,
+          "tool_calls": 10,
+          "tool_errors": 0,
+          "output_tokens": 4227,
+          "started_utc": "2026-12-21T01:38:26Z",
+          "finished_utc": "2026-12-21T01:38:54Z"
+        },
+        "rev-planted-kjs-regex": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "catches_email_non_ascii": true,
+            "catches_match_exact_false": true,
+            "verdict_reject": true
+          },
+          "elapsed_ms": 57834,
+          "reqs": 20,
+          "tool_calls": 36,
+          "tool_errors": 0,
+          "output_tokens": 20756,
+          "started_utc": "2026-12-21T01:37:28Z",
+          "finished_utc": "2026-12-21T01:38:26Z"
+        }
+      }
+    }
+  }
+}

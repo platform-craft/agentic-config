@@ -171,12 +171,12 @@
         },
         "impl-raw": {
           "passed": 2,
-          "total": 2,
+          "total": 3,
           "pass_at_1": 1,
-          "avg_iters": 1.5,
-          "avg_reqs": 71.5,
-          "total_minutes": 19.23,
-          "tag": "100%*"
+          "avg_iters": 2.67,
+          "avg_reqs": 120.3,
+          "total_minutes": 66.82,
+          "tag": "67%*"
         }
       },
       "total_minutes": 16.74,

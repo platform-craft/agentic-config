@@ -10,34 +10,34 @@
 <rect x="772" y="478" width="720" height="355" rx="12" fill="#181825" stroke="#313244"/>
 <text x="48" y="128" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#CDD6F4">1. Role-Chain Pass Rate (10 Real-Repo Tasks)</text>
 <text x="48" y="146" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Architect + Reviewer + Review-Defender + Documenter</text>
-<text x="268" y="184" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Qwen4-35B-A3B (Strata Q4)</text>
+<text x="268" y="184" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">qwen4-35b-a3b · OR</text>
 <rect x="278" y="171" width="360" height="18" rx="9" fill="#2A2D42"/>
-<rect x="278" y="171" width="288.0" height="18" rx="9" fill="#F38BA8" fill-opacity="0.82"/>
-<text x="648" y="184" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">80% (2.1m)</text>
-<text x="268" y="222" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">NemoChonk-Nano-95B-A7B</text>
+<rect x="278" y="171" width="324.0" height="18" rx="9" fill="#7AA2F7" fill-opacity="0.82"/>
+<text x="648" y="184" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">90% (0.9m)</text>
+<text x="268" y="222" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">hy4-flash · OR</text>
 <rect x="278" y="209" width="360" height="18" rx="9" fill="#2A2D42"/>
-<rect x="278" y="209" width="252.0" height="18" rx="9" fill="#CBA6F7" fill-opacity="0.82"/>
-<text x="648" y="222" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (2.0m)</text>
-<text x="268" y="260" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">HY4-Flash (IQR)</text>
+<rect x="278" y="209" width="288.0" height="18" rx="9" fill="#7AA2F7" fill-opacity="0.82"/>
+<text x="648" y="222" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">80% (1.8m)</text>
+<text x="268" y="260" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Qwen4-35B-A3B (Strata Q4)</text>
 <rect x="278" y="247" width="360" height="18" rx="9" fill="#2A2D42"/>
-<rect x="278" y="247" width="252.0" height="18" rx="9" fill="#94E2D5" fill-opacity="0.82"/>
-<text x="648" y="260" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (3.1m)</text>
-<text x="268" y="298" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Muse-Glimmer-1.5-30B (uncen…</text>
+<rect x="278" y="247" width="288.0" height="18" rx="9" fill="#F38BA8" fill-opacity="0.82"/>
+<text x="648" y="260" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">80% (2.1m)</text>
+<text x="268" y="298" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">glm-5.3-flash · OR</text>
 <rect x="278" y="285" width="360" height="18" rx="9" fill="#2A2D42"/>
-<rect x="278" y="285" width="252.0" height="18" rx="9" fill="#74C7EC" fill-opacity="0.82"/>
-<text x="648" y="298" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (4.4m)</text>
-<text x="268" y="336" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Qwen4-35B-A3B (Basalt NVFP4)</text>
+<rect x="278" y="285" width="288.0" height="18" rx="9" fill="#7AA2F7" fill-opacity="0.82"/>
+<text x="648" y="298" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">80% (2.2m)</text>
+<text x="268" y="336" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">NemoChonk-Nano-95B-A7B</text>
 <rect x="278" y="323" width="360" height="18" rx="9" fill="#2A2D42"/>
-<rect x="278" y="323" width="252.0" height="18" rx="9" fill="#FAB387" fill-opacity="0.82"/>
-<text x="648" y="336" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (10.1m)</text>
-<text x="268" y="374" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">NemoChonk-Nano-95B (uncens.)</text>
+<rect x="278" y="323" width="252.0" height="18" rx="9" fill="#CBA6F7" fill-opacity="0.82"/>
+<text x="648" y="336" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (2.0m)</text>
+<text x="268" y="374" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">HY4-Flash (IQR)</text>
 <rect x="278" y="361" width="360" height="18" rx="9" fill="#2A2D42"/>
-<rect x="278" y="361" width="180.0" height="18" rx="9" fill="#CBA6F7" fill-opacity="0.82"/>
-<text x="648" y="374" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">50% (3.1m)</text>
-<text x="268" y="412" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Muse-Glimmer-1.5-30B</text>
+<rect x="278" y="361" width="252.0" height="18" rx="9" fill="#94E2D5" fill-opacity="0.82"/>
+<text x="648" y="374" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (3.1m)</text>
+<text x="268" y="412" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Muse-Glimmer-1.5-30B (uncen…</text>
 <rect x="278" y="399" width="360" height="18" rx="9" fill="#2A2D42"/>
-<rect x="278" y="399" width="144.0" height="18" rx="9" fill="#74C7EC" fill-opacity="0.82"/>
-<text x="648" y="412" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">40% (8.8m)</text>
+<rect x="278" y="399" width="252.0" height="18" rx="9" fill="#74C7EC" fill-opacity="0.82"/>
+<text x="648" y="412" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (4.4m)</text>
 <text x="792" y="128" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#CDD6F4">2. Marginal Cost per Pass (Local € @ €0.18/kWh vs. API $)</text>
 <text x="792" y="146" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Shorter is cheaper  ·  Local metered via VictoriaMetrics Wh</text>
 <text x="1012" y="184" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">(Basalt NVFP4) (Roles)</text>
