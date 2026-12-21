@@ -26,6 +26,14 @@
     url = "github:wonderrico/local_llm_benchmark/1d2630ebf357bbaaed36e360aa98928a81e3510e";
     flake = false;
   };
+  inputs.workbench = {
+    url = "github:olly-styles/WorkBench/49c7dfd00c03d384ec59ea57374f50b766aa5613";
+    flake = false;
+  };
+  inputs.qmsum = {
+    url = "github:Yale-LILY/QMSum/83d7768c1f2b4dfeb091385d3dc7e239b8e5bb7e";
+    flake = false;
+  };
   # Pinned upstream Pi CLI: development and build tooling, never a runtime dependency.
   inputs.pi = {
     url = "github:earendil-works/pi/v1.10.0";
@@ -38,6 +46,8 @@
       repoAgentBench = inputs.repoagentbench;
       polyglotBenchmark = inputs."polyglot-benchmark";
       localLlmBenchmark = inputs."local-llm-benchmark";
+      workBench = inputs.workbench;
+      qmSum = inputs.qmsum;
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       # One package source: nixpkgs extended with overlays.default feeds packages and both dev shells alike.
       forAll = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; overlays = [ self.overlays.default ]; }));
@@ -83,6 +93,8 @@
           BENCH_REPOAGENTBENCH_SRC = "${repoAgentBench}";
           BENCH_POLYGLOT_SRC = "${polyglotBenchmark}";
           BENCH_LOCAL_LLM_SRC = "${localLlmBenchmark}";
+          BENCH_WORKBENCH_SRC = "${workBench}";
+          BENCH_QMSUM_SRC = "${qmSum}";
           # The package as consumers get it, built from this tree on each shell entry.
           packages =
             let
@@ -170,6 +182,8 @@
           BENCH_REPOAGENTBENCH_SRC = "${repoAgentBench}";
           BENCH_POLYGLOT_SRC = "${polyglotBenchmark}";
           BENCH_LOCAL_LLM_SRC = "${localLlmBenchmark}";
+          BENCH_WORKBENCH_SRC = "${workBench}";
+          BENCH_QMSUM_SRC = "${qmSum}";
           packages = [
             pi.packages.${pkgs.stdenv.hostPlatform.system}.pi
             pkgs.python3 pkgs.git pkgs.rustc pkgs.cargo pkgs.uv pkgs.docker-client

@@ -136,6 +136,23 @@
         "type": "github"
       }
     },
+    "qmsum": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1693271225,
+        "narHash": "sha256-vDNuoMEfkeU2xuiS0G7aj5X1JrmjfVc6K7I8E+03FsM=",
+        "owner": "Yale-LILY",
+        "repo": "QMSum",
+        "rev": "83d7768c1f2b4dfeb091385d3dc7e239b8e5bb7e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Yale-LILY",
+        "repo": "QMSum",
+        "rev": "83d7768c1f2b4dfeb091385d3dc7e239b8e5bb7e",
+        "type": "github"
+      }
+    },
     "qualitybench": {
       "flake": false,
       "locked": {
@@ -178,8 +195,27 @@
         "nixpkgs": "nixpkgs",
         "pi": "pi",
         "polyglot-benchmark": "polyglot-benchmark",
+        "qmsum": "qmsum",
         "qualitybench": "qualitybench",
-        "repoagentbench": "repoagentbench"
+        "repoagentbench": "repoagentbench",
+        "workbench": "workbench"
+      }
+    },
+    "workbench": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1787045720,
+        "narHash": "sha256-ivgdSiJ0WV5N8+zefyiD+NDEgL9qECgq+FD9wV8p2gg=",
+        "owner": "olly-styles",
+        "repo": "WorkBench",
+        "rev": "49c7dfd00c03d384ec59ea57374f50b766aa5613",
+        "type": "github"
+      },
+      "original": {
+        "owner": "olly-styles",
+        "repo": "WorkBench",
+        "rev": "49c7dfd00c03d384ec59ea57374f50b766aa5613",
+        "type": "github"
       }
     }
   },
