@@ -1,20 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="966" viewBox="0 0 1540 966">
-<rect width="1540" height="966" fill="#1E1E2E"/>
-<text x="36" y="42" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#CDD6F4">Fleet To-Success Leaderboard (v1 17-Model Benchmark)</text>
-<text x="36" y="65" font-family="DejaVu Sans, sans-serif" font-size="12.5" fill="#A6ADC8">Pass@1 / Pass@N  ·  Min/pass  ·  Cost/pass (€ @ €0.18/kWh local vs. $ OpenRouter)  ·  Wh/pass (VM)  ·  TP4 rig capex €6,000</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="526" viewBox="0 0 1540 526">
+<rect width="1540" height="526" fill="#1E1E2E"/>
+<text x="36" y="42" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#CDD6F4">Fleet To-Success Leaderboard — Hard Real-Repo Suite</text>
+<text x="36" y="65" font-family="DejaVu Sans, sans-serif" font-size="12.5" fill="#A6ADC8">Unified with Role-Chain &amp; Diagnostics (40–80% real spread)  ·  Pass@1 / Pass@N  ·  Min/pass  ·  € @ €0.18/kWh vs. API $  ·  TP4 capex €6,000</text>
 <rect x="1322" y="22" width="182" height="28" rx="14" fill="#24273A" stroke="#313244"/>
 <text x="1413.0" y="40" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#94E2D5" text-anchor="middle">TO-SUCCESS LEADERBOARD</text>
 <circle cx="42" cy="88" r="5" fill="#94E2D5"/>
 <text x="53" y="92" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Radiance TP4</text>
-<circle cx="154" cy="88" r="5" fill="#74C7EC"/>
-<text x="165" y="92" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Radiance TP1</text>
-<circle cx="266" cy="88" r="5" fill="#F38BA8"/>
-<text x="277" y="92" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Strata (4070 Ti S)</text>
-<circle cx="420" cy="88" r="5" fill="#FAB387"/>
-<text x="431" y="92" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Basalt (RTX 5060)</text>
-<circle cx="567" cy="88" r="5" fill="#7AA2F7"/>
-<text x="578" y="92" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">OpenRouter Control</text>
-<rect x="28" y="100" width="1484" height="792" rx="12" fill="#181825" stroke="#313244"/>
+<circle cx="154" cy="88" r="5" fill="#CBA6F7"/>
+<text x="165" y="92" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Radiance TP2</text>
+<circle cx="266" cy="88" r="5" fill="#74C7EC"/>
+<text x="277" y="92" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Radiance TP1</text>
+<circle cx="378" cy="88" r="5" fill="#F38BA8"/>
+<text x="389" y="92" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Strata (4070 Ti S)</text>
+<circle cx="532" cy="88" r="5" fill="#FAB387"/>
+<text x="543" y="92" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Basalt (RTX 5060)</text>
+<rect x="28" y="100" width="1484" height="352" rx="12" fill="#181825" stroke="#313244"/>
 <text x="48" y="128" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#7F849C">MODEL / HOST</text>
 <text x="540.0" y="128" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#7F849C" text-anchor="middle">QUALITY DISTRIBUTION (0-100%)</text>
 <text x="735" y="128" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="700" fill="#A6ADC8" text-anchor="middle">SCORE</text>
@@ -34,290 +34,125 @@
 <text x="1404" y="134" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">REQS</text>
 <text x="1474" y="128" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="700" fill="#A6ADC8" text-anchor="middle">TOK/S</text>
 <line x1="36" y1="144" x2="1504" y2="144" stroke="#313244" stroke-width="1.2"/>
-<line x1="395.0" y1="144" x2="395.0" y2="892" stroke="#313244" stroke-dasharray="2 3"/>
-<line x1="467.5" y1="144" x2="467.5" y2="892" stroke="#313244" stroke-dasharray="2 3"/>
-<line x1="540.0" y1="144" x2="540.0" y2="892" stroke="#313244" stroke-dasharray="2 3"/>
-<line x1="612.5" y1="144" x2="612.5" y2="892" stroke="#313244" stroke-dasharray="2 3"/>
-<line x1="685.0" y1="144" x2="685.0" y2="892" stroke="#313244" stroke-dasharray="2 3"/>
-<rect x="36" y="152" width="4" height="28" rx="2" fill="#7AA2F7"/>
-<text x="48" y="163" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Ernie 5.5 Flash · OpenRouter</text>
-<text x="48" y="179" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">API control · $0.173</text>
+<line x1="395.0" y1="144" x2="395.0" y2="452" stroke="#313244" stroke-dasharray="2 3"/>
+<line x1="467.5" y1="144" x2="467.5" y2="452" stroke="#313244" stroke-dasharray="2 3"/>
+<line x1="540.0" y1="144" x2="540.0" y2="452" stroke="#313244" stroke-dasharray="2 3"/>
+<line x1="612.5" y1="144" x2="612.5" y2="452" stroke="#313244" stroke-dasharray="2 3"/>
+<line x1="685.0" y1="144" x2="685.0" y2="452" stroke="#313244" stroke-dasharray="2 3"/>
+<rect x="36" y="152" width="4" height="28" rx="2" fill="#F38BA8"/>
+<text x="48" y="163" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Qwen4-35B-A3B (Strata Q4)</text>
+<text x="48" y="179" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">Gaming · RTX 4070 Ti Super 16GB</text>
 <rect x="395" y="158" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="158" width="290.0" height="16" rx="8" fill="#7AA2F7" fill-opacity="0.78"/>
-<circle cx="685.0" cy="166" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">100.0%</text>
-<text x="815" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">6/6</text>
-<text x="895" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">6/6</text>
+<rect x="395" y="158" width="232.0" height="16" rx="8" fill="#F38BA8" fill-opacity="0.78"/>
+<circle cx="627.0" cy="166" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
+<text x="735" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">80.0%</text>
+<text x="815" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">8/10</text>
+<text x="895" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">8/10</text>
 <text x="972" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">1.13m</text>
-<text x="1132" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">6.8m</text>
-<text x="1222" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">$0.0289</text>
+<text x="1052" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">2.09m</text>
+<text x="1132" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">16.7m</text>
+<text x="1222" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">n/a</text>
 <text x="1316" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">13.2</text>
-<text x="1474" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">210</text>
+<text x="1404" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">16.9</text>
+<text x="1474" y="170" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">—</text>
 <rect x="30" y="188" width="1480" height="44" fill="#24273A" fill-opacity="0.35"/>
-<rect x="36" y="196" width="4" height="28" rx="2" fill="#7AA2F7"/>
-<text x="48" y="207" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">DeepSeek V4.1 Flash · OpenRouter</text>
-<text x="48" y="223" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">API control · $0.016</text>
+<rect x="36" y="196" width="4" height="28" rx="2" fill="#CBA6F7"/>
+<text x="48" y="207" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">NemoChonk-Nano-95B-A7B</text>
+<text x="48" y="223" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">Radiance TP2 · 2x R9700 (ktq)</text>
 <rect x="395" y="202" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="202" width="281.9" height="16" rx="8" fill="#7AA2F7" fill-opacity="0.78"/>
-<circle cx="676.9" cy="210" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
+<rect x="395" y="202" width="203.0" height="16" rx="8" fill="#CBA6F7" fill-opacity="0.78"/>
+<circle cx="598.0" cy="210" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
+<text x="735" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">70.0%</text>
+<text x="815" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">7/10</text>
+<text x="895" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">7/10</text>
 <text x="972" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">0.60m</text>
-<text x="1132" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">3.0m</text>
-<text x="1222" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">$0.0031</text>
-<text x="1316" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">4.8</text>
-<text x="1474" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">194</text>
-<rect x="36" y="240" width="4" height="28" rx="2" fill="#F38BA8"/>
-<text x="48" y="251" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Qwen4-35B-A3B · Strata Q4_K_M</text>
-<text x="48" y="267" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">4070 Ti Super · spec 2/MTP 3</text>
+<text x="1052" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">1.98m</text>
+<text x="1132" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">13.9m</text>
+<text x="1222" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0023</text>
+<text x="1316" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">12.6</text>
+<text x="1404" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">17.8</text>
+<text x="1474" y="214" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">142</text>
+<rect x="36" y="240" width="4" height="28" rx="2" fill="#94E2D5"/>
+<text x="48" y="251" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">HY4-Flash (IQR)</text>
+<text x="48" y="267" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">Radiance TP4 · 4x R9700</text>
 <rect x="395" y="246" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="246" width="281.9" height="16" rx="8" fill="#F38BA8" fill-opacity="0.78"/>
-<circle cx="676.9" cy="254" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
+<rect x="395" y="246" width="203.0" height="16" rx="8" fill="#94E2D5" fill-opacity="0.78"/>
+<circle cx="598.0" cy="254" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
+<text x="735" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">70.0%</text>
+<text x="815" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">7/10</text>
+<text x="895" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">7/10</text>
 <text x="972" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">1.11m</text>
-<text x="1132" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">5.5m</text>
-<text x="1222" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">n/a</text>
-<text x="1316" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">10.2</text>
-<text x="1474" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">168</text>
+<text x="1052" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">3.14m</text>
+<text x="1132" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">22.0m</text>
+<text x="1222" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0073</text>
+<text x="1316" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">40.7</text>
+<text x="1404" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">18.3</text>
+<text x="1474" y="258" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">79</text>
 <rect x="30" y="276" width="1480" height="44" fill="#24273A" fill-opacity="0.35"/>
-<rect x="36" y="284" width="4" height="28" rx="2" fill="#7AA2F7"/>
-<text x="48" y="295" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">GLM-5.3 Flash · OpenRouter</text>
-<text x="48" y="311" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">API control · $0.064</text>
+<rect x="36" y="284" width="4" height="28" rx="2" fill="#74C7EC"/>
+<text x="48" y="295" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Muse-Glimmer-1.5-30B (uncens.)</text>
+<text x="48" y="311" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">1x R9700 (ktq) · radiance#1433/#1473</text>
 <rect x="395" y="290" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="290" width="281.9" height="16" rx="8" fill="#7AA2F7" fill-opacity="0.78"/>
-<circle cx="676.9" cy="298" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
+<rect x="395" y="290" width="203.0" height="16" rx="8" fill="#74C7EC" fill-opacity="0.78"/>
+<circle cx="598.0" cy="298" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
+<text x="735" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">70.0%</text>
+<text x="815" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">7/10</text>
+<text x="895" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">7/10</text>
 <text x="972" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">1.31m</text>
-<text x="1132" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">6.6m</text>
-<text x="1222" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">$0.0128</text>
-<text x="1316" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">12.2</text>
-<text x="1474" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">232</text>
-<rect x="36" y="328" width="4" height="28" rx="2" fill="#7AA2F7"/>
-<text x="48" y="339" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">HY4 Flash · OpenRouter</text>
-<text x="48" y="355" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">API control · $0.013</text>
+<text x="1052" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">4.40m</text>
+<text x="1132" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">30.8m</text>
+<text x="1222" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0031</text>
+<text x="1316" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">17.5</text>
+<text x="1404" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">15.2</text>
+<text x="1474" y="302" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">52</text>
+<rect x="36" y="328" width="4" height="28" rx="2" fill="#FAB387"/>
+<text x="48" y="339" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Qwen4-35B-A3B (Basalt NVFP4)</text>
+<text x="48" y="355" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">Legion · RTX 5060 8GB</text>
 <rect x="395" y="334" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="334" width="281.9" height="16" rx="8" fill="#7AA2F7" fill-opacity="0.78"/>
-<circle cx="676.9" cy="342" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
+<rect x="395" y="334" width="203.0" height="16" rx="8" fill="#FAB387" fill-opacity="0.78"/>
+<circle cx="598.0" cy="342" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
+<text x="735" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">70.0%</text>
+<text x="815" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">7/10</text>
+<text x="895" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">7/10</text>
 <text x="972" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">1.62m</text>
-<text x="1132" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">8.1m</text>
-<text x="1222" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">$0.0026</text>
-<text x="1316" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">11.3</text>
-<text x="1474" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">153</text>
+<text x="1052" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">10.08m</text>
+<text x="1132" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">70.6m</text>
+<text x="1222" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0015</text>
+<text x="1316" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">8.3</text>
+<text x="1404" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">17.1</text>
+<text x="1474" y="346" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">—</text>
 <rect x="30" y="364" width="1480" height="44" fill="#24273A" fill-opacity="0.35"/>
-<rect x="36" y="372" width="4" height="28" rx="2" fill="#7AA2F7"/>
-<text x="48" y="383" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Muse Glimmer 30B · OpenRouter</text>
-<text x="48" y="399" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">API control · $0.129</text>
+<rect x="36" y="372" width="4" height="28" rx="2" fill="#CBA6F7"/>
+<text x="48" y="383" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">NemoChonk-Nano-95B (uncens.)</text>
+<text x="48" y="399" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">2x R9700 (ktq) · Uncensored tune</text>
 <rect x="395" y="378" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="378" width="281.9" height="16" rx="8" fill="#7AA2F7" fill-opacity="0.78"/>
-<circle cx="676.9" cy="386" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
+<rect x="395" y="378" width="145.0" height="16" rx="8" fill="#CBA6F7" fill-opacity="0.78"/>
+<circle cx="540.0" cy="386" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
+<text x="735" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">50.0%</text>
+<text x="815" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/10</text>
+<text x="895" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/10</text>
 <text x="972" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">1.89m</text>
-<text x="1132" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">9.4m</text>
-<text x="1222" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">$0.0259</text>
-<text x="1316" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">17.0</text>
-<text x="1474" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">92</text>
-<rect x="36" y="416" width="4" height="28" rx="2" fill="#7AA2F7"/>
-<text x="48" y="427" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Qwen4-35B-A3B · OpenRouter</text>
-<text x="48" y="443" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">API control · $0.021</text>
+<text x="1052" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">3.06m</text>
+<text x="1132" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">15.3m</text>
+<text x="1222" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0034</text>
+<text x="1316" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">18.6</text>
+<text x="1404" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">19.3</text>
+<text x="1474" y="390" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">62</text>
+<rect x="36" y="416" width="4" height="28" rx="2" fill="#74C7EC"/>
+<text x="48" y="427" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Muse-Glimmer-1.5-30B</text>
+<text x="48" y="443" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">1x R9700 (ktq) · radiance#1433/#1473</text>
 <rect x="395" y="422" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="422" width="281.9" height="16" rx="8" fill="#7AA2F7" fill-opacity="0.78"/>
-<circle cx="676.9" cy="430" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
+<rect x="395" y="422" width="116.0" height="16" rx="8" fill="#74C7EC" fill-opacity="0.78"/>
+<circle cx="511.0" cy="430" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
+<text x="735" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">40.0%</text>
+<text x="815" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">4/10</text>
+<text x="895" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">4/10</text>
 <text x="972" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">1.93m</text>
-<text x="1132" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">9.6m</text>
-<text x="1222" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">$0.0043</text>
-<text x="1316" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">10.2</text>
-<text x="1474" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">245</text>
-<rect x="30" y="452" width="1480" height="44" fill="#24273A" fill-opacity="0.35"/>
-<rect x="36" y="460" width="4" height="28" rx="2" fill="#94E2D5"/>
-<text x="48" y="471" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">HY4 Flash IQR · Radiance TP4</text>
-<text x="48" y="487" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">4x R9700 · 80 tok/s · 156 Wh</text>
-<rect x="395" y="466" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="466" width="281.9" height="16" rx="8" fill="#94E2D5" fill-opacity="0.78"/>
-<circle cx="676.9" cy="474" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
-<text x="972" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">2.77m</text>
-<text x="1132" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">13.9m</text>
-<text x="1222" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0056</text>
-<text x="1316" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">31.2</text>
-<text x="1404" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">13.3</text>
-<text x="1474" y="478" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">82</text>
-<rect x="36" y="504" width="4" height="28" rx="2" fill="#74C7EC"/>
-<text x="48" y="515" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Qwen3.8-27B · Radiance TP1</text>
-<text x="48" y="531" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">1x R9700 · 8k think cap · 54 Wh</text>
-<rect x="395" y="510" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="510" width="281.9" height="16" rx="8" fill="#74C7EC" fill-opacity="0.78"/>
-<circle cx="676.9" cy="518" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
-<text x="972" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">2.85m</text>
-<text x="1132" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">14.3m</text>
-<text x="1222" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0019</text>
-<text x="1316" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">10.8</text>
-<text x="1404" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">11.7</text>
-<text x="1474" y="522" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">78</text>
-<rect x="30" y="540" width="1480" height="44" fill="#24273A" fill-opacity="0.35"/>
-<rect x="36" y="548" width="4" height="28" rx="2" fill="#7AA2F7"/>
-<text x="48" y="559" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Qwen3.8-27B · OpenRouter</text>
-<text x="48" y="575" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">API control · $0.398</text>
-<rect x="395" y="554" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="554" width="281.9" height="16" rx="8" fill="#7AA2F7" fill-opacity="0.78"/>
-<circle cx="676.9" cy="562" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
-<text x="972" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">3.06m</text>
-<text x="1132" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">15.3m</text>
-<text x="1222" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">$0.0796</text>
-<text x="1316" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">17.8</text>
-<text x="1474" y="566" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">211</text>
-<rect x="36" y="592" width="4" height="28" rx="2" fill="#94E2D5"/>
-<text x="48" y="603" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">DeepSeek V4.1 Flash · Radiance TP4</text>
-<text x="48" y="619" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">4x R9700 · IQ2XXS · 211 Wh</text>
-<rect x="395" y="598" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="598" width="281.9" height="16" rx="8" fill="#94E2D5" fill-opacity="0.78"/>
-<circle cx="676.9" cy="606" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
-<text x="972" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">3.42m</text>
-<text x="1132" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">17.1m</text>
-<text x="1222" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0076</text>
-<text x="1316" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">42.3</text>
-<text x="1404" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">8.0</text>
-<text x="1474" y="610" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">77</text>
-<rect x="30" y="628" width="1480" height="44" fill="#24273A" fill-opacity="0.35"/>
-<rect x="36" y="636" width="4" height="28" rx="2" fill="#94E2D5"/>
-<text x="48" y="647" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Qwen3.8 Flash Next 1M · Radiance TP4</text>
-<text x="48" y="663" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">4x R9700 · 173 tok/s · 114 Wh</text>
-<rect x="395" y="642" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="642" width="281.9" height="16" rx="8" fill="#94E2D5" fill-opacity="0.78"/>
-<circle cx="676.9" cy="650" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
-<text x="972" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">3.44m</text>
-<text x="1132" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">17.2m</text>
-<text x="1222" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0041</text>
-<text x="1316" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">22.8</text>
-<text x="1404" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">16.5</text>
-<text x="1474" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">180</text>
-<rect x="36" y="680" width="4" height="28" rx="2" fill="#94E2D5"/>
-<text x="48" y="691" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Ernie 5.5 Flash · Radiance TP4</text>
-<text x="48" y="707" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">4x R9700 · IQ3RS · 286 Wh</text>
-<rect x="395" y="686" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="686" width="281.9" height="16" rx="8" fill="#94E2D5" fill-opacity="0.78"/>
-<circle cx="676.9" cy="694" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
-<text x="972" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">4.68m</text>
-<text x="1132" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">23.4m</text>
-<text x="1222" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0103</text>
-<text x="1316" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">57.2</text>
-<text x="1404" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">12.2</text>
-<text x="1474" y="698" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">64</text>
-<rect x="30" y="716" width="1480" height="44" fill="#24273A" fill-opacity="0.35"/>
-<rect x="36" y="724" width="4" height="28" rx="2" fill="#7AA2F7"/>
-<text x="48" y="735" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Qwen3.8 Flash · OpenRouter</text>
-<text x="48" y="751" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">API control · $0.101</text>
-<rect x="395" y="730" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="730" width="281.9" height="16" rx="8" fill="#7AA2F7" fill-opacity="0.78"/>
-<circle cx="676.9" cy="738" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
-<text x="972" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">4.74m</text>
-<text x="1132" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">23.7m</text>
-<text x="1222" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">$0.0202</text>
-<text x="1316" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">12.8</text>
-<text x="1474" y="742" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">58</text>
-<rect x="36" y="768" width="4" height="28" rx="2" fill="#74C7EC"/>
-<text x="48" y="779" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Muse Glimmer 30B · Radiance TP1</text>
-<text x="48" y="795" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">1x R9700 · IQ4R · 99 Wh</text>
-<rect x="395" y="774" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="774" width="281.9" height="16" rx="8" fill="#74C7EC" fill-opacity="0.78"/>
-<circle cx="676.9" cy="782" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
-<text x="972" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">4.89m</text>
-<text x="1132" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">24.4m</text>
-<text x="1222" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0036</text>
-<text x="1316" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">19.8</text>
-<text x="1404" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">25.5</text>
-<text x="1474" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">58</text>
-<rect x="30" y="804" width="1480" height="44" fill="#24273A" fill-opacity="0.35"/>
-<rect x="36" y="812" width="4" height="28" rx="2" fill="#FAB387"/>
-<text x="48" y="823" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">Qwen4-35B-A3B · Basalt NVFP4</text>
-<text x="48" y="839" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">RTX 5060 · spec 0 · 35 Wh</text>
-<rect x="395" y="818" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="818" width="281.9" height="16" rx="8" fill="#FAB387" fill-opacity="0.78"/>
-<circle cx="676.9" cy="826" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">97.2%</text>
-<text x="815" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">5/6</text>
-<text x="895" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">5/6</text>
-<text x="972" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">8.61m</text>
-<text x="1132" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">43.0m</text>
-<text x="1222" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0012</text>
-<text x="1316" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">6.9</text>
-<text x="1404" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">13.8</text>
-<text x="1474" y="830" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">44</text>
-<rect x="36" y="856" width="4" height="28" rx="2" fill="#94E2D5"/>
-<text x="48" y="867" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="700" fill="#CDD6F4">GLM-5.3 Flash · Radiance TP4 (OOM)</text>
-<text x="48" y="883" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C">4x R9700 · OOM after task 1</text>
-<rect x="395" y="862" width="290" height="16" rx="8" fill="#2A2D42"/>
-<rect x="395" y="862" width="72.5" height="16" rx="8" fill="#94E2D5" fill-opacity="0.78"/>
-<circle cx="467.5" cy="870" r="4.5" fill="#1E1E2E" stroke="#CDD6F4" stroke-width="1.8"/>
-<text x="735" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">25.0%</text>
-<text x="815" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">0/6</text>
-<text x="895" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">0/6</text>
-<text x="972" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">1.00</text>
-<text x="1052" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">n/a</text>
-<text x="1132" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">206.8m</text>
-<text x="1222" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#7AA2F7" text-anchor="middle">n/a</text>
-<text x="1316" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#7F849C" text-anchor="middle">n/a</text>
-<text x="1404" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">6.0</text>
-<text x="1474" y="874" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">3</text>
-<text x="36" y="946" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Cost/Pass shows € electricity (@ €0.18/kWh) for metered local GPUs and USD API spend for OpenRouter controls. TP4 rig capex (€6,000) recorded separately.</text>
+<text x="1052" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">8.75m</text>
+<text x="1132" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">35.0m</text>
+<text x="1222" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0070</text>
+<text x="1316" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#FAB387" text-anchor="middle">39.1</text>
+<text x="1404" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#A6ADC8" text-anchor="middle">9.8</text>
+<text x="1474" y="434" font-family="DejaVu Sans Mono, monospace" font-size="11.5" fill="#94E2D5" text-anchor="middle">48</text>
+<text x="36" y="506" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Cost/Pass shows € electricity (@ €0.18/kWh) for metered local GPUs and USD API spend for OpenRouter controls. TP4 rig capex (€6,000) recorded separately.</text>
 </svg>

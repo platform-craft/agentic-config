@@ -49,6 +49,7 @@
       "avg_w": 238.2,
       "decode_tps": 52.1,
       "wh_per_pass": 17.47,
+      "cost_usd": 0.0,
       "energy_eur": 0.022018,
       "eur_per_pass": 0.003145,
       "window_start": "2026-12-21T00:20:50Z",

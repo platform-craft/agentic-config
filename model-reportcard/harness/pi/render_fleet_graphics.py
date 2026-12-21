@@ -65,6 +65,8 @@ KIND_LABELS: tuple[tuple[str, str, str], ...] = (
 
 ROLE_ORDER: tuple[tuple[str, str], ...] = (
     ("architect", "Architect\n(3 tasks)"),
+    ("impl-raw", "Impl / Fix\n(Raw)"),
+    ("impl-steered", "Impl / Fix\n(Steered)"),
     ("reviewer", "Reviewer\n(3 tasks)"),
     ("review-defender", "Defender\n(2 tasks)"),
     ("documenter", "Documenter\n(2 tasks)"),
@@ -147,8 +149,8 @@ def _legend_row(parts: list[str], x0: int, y: int, kinds_present: set[str]) -> N
 def render_roles_svg(data: dict[str, Any]) -> str:
     """Render the 4-Role Chain Matrix (Architect / Reviewer / Defender / Documenter + To-Success metrics)."""
     rows: list[dict[str, Any]] = data.get("models", [])
-    width = 1480
-    row_h = 54
+    width = 1660
+    row_h = 56
     top_y = 148
     height = top_y + max(1, len(rows)) * row_h + 76
 
@@ -173,15 +175,15 @@ def render_roles_svg(data: dict[str, Any]) -> str:
         f'fill="{MANTLE}" stroke="{BORDER}"/>',
     )
 
-    # Column positions
+    # Column positions (6 workflow roles + summary metrics)
     col_model = 48
-    role_xs = [415, 535, 655, 775]
-    col_pass = 900
-    col_minp = 995
-    col_totm = 1085
-    col_tps = 1175
-    col_whp = 1270
-    col_eurp = 1375
+    role_xs = [390, 494, 598, 702, 806, 910]
+    col_pass = 1045
+    col_minp = 1152
+    col_totm = 1244
+    col_tps = 1336
+    col_whp = 1434
+    col_eurp = 1546
 
     # Header labels
     hdr_y = top_y - 18
@@ -239,22 +241,31 @@ def render_roles_svg(data: dict[str, Any]) -> str:
             f"{_esc(_clip(sub, 48))}</text>",
         )
 
-        # 4 role heatmap cells
+        # 6 role heatmap cells (including Impl/Bug-Fix Raw & Steered)
         roles = row.get("roles", {})
         for (rkey, _), rx in zip(ROLE_ORDER, role_xs, strict=True):
             rstat = roles.get(rkey, {})
             rp = int(rstat.get("passed", 0))
-            rt = int(rstat.get("total", 1))
-            rpct = (100.0 * rp / rt) if rt else 0.0
+            rt = int(rstat.get("total", 0))
+            if rt <= 0:
+                parts.append(
+                    f'<rect x="{rx - 44}" y="{ry + 10}" width="88" height="36" rx="8" fill="{SURFACE2}" stroke="{BORDER}" stroke-dasharray="3 2"/>',
+                )
+                parts.append(
+                    f'<text x="{rx}" y="{ry + 32}" font-family="{FONT}" font-size="10.5" fill="{MUTED}" text-anchor="middle">pending</text>',
+                )
+                continue
+            rpct = 100.0 * rp / rt
             bg_c, fg_c = _pct_color(rpct)
+            sub_txt = rstat.get("tag") or f"{rpct:.0f}%"
             parts.append(
-                f'<rect x="{rx - 46}" y="{ry + 9}" width="92" height="36" rx="8" fill="{bg_c}" stroke="{fg_c}" stroke-opacity="0.45"/>',
+                f'<rect x="{rx - 44}" y="{ry + 10}" width="88" height="36" rx="8" fill="{bg_c}" stroke="{fg_c}" stroke-opacity="0.48"/>',
             )
             parts.append(
-                f'<text x="{rx}" y="{ry + 26}" font-family="{FONT}" font-size="13" font-weight="700" fill="{fg_c}" text-anchor="middle">{rp}/{rt}</text>',
+                f'<text x="{rx}" y="{ry + 27}" font-family="{FONT}" font-size="12.5" font-weight="700" fill="{fg_c}" text-anchor="middle">{rp}/{rt}</text>',
             )
             parts.append(
-                f'<text x="{rx}" y="{ry + 40}" font-family="{FONT}" font-size="9.8" fill="{SUBTEXT}" text-anchor="middle">{rpct:.0f}%</text>',
+                f'<text x="{rx}" y="{ry + 41}" font-family="{FONT}" font-size="9.5" fill="{SUBTEXT}" text-anchor="middle">{_esc(sub_txt)}</text>',
             )
 
         # Overall pass rate pill
@@ -392,6 +403,12 @@ def _render_frontier_panel(
         "Ideal: top-left</text>",
     )
 
+    if not pmodels:
+        parts.append(
+            f'<text x="{px0 + pw / 2:.1f}" y="{py0 + ph / 2:.1f}" font-family="{FONT}" font-size="12.5" fill="{MUTED}" text-anchor="middle">'
+            "OpenRouter hard-suite controls in flight</text>",
+        )
+        return
     max_s = max((float(m.get("size_val") or 1.0) for m in pmodels), default=1.0) or 1.0
     placed: list[tuple[float, float, float]] = []
     for m in pmodels:

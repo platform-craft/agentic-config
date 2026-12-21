@@ -168,6 +168,15 @@
         "documenter": {
           "passed": 1,
           "total": 2
+        },
+        "impl-raw": {
+          "passed": 2,
+          "total": 2,
+          "pass_at_1": 1,
+          "avg_iters": 1.5,
+          "avg_reqs": 71.5,
+          "total_minutes": 19.23,
+          "tag": "100%*"
         }
       },
       "total_minutes": 16.74,
@@ -181,6 +190,7 @@
       "avg_w": null,
       "decode_tps": null,
       "wh_per_pass": null,
+      "cost_usd": 0.0,
       "energy_eur": null,
       "eur_per_pass": null,
       "window_start": "2026-12-20T22:48:05Z",
