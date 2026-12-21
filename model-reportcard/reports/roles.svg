@@ -1,0 +1,198 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="602" viewBox="0 0 1480 602">
+<rect width="1480" height="602" fill="#1E1E2E"/>
+<text x="36" y="42" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#CDD6F4">Agentic Role-Chain Matrix — Real-Repo Workflow Roles</text>
+<text x="36" y="65" font-family="DejaVu Sans, sans-serif" font-size="12.5" fill="#A6ADC8">10 deterministic tasks on kjs, kotlin-frm, csharp_utils (Architect, Reviewer, Defender, Documenter)  ·  €0.18/kWh  ·  TP4 capex €6,000</text>
+<rect x="1276" y="22" width="168" height="28" rx="14" fill="#24273A" stroke="#313244"/>
+<text x="1360.0" y="40" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#94E2D5" text-anchor="middle">REAL-REPO ROLE CHAIN</text>
+<circle cx="42" cy="90" r="5" fill="#94E2D5"/>
+<text x="53" y="94" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Radiance TP4</text>
+<circle cx="154" cy="90" r="5" fill="#CBA6F7"/>
+<text x="165" y="94" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Radiance TP2</text>
+<circle cx="266" cy="90" r="5" fill="#74C7EC"/>
+<text x="277" y="94" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Radiance TP1</text>
+<circle cx="378" cy="90" r="5" fill="#F38BA8"/>
+<text x="389" y="94" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Strata (4070 Ti S)</text>
+<circle cx="532" cy="90" r="5" fill="#FAB387"/>
+<text x="543" y="94" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#A6ADC8">Basalt (RTX 5060)</text>
+<rect x="28" y="104" width="1424" height="422" rx="12" fill="#181825" stroke="#313244"/>
+<text x="48" y="130" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#7F849C">MODEL / HOST</text>
+<text x="415" y="122" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">Architect</text>
+<text x="415" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">(3 tasks)</text>
+<text x="535" y="122" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">Reviewer</text>
+<text x="535" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">(3 tasks)</text>
+<text x="655" y="122" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">Defender</text>
+<text x="655" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">(2 tasks)</text>
+<text x="775" y="122" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">Documenter</text>
+<text x="775" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">(2 tasks)</text>
+<text x="900" y="122" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#A6ADC8" text-anchor="middle">PASS</text>
+<text x="900" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">RATE</text>
+<text x="995" y="122" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#A6ADC8" text-anchor="middle">MIN /</text>
+<text x="995" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">PASS</text>
+<text x="1085" y="122" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#A6ADC8" text-anchor="middle">TOTAL</text>
+<text x="1085" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">MIN</text>
+<text x="1175" y="122" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#A6ADC8" text-anchor="middle">DECODE</text>
+<text x="1175" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">TOK/S</text>
+<text x="1270" y="122" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#A6ADC8" text-anchor="middle">Wh /</text>
+<text x="1270" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">PASS</text>
+<text x="1375" y="122" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#A6ADC8" text-anchor="middle">€ / PASS</text>
+<text x="1375" y="137" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#7F849C" text-anchor="middle">(@ €0.18)</text>
+<line x1="36" y1="148" x2="1444" y2="148" stroke="#313244" stroke-width="1.2"/>
+<rect x="36" y="159" width="4" height="32" rx="2" fill="#F38BA8"/>
+<text x="48" y="171" font-family="DejaVu Sans, sans-serif" font-size="13.5" font-weight="700" fill="#CDD6F4">Qwen4-35B-A3B (Strata Q4)</text>
+<text x="48" y="189" font-family="DejaVu Sans, sans-serif" font-size="10.8" fill="#7F849C">Gaming · RTX 4070 Ti Super 16GB</text>
+<rect x="369" y="157" width="92" height="36" rx="8" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.45"/>
+<text x="415" y="174" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">2/3</text>
+<text x="415" y="188" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">67%</text>
+<rect x="489" y="157" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="535" y="174" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">3/3</text>
+<text x="535" y="188" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="609" y="157" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="655" y="174" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">2/2</text>
+<text x="655" y="188" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="729" y="157" width="92" height="36" rx="8" fill="#3B3322" stroke="#F9E2AF" stroke-opacity="0.45"/>
+<text x="775" y="174" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F9E2AF" text-anchor="middle">1/2</text>
+<text x="775" y="188" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">50%</text>
+<rect x="858" y="159" width="84" height="32" rx="16" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.6"/>
+<text x="900" y="179" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">8/10 (80%)</text>
+<text x="995" y="180" font-family="DejaVu Sans Mono, monospace" font-size="12.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">2.09m</text>
+<text x="1085" y="180" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#A6ADC8" text-anchor="middle">16.7m</text>
+<text x="1175" y="180" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#7F849C" text-anchor="middle">—</text>
+<text x="1270" y="180" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#7F849C" text-anchor="middle">n/a</text>
+<text x="1375" y="180" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="700" fill="#7F849C" text-anchor="middle">n/a</text>
+<rect x="30" y="202" width="1420" height="54" fill="#24273A" fill-opacity="0.38"/>
+<rect x="36" y="213" width="4" height="32" rx="2" fill="#CBA6F7"/>
+<text x="48" y="225" font-family="DejaVu Sans, sans-serif" font-size="13.5" font-weight="700" fill="#CDD6F4">NemoChonk-Nano-95B-A7B</text>
+<text x="48" y="243" font-family="DejaVu Sans, sans-serif" font-size="10.8" fill="#7F849C">Radiance TP2 · 2x R9700 (ktq)</text>
+<rect x="369" y="211" width="92" height="36" rx="8" fill="#3D222D" stroke="#F38BA8" stroke-opacity="0.45"/>
+<text x="415" y="228" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F38BA8" text-anchor="middle">1/3</text>
+<text x="415" y="242" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">33%</text>
+<rect x="489" y="211" width="92" height="36" rx="8" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.45"/>
+<text x="535" y="228" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">2/3</text>
+<text x="535" y="242" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">67%</text>
+<rect x="609" y="211" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="655" y="228" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">2/2</text>
+<text x="655" y="242" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="729" y="211" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="775" y="228" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">2/2</text>
+<text x="775" y="242" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="858" y="213" width="84" height="32" rx="16" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.6"/>
+<text x="900" y="233" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">7/10 (70%)</text>
+<text x="995" y="234" font-family="DejaVu Sans Mono, monospace" font-size="12.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">1.98m</text>
+<text x="1085" y="234" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#A6ADC8" text-anchor="middle">13.9m</text>
+<text x="1175" y="234" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#94E2D5" text-anchor="middle">142.2</text>
+<text x="1270" y="234" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#FAB387" text-anchor="middle">12.6</text>
+<text x="1375" y="234" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0023</text>
+<rect x="36" y="267" width="4" height="32" rx="2" fill="#94E2D5"/>
+<text x="48" y="279" font-family="DejaVu Sans, sans-serif" font-size="13.5" font-weight="700" fill="#CDD6F4">HY4-Flash (IQR)</text>
+<text x="48" y="297" font-family="DejaVu Sans, sans-serif" font-size="10.8" fill="#7F849C">Radiance TP4 · 4x R9700</text>
+<rect x="369" y="265" width="92" height="36" rx="8" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.45"/>
+<text x="415" y="282" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">2/3</text>
+<text x="415" y="296" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">67%</text>
+<rect x="489" y="265" width="92" height="36" rx="8" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.45"/>
+<text x="535" y="282" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">2/3</text>
+<text x="535" y="296" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">67%</text>
+<rect x="609" y="265" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="655" y="282" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">2/2</text>
+<text x="655" y="296" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="729" y="265" width="92" height="36" rx="8" fill="#3B3322" stroke="#F9E2AF" stroke-opacity="0.45"/>
+<text x="775" y="282" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F9E2AF" text-anchor="middle">1/2</text>
+<text x="775" y="296" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">50%</text>
+<rect x="858" y="267" width="84" height="32" rx="16" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.6"/>
+<text x="900" y="287" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">7/10 (70%)</text>
+<text x="995" y="288" font-family="DejaVu Sans Mono, monospace" font-size="12.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">3.14m</text>
+<text x="1085" y="288" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#A6ADC8" text-anchor="middle">22.0m</text>
+<text x="1175" y="288" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#94E2D5" text-anchor="middle">78.7</text>
+<text x="1270" y="288" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#FAB387" text-anchor="middle">40.7</text>
+<text x="1375" y="288" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0073</text>
+<rect x="30" y="310" width="1420" height="54" fill="#24273A" fill-opacity="0.38"/>
+<rect x="36" y="321" width="4" height="32" rx="2" fill="#74C7EC"/>
+<text x="48" y="333" font-family="DejaVu Sans, sans-serif" font-size="13.5" font-weight="700" fill="#CDD6F4">Muse-Glimmer-1.5-30B (uncens.)</text>
+<text x="48" y="351" font-family="DejaVu Sans, sans-serif" font-size="10.8" fill="#7F849C">1x R9700 (ktq)  ·  radiance#1433/#1473</text>
+<rect x="369" y="319" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="415" y="336" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">3/3</text>
+<text x="415" y="350" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="489" y="319" width="92" height="36" rx="8" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.45"/>
+<text x="535" y="336" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">2/3</text>
+<text x="535" y="350" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">67%</text>
+<rect x="609" y="319" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="655" y="336" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">2/2</text>
+<text x="655" y="350" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="729" y="319" width="92" height="36" rx="8" fill="#3D222D" stroke="#F38BA8" stroke-opacity="0.45"/>
+<text x="775" y="336" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F38BA8" text-anchor="middle">0/2</text>
+<text x="775" y="350" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">0%</text>
+<rect x="858" y="321" width="84" height="32" rx="16" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.6"/>
+<text x="900" y="341" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">7/10 (70%)</text>
+<text x="995" y="342" font-family="DejaVu Sans Mono, monospace" font-size="12.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">4.40m</text>
+<text x="1085" y="342" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#A6ADC8" text-anchor="middle">30.8m</text>
+<text x="1175" y="342" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#94E2D5" text-anchor="middle">52.1</text>
+<text x="1270" y="342" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#FAB387" text-anchor="middle">17.5</text>
+<text x="1375" y="342" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0031</text>
+<rect x="36" y="375" width="4" height="32" rx="2" fill="#FAB387"/>
+<text x="48" y="387" font-family="DejaVu Sans, sans-serif" font-size="13.5" font-weight="700" fill="#CDD6F4">Qwen4-35B-A3B (Basalt NVFP4)</text>
+<text x="48" y="405" font-family="DejaVu Sans, sans-serif" font-size="10.8" fill="#7F849C">Legion · RTX 5060 8GB</text>
+<rect x="369" y="373" width="92" height="36" rx="8" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.45"/>
+<text x="415" y="390" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">2/3</text>
+<text x="415" y="404" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">67%</text>
+<rect x="489" y="373" width="92" height="36" rx="8" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.45"/>
+<text x="535" y="390" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">2/3</text>
+<text x="535" y="404" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">67%</text>
+<rect x="609" y="373" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="655" y="390" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">2/2</text>
+<text x="655" y="404" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="729" y="373" width="92" height="36" rx="8" fill="#3B3322" stroke="#F9E2AF" stroke-opacity="0.45"/>
+<text x="775" y="390" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F9E2AF" text-anchor="middle">1/2</text>
+<text x="775" y="404" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">50%</text>
+<rect x="858" y="375" width="84" height="32" rx="16" fill="#1C353D" stroke="#94E2D5" stroke-opacity="0.6"/>
+<text x="900" y="395" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#94E2D5" text-anchor="middle">7/10 (70%)</text>
+<text x="995" y="396" font-family="DejaVu Sans Mono, monospace" font-size="12.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">10.08m</text>
+<text x="1085" y="396" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#A6ADC8" text-anchor="middle">70.6m</text>
+<text x="1175" y="396" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#7F849C" text-anchor="middle">—</text>
+<text x="1270" y="396" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#FAB387" text-anchor="middle">8.3</text>
+<text x="1375" y="396" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0015</text>
+<rect x="30" y="418" width="1420" height="54" fill="#24273A" fill-opacity="0.38"/>
+<rect x="36" y="429" width="4" height="32" rx="2" fill="#CBA6F7"/>
+<text x="48" y="441" font-family="DejaVu Sans, sans-serif" font-size="13.5" font-weight="700" fill="#CDD6F4">NemoChonk-Nano-95B (uncens.)</text>
+<text x="48" y="459" font-family="DejaVu Sans, sans-serif" font-size="10.8" fill="#7F849C">2x R9700 (ktq)  ·  Uncensored tune</text>
+<rect x="369" y="427" width="92" height="36" rx="8" fill="#3D222D" stroke="#F38BA8" stroke-opacity="0.45"/>
+<text x="415" y="444" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F38BA8" text-anchor="middle">1/3</text>
+<text x="415" y="458" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">33%</text>
+<rect x="489" y="427" width="92" height="36" rx="8" fill="#3D222D" stroke="#F38BA8" stroke-opacity="0.45"/>
+<text x="535" y="444" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F38BA8" text-anchor="middle">1/3</text>
+<text x="535" y="458" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">33%</text>
+<rect x="609" y="427" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="655" y="444" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">2/2</text>
+<text x="655" y="458" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="729" y="427" width="92" height="36" rx="8" fill="#3B3322" stroke="#F9E2AF" stroke-opacity="0.45"/>
+<text x="775" y="444" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F9E2AF" text-anchor="middle">1/2</text>
+<text x="775" y="458" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">50%</text>
+<rect x="858" y="429" width="84" height="32" rx="16" fill="#3B3322" stroke="#F9E2AF" stroke-opacity="0.6"/>
+<text x="900" y="449" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F9E2AF" text-anchor="middle">5/10 (50%)</text>
+<text x="995" y="450" font-family="DejaVu Sans Mono, monospace" font-size="12.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">3.06m</text>
+<text x="1085" y="450" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#A6ADC8" text-anchor="middle">15.3m</text>
+<text x="1175" y="450" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#94E2D5" text-anchor="middle">62.0</text>
+<text x="1270" y="450" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#FAB387" text-anchor="middle">18.6</text>
+<text x="1375" y="450" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0034</text>
+<rect x="36" y="483" width="4" height="32" rx="2" fill="#74C7EC"/>
+<text x="48" y="495" font-family="DejaVu Sans, sans-serif" font-size="13.5" font-weight="700" fill="#CDD6F4">Muse-Glimmer-1.5-30B</text>
+<text x="48" y="513" font-family="DejaVu Sans, sans-serif" font-size="10.8" fill="#7F849C">1x R9700 (ktq)  ·  radiance#1433/#1473</text>
+<rect x="369" y="481" width="92" height="36" rx="8" fill="#3D222D" stroke="#F38BA8" stroke-opacity="0.45"/>
+<text x="415" y="498" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F38BA8" text-anchor="middle">1/3</text>
+<text x="415" y="512" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">33%</text>
+<rect x="489" y="481" width="92" height="36" rx="8" fill="#3D222D" stroke="#F38BA8" stroke-opacity="0.45"/>
+<text x="535" y="498" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F38BA8" text-anchor="middle">1/3</text>
+<text x="535" y="512" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">33%</text>
+<rect x="609" y="481" width="92" height="36" rx="8" fill="#1E3A2F" stroke="#A6E3A1" stroke-opacity="0.45"/>
+<text x="655" y="498" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="middle">2/2</text>
+<text x="655" y="512" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">100%</text>
+<rect x="729" y="481" width="92" height="36" rx="8" fill="#3D222D" stroke="#F38BA8" stroke-opacity="0.45"/>
+<text x="775" y="498" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F38BA8" text-anchor="middle">0/2</text>
+<text x="775" y="512" font-family="DejaVu Sans, sans-serif" font-size="9.8" fill="#A6ADC8" text-anchor="middle">0%</text>
+<rect x="858" y="483" width="84" height="32" rx="16" fill="#3D222D" stroke="#F38BA8" stroke-opacity="0.6"/>
+<text x="900" y="503" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#F38BA8" text-anchor="middle">4/10 (40%)</text>
+<text x="995" y="504" font-family="DejaVu Sans Mono, monospace" font-size="12.5" font-weight="700" fill="#CDD6F4" text-anchor="middle">8.75m</text>
+<text x="1085" y="504" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#A6ADC8" text-anchor="middle">35.0m</text>
+<text x="1175" y="504" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#94E2D5" text-anchor="middle">47.5</text>
+<text x="1270" y="504" font-family="DejaVu Sans Mono, monospace" font-size="12" fill="#FAB387" text-anchor="middle">39.1</text>
+<text x="1375" y="504" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="700" fill="#A6E3A1" text-anchor="middle">€0.0070</text>
+<text x="36" y="580" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Lower Min/Pass and Wh/Pass are better. Electricity priced at €0.18/kWh; TP4 rig hardware capex (€6,000) tracked separately as metadata.</text>
+</svg>

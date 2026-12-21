@@ -4,15 +4,18 @@ This suite grades a candidate model on 18 tasks. The [teacher instructions](agen
 
 ## Fleet benchmark overview
 
-The 17-model fleet run has one leaderboard and one speed versus quality chart.
+The fleet visuals track time to success, cost to success and iterations to success. Local power is priced at €0.18/kWh alongside OpenRouter API spend. The €6,000 TP4 rig capex is recorded separately in each report.
 
-![Leaderboard for the 17-model fleet](reports/fleet-bench/leaderboard.png)
+![Agentic role-chain matrix](reports/roles.png)
 
-![Speed versus quality scatter for the 17-model fleet](reports/fleet-bench/frontier.png)
+![Quality versus time to success across local fleet and OpenRouter controls](reports/frontier.png)
 
-Read the [fleet benchmark report](reports/fleet-bench/README.md) for scores and failed loads.
-Open the [interactive frontier](reports/fleet-bench/frontier.html) to filter by effort and axis.
-The [Qwen4-35B-A3B baseline](reports/baseline-qwen4-35b-a3b/README.md) gives the single-model comparison.
+![To-success fleet leaderboard](reports/leaderboard.png)
+
+![Fleet diagnostics across roles, cost per pass, uncensored deltas and speed](reports/categories.png)
+
+Per-model reports and full telemetry live under flat `reports/<model>-<host>/` directories (for example [NemoChonk-Nano-95B TP2](reports/nemochonk-nano-95b-a7b-radiance-tp2/README.md), [HY4-Flash IQR TP4](reports/radiance-hy4-flash-iqr/README.md), [Qwen4-35B Strata](reports/local-gaming-strata/README.md), and [Qwen4-35B Basalt](reports/local-legion-basalt/README.md)).
+The [Qwen4-35B-A3B baseline](reports/baseline-qwen4-35b-a3b/README.md) gives the 18-task single-model comparison.
 
 ## One label per task
 

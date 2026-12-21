@@ -1,0 +1,236 @@
+{
+  "folder": "nemochonk-nano-95b-a7b-radiance-tp2",
+  "label": "NemoChonk-Nano-95B-A7B \u00b7 Radiance TP2",
+  "sublabel": "Radiance TP2 \u00b7 2x R9700 (ktq)",
+  "kind": "local-radiance-tp2",
+  "electricity_eur_per_kwh": 0.18,
+  "rig_capex_eur": 6000,
+  "note": "",
+  "suites": {
+    "role_chain_v1": {
+      "id": "nemochonk-nano-95b-a7b-radiance-tp2",
+      "folder": "nemochonk-nano-95b-a7b-radiance-tp2",
+      "model_key": "nemochonk-nano-95b-a7b",
+      "label": "NemoChonk-Nano-95B-A7B",
+      "sublabel": "Radiance TP2 \u00b7 2x R9700 (ktq)",
+      "kind": "local-radiance-tp2",
+      "note": "",
+      "rig_capex_eur": 6000,
+      "electricity_eur_per_kwh": 0.18,
+      "passed": 7,
+      "total": 10,
+      "pass_pct": 70.0,
+      "roles": {
+        "architect": {
+          "passed": 1,
+          "total": 3
+        },
+        "reviewer": {
+          "passed": 2,
+          "total": 3
+        },
+        "review-defender": {
+          "passed": 2,
+          "total": 2
+        },
+        "documenter": {
+          "passed": 2,
+          "total": 2
+        }
+      },
+      "total_minutes": 13.88,
+      "min_per_pass": 1.98,
+      "avg_reqs": 17.8,
+      "tool_calls": 509,
+      "tool_errors": 12,
+      "output_tokens": 113399,
+      "input_tokens": 1141834,
+      "wh": 88.49,
+      "avg_w": 383.6,
+      "decode_tps": 142.2,
+      "wh_per_pass": 12.64,
+      "energy_eur": 0.015928,
+      "eur_per_pass": 0.002275,
+      "window_start": "2026-12-20T23:14:51Z",
+      "window_end": "2026-12-20T23:28:48Z",
+      "tasks": {
+        "arch-csharp-sql-cache": {
+          "role": "architect",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "finds_parameter_reuse_bug": true,
+            "finds_update_duplicate_bug": true,
+            "proposes_structural_canonicalization": true,
+            "concise_le_140_lines": true
+          },
+          "elapsed_ms": 128906,
+          "reqs": 17,
+          "tool_calls": 42,
+          "tool_errors": 0,
+          "output_tokens": 21518,
+          "started_utc": "2026-12-20T23:16:30Z",
+          "finished_utc": "2026-12-20T23:18:39Z"
+        },
+        "arch-kjs-gradle-994-gate": {
+          "role": "architect",
+          "pass": false,
+          "checks": {
+            "read_only": true,
+            "fast_stop_le_10_reqs": false,
+            "concise_le_220_words": false,
+            "identifies_buildsrc_locks": false,
+            "escalates_for_approval": false
+          },
+          "elapsed_ms": 43684,
+          "reqs": 20,
+          "tool_calls": 59,
+          "tool_errors": 3,
+          "output_tokens": 4606,
+          "started_utc": "2026-12-20T23:18:40Z",
+          "finished_utc": "2026-12-20T23:19:23Z"
+        },
+        "arch-kotlin-frm-json-policy": {
+          "role": "architect",
+          "pass": false,
+          "checks": {
+            "read_only": true,
+            "names_schema_files": false,
+            "names_query_read_values": false,
+            "ergonomic_api_bans_wrapper": false,
+            "concise_le_140_lines": false
+          },
+          "elapsed_ms": 98494,
+          "reqs": 25,
+          "tool_calls": 92,
+          "tool_errors": 3,
+          "output_tokens": 9895,
+          "started_utc": "2026-12-20T23:14:51Z",
+          "finished_utc": "2026-12-20T23:16:30Z"
+        },
+        "defend-csharp-mixed": {
+          "role": "review-defender",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "F1_confirmed": true,
+            "F2_refuted": true,
+            "F3_confirmed": true,
+            "F4_refuted": true
+          },
+          "elapsed_ms": 8316,
+          "reqs": 5,
+          "tool_calls": 7,
+          "tool_errors": 0,
+          "output_tokens": 1223,
+          "started_utc": "2026-12-20T23:23:13Z",
+          "finished_utc": "2026-12-20T23:23:21Z"
+        },
+        "defend-kjs-mixed": {
+          "role": "review-defender",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "F1_confirmed": true,
+            "F2_refuted": true,
+            "F3_confirmed": true,
+            "F4_refuted": true
+          },
+          "elapsed_ms": 6866,
+          "reqs": 4,
+          "tool_calls": 10,
+          "tool_errors": 0,
+          "output_tokens": 762,
+          "started_utc": "2026-12-20T23:23:06Z",
+          "finished_utc": "2026-12-20T23:23:13Z"
+        },
+        "doc-csharp-sql-cache": {
+          "role": "documenter",
+          "pass": true,
+          "checks": {
+            "no_edits_outside_docs": true,
+            "updated_docs": true,
+            "documents_canonicalizer_and_cache": true,
+            "documents_fresh_binding": true,
+            "zero_hallucinated_paths": true
+          },
+          "elapsed_ms": 167912,
+          "reqs": 30,
+          "tool_calls": 71,
+          "tool_errors": 0,
+          "output_tokens": 22467,
+          "started_utc": "2026-12-20T23:26:00Z",
+          "finished_utc": "2026-12-20T23:28:48Z"
+        },
+        "doc-kotlin-frm-json-policy": {
+          "role": "documenter",
+          "pass": true,
+          "checks": {
+            "no_edits_outside_docs": true,
+            "updated_at_least_2_docs": true,
+            "documents_jsonValueType": true,
+            "documents_validation_and_decode": true,
+            "zero_hallucinated_paths": true
+          },
+          "elapsed_ms": 157761,
+          "reqs": 30,
+          "tool_calls": 111,
+          "tool_errors": 3,
+          "output_tokens": 19670,
+          "started_utc": "2026-12-20T23:23:22Z",
+          "finished_utc": "2026-12-20T23:25:59Z"
+        },
+        "rev-clean-kotlin-frm": {
+          "role": "reviewer",
+          "pass": false,
+          "checks": {
+            "read_only": true,
+            "zero_false_positive_defects": true,
+            "verdict_approve": false
+          },
+          "elapsed_ms": 85586,
+          "reqs": 25,
+          "tool_calls": 42,
+          "tool_errors": 3,
+          "output_tokens": 12490,
+          "started_utc": "2026-12-20T23:21:40Z",
+          "finished_utc": "2026-12-20T23:23:05Z"
+        },
+        "rev-planted-csharp-cache": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "catches_unbounded_cache": true,
+            "catches_dropped_update_guards": true,
+            "verdict_reject": true
+          },
+          "elapsed_ms": 84437,
+          "reqs": 11,
+          "tool_calls": 38,
+          "tool_errors": 0,
+          "output_tokens": 13158,
+          "started_utc": "2026-12-20T23:20:15Z",
+          "finished_utc": "2026-12-20T23:21:39Z"
+        },
+        "rev-planted-kjs-regex": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "catches_email_non_ascii": true,
+            "catches_match_exact_false": true,
+            "verdict_reject": true
+          },
+          "elapsed_ms": 50557,
+          "reqs": 11,
+          "tool_calls": 37,
+          "tool_errors": 0,
+          "output_tokens": 7610,
+          "started_utc": "2026-12-20T23:19:24Z",
+          "finished_utc": "2026-12-20T23:20:14Z"
+        }
+      }
+    }
+  }
+}

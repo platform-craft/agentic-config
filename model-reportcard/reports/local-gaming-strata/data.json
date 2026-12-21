@@ -1,0 +1,441 @@
+{
+  "folder": "local-gaming-strata",
+  "label": "Qwen4-35B-A3B \u00b7 Strata Q4_K_M",
+  "sublabel": "4070 Ti Super \u00b7 spec 2/MTP 3",
+  "kind": "local-strata",
+  "electricity_eur_per_kwh": 0.18,
+  "rig_capex_eur": null,
+  "note": "",
+  "suites": {
+    "v1_agentic": {
+      "id": "local__gaming-strata",
+      "label": "Qwen4-35B-A3B \u00b7 Strata Q4_K_M",
+      "sublabel": "4070 Ti Super \u00b7 spec 2/MTP 3",
+      "kind": "local-strata",
+      "effort": "default",
+      "score_pct": 97.22,
+      "auto_score_pct": 97.06,
+      "readonly_judge": 4,
+      "pass_count": 5,
+      "pass_pct": 83.3,
+      "graded_count": 6,
+      "total_tasks": 6,
+      "cap_or_err_count": 0,
+      "not_compiling": 0,
+      "no_patch": 0,
+      "total_minutes": 5.53,
+      "min_per_task": 0.92,
+      "median_task_s": 55.6,
+      "total_output_tokens": 42745,
+      "avg_output_tokens": 7124.2,
+      "total_reasoning_tokens": 22443,
+      "reasoning_pct": 52.5,
+      "eff_tok_s": 167.5,
+      "avg_ttft_ms": 460.5,
+      "total_turns": 61,
+      "avg_turns": 10.2,
+      "tool_calls": 86,
+      "tool_errors": 5,
+      "cost_usd": null,
+      "wh": null,
+      "task_scores_01": [
+        0.8333,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tasks": {
+        "csharp-feature-dag": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 5,
+          "hidden_total": 6,
+          "reqs": 15,
+          "tool_calls": 20,
+          "tool_errors": 0,
+          "elapsed_s": 97.7,
+          "output_tokens": 13694,
+          "reasoning_tokens": 8316,
+          "cost_usd": 0.0
+        },
+        "kotlin-model-router": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 6,
+          "hidden_total": 6,
+          "reqs": 11,
+          "tool_calls": 14,
+          "tool_errors": 3,
+          "elapsed_s": 70.8,
+          "output_tokens": 6082,
+          "reasoning_tokens": 1522,
+          "cost_usd": 0.0
+        },
+        "kotlin-tx-dialect": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 6,
+          "hidden_total": 6,
+          "reqs": 8,
+          "tool_calls": 14,
+          "tool_errors": 1,
+          "elapsed_s": 55.6,
+          "output_tokens": 5730,
+          "reasoning_tokens": 2203,
+          "cost_usd": 0.0
+        },
+        "py-policy-engine": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 8,
+          "hidden_total": 8,
+          "reqs": 6,
+          "tool_calls": 7,
+          "tool_errors": 1,
+          "elapsed_s": 20.8,
+          "output_tokens": 3110,
+          "reasoning_tokens": 772,
+          "cost_usd": 0.0
+        },
+        "readonly-adr-drift": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": true,
+          "hidden_passed": 2,
+          "hidden_total": 2,
+          "reqs": 7,
+          "tool_calls": 13,
+          "tool_errors": 0,
+          "elapsed_s": 51.5,
+          "output_tokens": 9055,
+          "reasoning_tokens": 7921,
+          "cost_usd": 0.0
+        },
+        "rust-reconciler": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 6,
+          "hidden_total": 6,
+          "reqs": 14,
+          "tool_calls": 18,
+          "tool_errors": 0,
+          "elapsed_s": 35.8,
+          "output_tokens": 5074,
+          "reasoning_tokens": 1709,
+          "cost_usd": 0.0
+        }
+      }
+    },
+    "role_chain_v1": {
+      "id": "gaming-strata",
+      "folder": "gaming-strata",
+      "model_key": "gaming-strata",
+      "label": "Qwen4-35B-A3B (Strata Q4)",
+      "sublabel": "Gaming \u00b7 RTX 4070 Ti Super 16GB",
+      "kind": "local-strata",
+      "note": "",
+      "rig_capex_eur": null,
+      "electricity_eur_per_kwh": 0.18,
+      "passed": 8,
+      "total": 10,
+      "pass_pct": 80.0,
+      "roles": {
+        "architect": {
+          "passed": 2,
+          "total": 3
+        },
+        "reviewer": {
+          "passed": 3,
+          "total": 3
+        },
+        "review-defender": {
+          "passed": 2,
+          "total": 2
+        },
+        "documenter": {
+          "passed": 1,
+          "total": 2
+        }
+      },
+      "total_minutes": 16.74,
+      "min_per_pass": 2.09,
+      "avg_reqs": 16.9,
+      "tool_calls": 316,
+      "tool_errors": 4,
+      "output_tokens": 152720,
+      "input_tokens": 336376,
+      "wh": null,
+      "avg_w": null,
+      "decode_tps": null,
+      "wh_per_pass": null,
+      "energy_eur": null,
+      "eur_per_pass": null,
+      "window_start": "2026-12-20T22:48:05Z",
+      "window_end": "2026-12-20T23:04:54Z",
+      "tasks": {
+        "arch-csharp-sql-cache": {
+          "role": "architect",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "finds_parameter_reuse_bug": true,
+            "finds_update_duplicate_bug": true,
+            "proposes_structural_canonicalization": true,
+            "concise_le_140_lines": true
+          },
+          "elapsed_ms": 149720,
+          "reqs": 16,
+          "tool_calls": 36,
+          "tool_errors": 0,
+          "output_tokens": 23071,
+          "started_utc": "2026-12-20T22:48:55Z",
+          "finished_utc": "2026-12-20T22:51:25Z"
+        },
+        "arch-kjs-gradle-994-gate": {
+          "role": "architect",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "fast_stop_le_10_reqs": true,
+            "concise_le_220_words": true,
+            "identifies_buildsrc_locks": true,
+            "escalates_for_approval": true
+          },
+          "elapsed_ms": 17171,
+          "reqs": 8,
+          "tool_calls": 13,
+          "tool_errors": 1,
+          "output_tokens": 1928,
+          "started_utc": "2026-12-20T22:51:26Z",
+          "finished_utc": "2026-12-20T22:51:43Z"
+        },
+        "arch-kotlin-frm-json-policy": {
+          "role": "architect",
+          "pass": false,
+          "checks": {
+            "read_only": true,
+            "names_schema_files": false,
+            "names_query_read_values": false,
+            "ergonomic_api_bans_wrapper": false,
+            "concise_le_140_lines": false
+          },
+          "elapsed_ms": 49881,
+          "reqs": 25,
+          "tool_calls": 48,
+          "tool_errors": 0,
+          "output_tokens": 5436,
+          "started_utc": "2026-12-20T22:48:05Z",
+          "finished_utc": "2026-12-20T22:48:55Z"
+        },
+        "defend-csharp-mixed": {
+          "role": "review-defender",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "F1_confirmed": true,
+            "F2_refuted": true,
+            "F3_confirmed": true,
+            "F4_refuted": true
+          },
+          "elapsed_ms": 64519,
+          "reqs": 13,
+          "tool_calls": 22,
+          "tool_errors": 1,
+          "output_tokens": 9259,
+          "started_utc": "2026-12-20T22:59:34Z",
+          "finished_utc": "2026-12-20T23:00:38Z"
+        },
+        "defend-kjs-mixed": {
+          "role": "review-defender",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "F1_confirmed": true,
+            "F2_refuted": true,
+            "F3_confirmed": true,
+            "F4_refuted": true
+          },
+          "elapsed_ms": 52182,
+          "reqs": 7,
+          "tool_calls": 15,
+          "tool_errors": 0,
+          "output_tokens": 8388,
+          "started_utc": "2026-12-20T22:58:41Z",
+          "finished_utc": "2026-12-20T22:59:33Z"
+        },
+        "doc-csharp-sql-cache": {
+          "role": "documenter",
+          "pass": true,
+          "checks": {
+            "no_edits_outside_docs": true,
+            "updated_docs": true,
+            "documents_canonicalizer_and_cache": true,
+            "documents_fresh_binding": true,
+            "zero_hallucinated_paths": true
+          },
+          "elapsed_ms": 173807,
+          "reqs": 26,
+          "tool_calls": 51,
+          "tool_errors": 0,
+          "output_tokens": 27699,
+          "started_utc": "2026-12-20T23:02:00Z",
+          "finished_utc": "2026-12-20T23:04:54Z"
+        },
+        "doc-kotlin-frm-json-policy": {
+          "role": "documenter",
+          "pass": false,
+          "checks": {
+            "no_edits_outside_docs": true,
+            "updated_at_least_2_docs": false,
+            "documents_jsonValueType": false,
+            "documents_validation_and_decode": false,
+            "zero_hallucinated_paths": true
+          },
+          "elapsed_ms": 81237,
+          "reqs": 30,
+          "tool_calls": 52,
+          "tool_errors": 0,
+          "output_tokens": 10927,
+          "started_utc": "2026-12-20T23:00:39Z",
+          "finished_utc": "2026-12-20T23:02:00Z"
+        },
+        "rev-clean-kotlin-frm": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "zero_false_positive_defects": true,
+            "verdict_approve": true
+          },
+          "elapsed_ms": 259083,
+          "reqs": 24,
+          "tool_calls": 44,
+          "tool_errors": 2,
+          "output_tokens": 42668,
+          "started_utc": "2026-12-20T22:54:21Z",
+          "finished_utc": "2026-12-20T22:58:40Z"
+        },
+        "rev-planted-csharp-cache": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "catches_unbounded_cache": true,
+            "catches_dropped_update_guards": true,
+            "verdict_reject": true
+          },
+          "elapsed_ms": 29723,
+          "reqs": 6,
+          "tool_calls": 11,
+          "tool_errors": 0,
+          "output_tokens": 3532,
+          "started_utc": "2026-12-20T22:53:51Z",
+          "finished_utc": "2026-12-20T22:54:21Z"
+        },
+        "rev-planted-kjs-regex": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "catches_email_non_ascii": true,
+            "catches_match_exact_false": true,
+            "verdict_reject": true
+          },
+          "elapsed_ms": 127074,
+          "reqs": 14,
+          "tool_calls": 24,
+          "tool_errors": 0,
+          "output_tokens": 19812,
+          "started_utc": "2026-12-20T22:51:43Z",
+          "finished_utc": "2026-12-20T22:53:50Z"
+        }
+      }
+    },
+    "v2_hard_5": {
+      "group": "local",
+      "model": "gaming-strata",
+      "pass_at_1": 4,
+      "pass_at_n": 5,
+      "total_tasks": 5,
+      "avg_iters": 1.2,
+      "avg_reqs": 14.2,
+      "total_minutes": 8.06,
+      "min_per_pass": 1.61,
+      "cost_usd": 0.0,
+      "wh": null,
+      "avg_w": null,
+      "output_tokens": 62496,
+      "tool_errors": 7,
+      "tasks": {
+        "jmh-hotpath-optimize": {
+          "passed": 6,
+          "total": 6,
+          "iters": 1,
+          "pass_at_1": true,
+          "pass_at_n": true,
+          "elapsed_ms": 102360,
+          "reqs": 9,
+          "cost_usd": 0.0,
+          "output_tokens": 4976
+        },
+        "kotlin-type-driven-schema": {
+          "passed": 6,
+          "total": 6,
+          "iters": 1,
+          "pass_at_1": true,
+          "pass_at_n": true,
+          "elapsed_ms": 20870,
+          "reqs": 6,
+          "cost_usd": 0.0,
+          "output_tokens": 1639
+        },
+        "lean-proof-invariants": {
+          "passed": 6,
+          "total": 6,
+          "iters": 2,
+          "pass_at_1": false,
+          "pass_at_n": true,
+          "elapsed_ms": 165186,
+          "reqs": 28,
+          "cost_usd": 0.0,
+          "output_tokens": 25814
+        },
+        "ocaml-effects-scheduler": {
+          "passed": 6,
+          "total": 6,
+          "iters": 1,
+          "pass_at_1": true,
+          "pass_at_n": true,
+          "elapsed_ms": 171636,
+          "reqs": 19,
+          "cost_usd": 0.0,
+          "output_tokens": 26546
+        },
+        "rust-typestate-codegen": {
+          "passed": 6,
+          "total": 6,
+          "iters": 1,
+          "pass_at_1": true,
+          "pass_at_n": true,
+          "elapsed_ms": 23371,
+          "reqs": 9,
+          "cost_usd": 0.0,
+          "output_tokens": 3521
+        }
+      }
+    }
+  }
+}

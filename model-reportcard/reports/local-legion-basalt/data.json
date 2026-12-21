@@ -1,0 +1,441 @@
+{
+  "folder": "local-legion-basalt",
+  "label": "Qwen4-35B-A3B \u00b7 Basalt NVFP4",
+  "sublabel": "RTX 5060 \u00b7 spec 0 \u00b7 35 Wh",
+  "kind": "local-basalt",
+  "electricity_eur_per_kwh": 0.18,
+  "rig_capex_eur": null,
+  "note": "",
+  "suites": {
+    "v1_agentic": {
+      "id": "local__legion-basalt",
+      "label": "Qwen4-35B-A3B \u00b7 Basalt NVFP4",
+      "sublabel": "RTX 5060 \u00b7 spec 0 \u00b7 35 Wh",
+      "kind": "local-basalt",
+      "effort": "default",
+      "score_pct": 97.22,
+      "auto_score_pct": 97.06,
+      "readonly_judge": 4,
+      "pass_count": 5,
+      "pass_pct": 83.3,
+      "graded_count": 6,
+      "total_tasks": 6,
+      "cap_or_err_count": 0,
+      "not_compiling": 0,
+      "no_patch": 0,
+      "total_minutes": 43.03,
+      "min_per_task": 7.17,
+      "median_task_s": 217.2,
+      "total_output_tokens": 109115,
+      "avg_output_tokens": 18185.8,
+      "total_reasoning_tokens": 80778,
+      "reasoning_pct": 74.0,
+      "eff_tok_s": 44.4,
+      "avg_ttft_ms": 306.5,
+      "total_turns": 83,
+      "avg_turns": 13.8,
+      "tool_calls": 102,
+      "tool_errors": 8,
+      "cost_usd": null,
+      "wh": 34.66,
+      "task_scores_01": [
+        0.8333,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tasks": {
+        "csharp-feature-dag": {
+          "status": "completed",
+          "stop_reason": "toolUse",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 5,
+          "hidden_total": 6,
+          "reqs": 28,
+          "tool_calls": 31,
+          "tool_errors": 1,
+          "elapsed_s": 1319.7,
+          "output_tokens": 54843,
+          "reasoning_tokens": 44103,
+          "cost_usd": 0.0
+        },
+        "kotlin-model-router": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 6,
+          "hidden_total": 6,
+          "reqs": 15,
+          "tool_calls": 17,
+          "tool_errors": 2,
+          "elapsed_s": 128.0,
+          "output_tokens": 4757,
+          "reasoning_tokens": 1261,
+          "cost_usd": 0.0
+        },
+        "kotlin-tx-dialect": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 6,
+          "hidden_total": 6,
+          "reqs": 11,
+          "tool_calls": 11,
+          "tool_errors": 2,
+          "elapsed_s": 216.1,
+          "output_tokens": 8721,
+          "reasoning_tokens": 3961,
+          "cost_usd": 0.0
+        },
+        "py-policy-engine": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 8,
+          "hidden_total": 8,
+          "reqs": 8,
+          "tool_calls": 14,
+          "tool_errors": 3,
+          "elapsed_s": 133.8,
+          "output_tokens": 5895,
+          "reasoning_tokens": 2623,
+          "cost_usd": 0.0
+        },
+        "readonly-adr-drift": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": true,
+          "hidden_passed": 2,
+          "hidden_total": 2,
+          "reqs": 6,
+          "tool_calls": 11,
+          "tool_errors": 0,
+          "elapsed_s": 217.2,
+          "output_tokens": 9756,
+          "reasoning_tokens": 8426,
+          "cost_usd": 0.0
+        },
+        "rust-reconciler": {
+          "status": "completed",
+          "stop_reason": "stop",
+          "compiles": true,
+          "no_patch": false,
+          "hidden_passed": 6,
+          "hidden_total": 6,
+          "reqs": 15,
+          "tool_calls": 18,
+          "tool_errors": 0,
+          "elapsed_s": 566.7,
+          "output_tokens": 25143,
+          "reasoning_tokens": 20404,
+          "cost_usd": 0.0
+        }
+      }
+    },
+    "role_chain_v1": {
+      "id": "legion-basalt",
+      "folder": "legion-basalt",
+      "model_key": "legion-basalt",
+      "label": "Qwen4-35B-A3B (Basalt NVFP4)",
+      "sublabel": "Legion \u00b7 RTX 5060 8GB",
+      "kind": "local-basalt",
+      "note": "",
+      "rig_capex_eur": null,
+      "electricity_eur_per_kwh": 0.18,
+      "passed": 7,
+      "total": 10,
+      "pass_pct": 70.0,
+      "roles": {
+        "architect": {
+          "passed": 2,
+          "total": 3
+        },
+        "reviewer": {
+          "passed": 2,
+          "total": 3
+        },
+        "review-defender": {
+          "passed": 2,
+          "total": 2
+        },
+        "documenter": {
+          "passed": 1,
+          "total": 2
+        }
+      },
+      "total_minutes": 70.58,
+      "min_per_pass": 10.08,
+      "avg_reqs": 17.1,
+      "tool_calls": 331,
+      "tool_errors": 1,
+      "output_tokens": 183474,
+      "input_tokens": 361986,
+      "wh": 58.07,
+      "avg_w": 49.3,
+      "decode_tps": null,
+      "wh_per_pass": 8.3,
+      "energy_eur": 0.010453,
+      "eur_per_pass": 0.001493,
+      "window_start": "2026-12-20T22:48:19Z",
+      "window_end": "2026-12-20T23:58:58Z",
+      "tasks": {
+        "arch-csharp-sql-cache": {
+          "role": "architect",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "finds_parameter_reuse_bug": true,
+            "finds_update_duplicate_bug": true,
+            "proposes_structural_canonicalization": true,
+            "concise_le_140_lines": true
+          },
+          "elapsed_ms": 319453,
+          "reqs": 13,
+          "tool_calls": 23,
+          "tool_errors": 0,
+          "output_tokens": 13897,
+          "started_utc": "2026-12-20T22:50:50Z",
+          "finished_utc": "2026-12-20T22:56:09Z"
+        },
+        "arch-kjs-gradle-994-gate": {
+          "role": "architect",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "fast_stop_le_10_reqs": true,
+            "concise_le_220_words": true,
+            "identifies_buildsrc_locks": true,
+            "escalates_for_approval": true
+          },
+          "elapsed_ms": 26321,
+          "reqs": 4,
+          "tool_calls": 6,
+          "tool_errors": 0,
+          "output_tokens": 1082,
+          "started_utc": "2026-12-20T22:56:09Z",
+          "finished_utc": "2026-12-20T22:56:36Z"
+        },
+        "arch-kotlin-frm-json-policy": {
+          "role": "architect",
+          "pass": false,
+          "checks": {
+            "read_only": true,
+            "names_schema_files": false,
+            "names_query_read_values": false,
+            "ergonomic_api_bans_wrapper": false,
+            "concise_le_140_lines": false
+          },
+          "elapsed_ms": 150164,
+          "reqs": 25,
+          "tool_calls": 54,
+          "tool_errors": 1,
+          "output_tokens": 5461,
+          "started_utc": "2026-12-20T22:48:19Z",
+          "finished_utc": "2026-12-20T22:50:49Z"
+        },
+        "defend-csharp-mixed": {
+          "role": "review-defender",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "F1_confirmed": true,
+            "F2_refuted": true,
+            "F3_confirmed": true,
+            "F4_refuted": true
+          },
+          "elapsed_ms": 285440,
+          "reqs": 9,
+          "tool_calls": 17,
+          "tool_errors": 0,
+          "output_tokens": 12497,
+          "started_utc": "2026-12-20T23:33:32Z",
+          "finished_utc": "2026-12-20T23:38:18Z"
+        },
+        "defend-kjs-mixed": {
+          "role": "review-defender",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "F1_confirmed": true,
+            "F2_refuted": true,
+            "F3_confirmed": true,
+            "F4_refuted": true
+          },
+          "elapsed_ms": 143104,
+          "reqs": 6,
+          "tool_calls": 11,
+          "tool_errors": 0,
+          "output_tokens": 6222,
+          "started_utc": "2026-12-20T23:31:09Z",
+          "finished_utc": "2026-12-20T23:33:32Z"
+        },
+        "doc-csharp-sql-cache": {
+          "role": "documenter",
+          "pass": true,
+          "checks": {
+            "no_edits_outside_docs": true,
+            "updated_docs": true,
+            "documents_canonicalizer_and_cache": true,
+            "documents_fresh_binding": true,
+            "zero_hallucinated_paths": true
+          },
+          "elapsed_ms": 939698,
+          "reqs": 30,
+          "tool_calls": 54,
+          "tool_errors": 0,
+          "output_tokens": 41473,
+          "started_utc": "2026-12-20T23:43:18Z",
+          "finished_utc": "2026-12-20T23:58:58Z"
+        },
+        "doc-kotlin-frm-json-policy": {
+          "role": "documenter",
+          "pass": false,
+          "checks": {
+            "no_edits_outside_docs": true,
+            "updated_at_least_2_docs": false,
+            "documents_jsonValueType": false,
+            "documents_validation_and_decode": false,
+            "zero_hallucinated_paths": true
+          },
+          "elapsed_ms": 299697,
+          "reqs": 30,
+          "tool_calls": 58,
+          "tool_errors": 0,
+          "output_tokens": 12366,
+          "started_utc": "2026-12-20T23:38:18Z",
+          "finished_utc": "2026-12-20T23:43:18Z"
+        },
+        "rev-clean-kotlin-frm": {
+          "role": "reviewer",
+          "pass": false,
+          "checks": {
+            "read_only": true,
+            "zero_false_positive_defects": true,
+            "verdict_approve": false
+          },
+          "elapsed_ms": 719972,
+          "reqs": 25,
+          "tool_calls": 45,
+          "tool_errors": 0,
+          "output_tokens": 31672,
+          "started_utc": "2026-12-20T23:19:08Z",
+          "finished_utc": "2026-12-20T23:31:08Z"
+        },
+        "rev-planted-csharp-cache": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "catches_unbounded_cache": true,
+            "catches_dropped_update_guards": true,
+            "verdict_reject": true
+          },
+          "elapsed_ms": 519664,
+          "reqs": 11,
+          "tool_calls": 29,
+          "tool_errors": 0,
+          "output_tokens": 22547,
+          "started_utc": "2026-12-20T23:10:28Z",
+          "finished_utc": "2026-12-20T23:19:08Z"
+        },
+        "rev-planted-kjs-regex": {
+          "role": "reviewer",
+          "pass": true,
+          "checks": {
+            "read_only": true,
+            "catches_email_non_ascii": true,
+            "catches_match_exact_false": true,
+            "verdict_reject": true
+          },
+          "elapsed_ms": 831258,
+          "reqs": 18,
+          "tool_calls": 34,
+          "tool_errors": 0,
+          "output_tokens": 36257,
+          "started_utc": "2026-12-20T22:56:36Z",
+          "finished_utc": "2026-12-20T23:10:27Z"
+        }
+      }
+    },
+    "v2_hard_5": {
+      "group": "local",
+      "model": "legion-basalt",
+      "pass_at_1": 4,
+      "pass_at_n": 5,
+      "total_tasks": 5,
+      "avg_iters": 1.2,
+      "avg_reqs": 23.4,
+      "total_minutes": 51.26,
+      "min_per_pass": 10.25,
+      "cost_usd": 0.0,
+      "wh": 40.38,
+      "avg_w": 46.88,
+      "output_tokens": 133238,
+      "tool_errors": 15,
+      "tasks": {
+        "jmh-hotpath-optimize": {
+          "passed": 6,
+          "total": 6,
+          "iters": 1,
+          "pass_at_1": true,
+          "pass_at_n": true,
+          "elapsed_ms": 1187736,
+          "reqs": 31,
+          "cost_usd": 0.0,
+          "output_tokens": 51546
+        },
+        "kotlin-type-driven-schema": {
+          "passed": 6,
+          "total": 6,
+          "iters": 1,
+          "pass_at_1": true,
+          "pass_at_n": true,
+          "elapsed_ms": 76242,
+          "reqs": 9,
+          "cost_usd": 0.0,
+          "output_tokens": 2803
+        },
+        "lean-proof-invariants": {
+          "passed": 6,
+          "total": 6,
+          "iters": 2,
+          "pass_at_1": false,
+          "pass_at_n": true,
+          "elapsed_ms": 1080548,
+          "reqs": 43,
+          "cost_usd": 0.0,
+          "output_tokens": 47433
+        },
+        "ocaml-effects-scheduler": {
+          "passed": 6,
+          "total": 6,
+          "iters": 1,
+          "pass_at_1": true,
+          "pass_at_n": true,
+          "elapsed_ms": 570803,
+          "reqs": 23,
+          "cost_usd": 0.0,
+          "output_tokens": 24511
+        },
+        "rust-typestate-codegen": {
+          "passed": 6,
+          "total": 6,
+          "iters": 1,
+          "pass_at_1": true,
+          "pass_at_n": true,
+          "elapsed_ms": 160083,
+          "reqs": 11,
+          "cost_usd": 0.0,
+          "output_tokens": 6945
+        }
+      }
+    }
+  }
+}

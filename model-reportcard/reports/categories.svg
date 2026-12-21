@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="880" viewBox="0 0 1520 880">
+<rect width="1520" height="880" fill="#1E1E2E"/>
+<text x="36" y="42" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#CDD6F4">Fleet Diagnostics — Roles, Cost/Pass, Uncensored Delta &amp; Local vs. API Speed</text>
+<text x="36" y="65" font-family="DejaVu Sans, sans-serif" font-size="12.5" fill="#A6ADC8">Clean 2x2 breakdown  ·  Electricity €0.18/kWh  ·  TP4 rig capex €6,000</text>
+<rect x="1309" y="22" width="175" height="28" rx="14" fill="#24273A" stroke="#313244"/>
+<text x="1396.5" y="40" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#94E2D5" text-anchor="middle">2x2 FLEET DIAGNOSTICS</text>
+<rect x="28" y="100" width="720" height="355" rx="12" fill="#181825" stroke="#313244"/>
+<rect x="772" y="100" width="720" height="355" rx="12" fill="#181825" stroke="#313244"/>
+<rect x="28" y="478" width="720" height="355" rx="12" fill="#181825" stroke="#313244"/>
+<rect x="772" y="478" width="720" height="355" rx="12" fill="#181825" stroke="#313244"/>
+<text x="48" y="128" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#CDD6F4">1. Role-Chain Pass Rate (10 Real-Repo Tasks)</text>
+<text x="48" y="146" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Architect + Reviewer + Review-Defender + Documenter</text>
+<text x="268" y="184" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Qwen4-35B-A3B (Strata Q4)</text>
+<rect x="278" y="171" width="360" height="18" rx="9" fill="#2A2D42"/>
+<rect x="278" y="171" width="288.0" height="18" rx="9" fill="#F38BA8" fill-opacity="0.82"/>
+<text x="648" y="184" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">80% (2.1m)</text>
+<text x="268" y="222" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">NemoChonk-Nano-95B-A7B</text>
+<rect x="278" y="209" width="360" height="18" rx="9" fill="#2A2D42"/>
+<rect x="278" y="209" width="252.0" height="18" rx="9" fill="#CBA6F7" fill-opacity="0.82"/>
+<text x="648" y="222" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (2.0m)</text>
+<text x="268" y="260" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">HY4-Flash (IQR)</text>
+<rect x="278" y="247" width="360" height="18" rx="9" fill="#2A2D42"/>
+<rect x="278" y="247" width="252.0" height="18" rx="9" fill="#94E2D5" fill-opacity="0.82"/>
+<text x="648" y="260" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (3.1m)</text>
+<text x="268" y="298" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Muse-Glimmer-1.5-30B (uncen…</text>
+<rect x="278" y="285" width="360" height="18" rx="9" fill="#2A2D42"/>
+<rect x="278" y="285" width="252.0" height="18" rx="9" fill="#74C7EC" fill-opacity="0.82"/>
+<text x="648" y="298" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (4.4m)</text>
+<text x="268" y="336" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Qwen4-35B-A3B (Basalt NVFP4)</text>
+<rect x="278" y="323" width="360" height="18" rx="9" fill="#2A2D42"/>
+<rect x="278" y="323" width="252.0" height="18" rx="9" fill="#FAB387" fill-opacity="0.82"/>
+<text x="648" y="336" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">70% (10.1m)</text>
+<text x="268" y="374" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">NemoChonk-Nano-95B (uncens.)</text>
+<rect x="278" y="361" width="360" height="18" rx="9" fill="#2A2D42"/>
+<rect x="278" y="361" width="180.0" height="18" rx="9" fill="#CBA6F7" fill-opacity="0.82"/>
+<text x="648" y="374" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">50% (3.1m)</text>
+<text x="268" y="412" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Muse-Glimmer-1.5-30B</text>
+<rect x="278" y="399" width="360" height="18" rx="9" fill="#2A2D42"/>
+<rect x="278" y="399" width="144.0" height="18" rx="9" fill="#74C7EC" fill-opacity="0.82"/>
+<text x="648" y="412" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">40% (8.8m)</text>
+<text x="792" y="128" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#CDD6F4">2. Marginal Cost per Pass (Local € @ €0.18/kWh vs. API $)</text>
+<text x="792" y="146" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Shorter is cheaper  ·  Local metered via VictoriaMetrics Wh</text>
+<text x="1012" y="184" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">(Basalt NVFP4) (Roles)</text>
+<rect x="1022" y="171" width="340" height="18" rx="9" fill="#2A2D42"/>
+<rect x="1022" y="171" width="80.6" height="18" rx="9" fill="#FAB387" fill-opacity="0.82"/>
+<text x="1372" y="184" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">€0.0015 (8Wh)</text>
+<text x="1012" y="222" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">NemoChonk-95B (Roles)</text>
+<rect x="1022" y="209" width="340" height="18" rx="9" fill="#2A2D42"/>
+<rect x="1022" y="209" width="99.5" height="18" rx="9" fill="#CBA6F7" fill-opacity="0.82"/>
+<text x="1372" y="222" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">€0.0023 (13Wh)</text>
+<text x="1012" y="260" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">HY4 Flash (OR v1)</text>
+<rect x="1022" y="247" width="340" height="18" rx="9" fill="#2A2D42"/>
+<rect x="1022" y="247" width="102.7" height="18" rx="9" fill="#7AA2F7" fill-opacity="0.82"/>
+<text x="1372" y="260" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">$0.0026/pass</text>
+<text x="1012" y="298" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Muse-1.5-30B (uncens.) (Rol…</text>
+<rect x="1022" y="285" width="340" height="18" rx="9" fill="#2A2D42"/>
+<rect x="1022" y="285" width="116.9" height="18" rx="9" fill="#74C7EC" fill-opacity="0.82"/>
+<text x="1372" y="298" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">€0.0031 (17Wh)</text>
+<text x="1012" y="336" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">NemoChonk-Nano-95B (uncens.…</text>
+<rect x="1022" y="323" width="340" height="18" rx="9" fill="#2A2D42"/>
+<rect x="1022" y="323" width="120.7" height="18" rx="9" fill="#CBA6F7" fill-opacity="0.82"/>
+<text x="1372" y="336" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">€0.0034 (19Wh)</text>
+<text x="1012" y="374" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">Muse-1.5-30B (Roles)</text>
+<rect x="1022" y="361" width="340" height="18" rx="9" fill="#2A2D42"/>
+<rect x="1022" y="361" width="174.8" height="18" rx="9" fill="#74C7EC" fill-opacity="0.82"/>
+<text x="1372" y="374" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">€0.0070 (39Wh)</text>
+<text x="1012" y="412" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#CDD6F4" text-anchor="end">HY4-Flash (IQR) (Roles)</text>
+<rect x="1022" y="399" width="340" height="18" rx="9" fill="#2A2D42"/>
+<rect x="1022" y="399" width="178.4" height="18" rx="9" fill="#94E2D5" fill-opacity="0.82"/>
+<text x="1372" y="412" font-family="DejaVu Sans Mono, monospace" font-size="11" font-weight="700" fill="#CDD6F4">€0.0073 (41Wh)</text>
+<text x="48" y="506" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#CDD6F4">3. Regular vs. Uncensored &amp; Host Quantization Deltas</text>
+<text x="48" y="524" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Direct apples-to-apples comparisons on identical 10-task Role-Chain</text>
+<rect x="48" y="548" width="680" height="54" rx="8" fill="#24273A" stroke="#313244"/>
+<text x="62" y="569" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#CDD6F4">NemoChonk-Nano-95B-A7B (TP2): Regular vs. Uncensored</text>
+<text x="62" y="588" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#A6ADC8">Reg: 7/10 (1.98m/p, 142.2 t/s)  |  Unc: 5/10 (3.06m/p, 62.0 t/s)</text>
+<text x="714" y="580" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="700" fill="#F38BA8" text-anchor="end">-2 tasks (-20%)</text>
+<rect x="48" y="614" width="680" height="54" rx="8" fill="#24273A" stroke="#313244"/>
+<text x="62" y="635" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#CDD6F4">Muse-Glimmer-1.5-30B (TP1, #1433/#1473): Reg vs. Uncensored</text>
+<text x="62" y="654" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#A6ADC8">Reg: 4/10 (8.75m/p)  |  Unc: 7/10 (4.40m/p, 17.47 Wh/p)</text>
+<text x="714" y="646" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="end">+3 tasks (+30%)</text>
+<rect x="48" y="680" width="680" height="54" rx="8" fill="#24273A" stroke="#313244"/>
+<text x="62" y="701" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#CDD6F4">Qwen4-35B-A3B: Strata (4070 Ti S Q4) vs. Basalt (RTX 5060 NVFP4)</text>
+<text x="62" y="720" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#A6ADC8">Strata: 8/10 (2.09m/p)  |  Basalt: 7/10 (10.08m/p, 8.3 Wh/p)</text>
+<text x="714" y="712" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="end">4.8x faster (Strata)</text>
+<rect x="48" y="746" width="680" height="54" rx="8" fill="#24273A" stroke="#313244"/>
+<text x="62" y="767" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#CDD6F4">Radiance TP2 (NemoChonk 95B) vs. TP4 (HY4-Flash IQR)</text>
+<text x="62" y="786" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#A6ADC8">TP2: 7/10 (1.98m/p, 12.64 Wh/p)  |  TP4: 7/10 (3.14m/p, 40.68 Wh/p)</text>
+<text x="714" y="778" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="700" fill="#A6E3A1" text-anchor="end">3.2x less Wh/pass</text>
+<text x="792" y="506" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#CDD6F4">4. Local Fleet vs. Matched OpenRouter Speed (v2 Hard Suite)</text>
+<text x="792" y="524" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Total minutes to 30/30 across OCaml5, Lean4, Rust, Kotlin, JMH (shorter is faster)</text>
+<text x="977" y="568" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="end">HY4-Flash (TP4)</text>
+<rect x="987" y="550" width="97.5" height="14" rx="7" fill="#94E2D5"/>
+<text x="1092.5" y="561" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#94E2D5">Local 14.0m</text>
+<rect x="987" y="569" width="360.0" height="14" rx="7" fill="#7AA2F7"/>
+<text x="1355.0" y="580" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#7AA2F7">OR 51.8m</text>
+<text x="977" y="620" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="end">DeepSeek-V4.1 (TP4)</text>
+<rect x="987" y="602" width="138.4" height="14" rx="7" fill="#94E2D5"/>
+<text x="1133.4" y="613" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#94E2D5">Local 19.9m</text>
+<rect x="987" y="621" width="31.5" height="14" rx="7" fill="#7AA2F7"/>
+<text x="1026.5" y="632" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#7AA2F7">OR 4.5m</text>
+<text x="977" y="672" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="end">Qwen4-35B (Strata)</text>
+<rect x="987" y="654" width="56.0" height="14" rx="7" fill="#94E2D5"/>
+<text x="1051.0" y="665" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#94E2D5">Local 8.1m</text>
+<rect x="987" y="673" width="31.6" height="14" rx="7" fill="#7AA2F7"/>
+<text x="1026.6" y="684" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#7AA2F7">OR 4.5m</text>
+<text x="977" y="724" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#CDD6F4" text-anchor="end">Qwen4-35B (Basalt)</text>
+<rect x="987" y="706" width="356.2" height="14" rx="7" fill="#94E2D5"/>
+<text x="1351.2" y="717" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#94E2D5">Local 51.3m</text>
+<rect x="987" y="725" width="31.6" height="14" rx="7" fill="#7AA2F7"/>
+<text x="1026.6" y="736" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#7AA2F7">OR 4.5m</text>
+<text x="36" y="864" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#7F849C">Note: muse-glimmer-1.5 runs reflect stock Radiance 2.11.0 upstream issues StillDeadcode/radiance#1433 &amp; #1473.  ·  TP4 rig capex €6,000 tracked separately.</text>
+</svg>
