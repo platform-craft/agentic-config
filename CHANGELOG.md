@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add the **Pragmatic functional programming** FLOW section: typed domain data, errors as values, a pure core, one home for each intent, and when to refactor. The design, implementation, and review roles read it. Gate change: the architecture gate asks no citation for such a refactor inside files the change already touches. A new module needs the user's approval before it enters a plan.
 - Adopt Antigravity as a multi-model flow: add `core/harness/antigravity.toml`, compose `.agents/agents/<role>.md` subagent wrappers (Gemini Hydrogen for `implementer` and `bug-squasher`; interspersed Neon, Carbon, and Helium models for planning, architecture, review, defense, audit, security, and documentation), update `core/harness/antigravity.md` and `core/FLOW.md`, and enable `antigravity` in `.agentic/agentic.toml`.
 - Add `agentic-director census`. It ranks the logged stops by kind, tool, command prefix and target, and names the `allow` entry that would cover each. It only prints. The OpenCode runner now also writes the JSONL decision log (`log_jsonl`). An `unlisted` shell stop logs at most its first two plain words, never the full command. See **Prompt census** in `docs/usage.md`.
 - Add `[harness.mcp_denies]` to deny the named tools of a granted server to every role that holds the grant. The composer rejects a generated name that collides with an existing permission key. This repository denies the file-writing and destructive tools of `gitea`, while merge stays open inside the pull-request tool. See **MCP server grants** in `docs/usage.md`.

@@ -19,6 +19,7 @@ Every role reads this file. Each other section is one file in `flow/`, beside th
 | Frozen records | `core/flow/frozen-records.md` | Decision records and specs. |
 | Pull request series | `core/flow/pull-request-series.md` | Ship a large feature as an ordered series of small pull requests. |
 | Decision discipline | `core/flow/decision-discipline.md` | The rule against growth in drafting loops. |
+| Pragmatic functional programming | `core/flow/pragmatic-functional-programming.md` | The code shape that design, implementation, and review aim for. |
 | Gates | `core/flow/gates.md` | The numbered gates (Gate N) and extra gates. |
 | Principal method | `core/flow/principal-method.md` | The steps the principal follows for each task. |
 | Review scale | `core/flow/review-scale.md` | Which reviewer a change gets, by size and risk. |
