@@ -2,9 +2,19 @@
 
 This section states the code shape that every design, change, and review aims for. It keeps the logic functional and leaves the edges in the native style. The language packs and the profile give the idiom and the libraries for each language.
 
+### Data, definitions, actions
+
+Design in this order, because each stage builds on the one before. The workflow decides what the data is.
+
+1. **Data.** Define it once, in a schema or DDL.
+2. **Types.** Generate them from that definition, and from any outside contract that can change without an edit here.
+3. **Policy.** Declare what the schema cannot say, such as who sees or changes each field. Check it against the generated types.
+4. **Actions.** Generate the queries and verbs that follow from types and policy. Write the rest by hand, each with a typed result or error.
+
+Skip a stage that the change does not need. A repository without a generator follows the same order by hand. A new generator is still a new concept that the design names.
+
 ### Model the domain first
 
-- Choose the data model before the storage and the logic. Later features then build on it.
 - Use one type for one concept. Adapt it at the edge, because near copies drift apart.
 - Give each identifier, validated value, and closed set of cases its own type. An illegal state then does not compile.
 - Parse raw input once, at the edge. The type then proves that the value is valid.
@@ -43,12 +53,6 @@ This section states the code shape that every design, change, and review aims fo
 - Move repeated logic into one central module or set of extension functions. One fix then reaches every caller.
 - Name a repeated literal once. A word that names a state is a case of a closed type.
 
-### Generate what can drift
-
-- Generate code that mirrors a contract which can change without an edit here, such as a database schema.
-- Write by hand what this repository decides itself, because the compiler already checks it.
-- A new generator is a new concept. The design names it before anyone writes it.
-
 ### Where the style yields
 
 - Write framework, lifecycle, and library interop code in the idiom of that framework.
@@ -69,6 +73,16 @@ Refactor when it makes the result much simpler. The scope still comes from the b
 - A refactor that needs another file is a stop. Report the files, the gain, and the estimated lines.
 - A refactor that makes the change too large ships first, as its own pull request (FLOW **Pull request series**).
 - Old code that the diff does not touch or spread is a `FOLLOW-UP`, not a blocker.
+
+### Review items
+
+Each item is a finding when the changed code does it. An exception that a rule in this section allows is not a finding.
+
+- A magic value that code compares, branches on, or uses as a key, even once. A magic value is a string that names a state or a key, or a number whose meaning is not plain. Use a named constant or a closed type.
+- Data that a caller can see change. Return a new value.
+- A loop that only builds a value. Use map, filter, or fold.
+- A null that can mean failure, or that the compiler does not check. Use the optional form of the language, or a typed error.
+- A throw inside the boundary for a failure the caller can act on, unless the language pack allows that form.
 
 ### Worked example
 
