@@ -19,4 +19,7 @@ agent-artifacts/
 .agents/*
 !.agents/agents/
 !.agents/rules/
+# The link hook creates the herdr-core skill symlink on each consumer shell entry.
+# The .claude and .opencode copies are already covered by the patterns above.
+.agents/skills/herdr-core
 result

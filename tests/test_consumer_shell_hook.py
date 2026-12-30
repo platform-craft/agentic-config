@@ -31,13 +31,25 @@ class ConsumerShellHookTests(unittest.TestCase):
         shutil.copytree(REPO / "scripts", self.store / "scripts")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         self.env["GIT_CEILING_DIRECTORIES"] = str(base)
-        subprocess.run(["git", "init", "-q", str(self.root)], check=True, env=self.env, timeout=30)
+        subprocess.run(
+            ["git", "init", "-q", str(self.root)],
+            check=True,
+            env=self.env,
+            timeout=30,
+        )
         self.link = self.root / ".agentic" / "upstream"
 
     def run_hook(self, cwd=None, env=None, set_e=False):
         script = HOOK.replace("${self.outPath}", str(self.store)) + PROBE
-        return subprocess.run(["sh", *(["-e"] if set_e else []), "-c", script], cwd=cwd or self.root,
-                              env=env or self.env, capture_output=True, text=True, timeout=30, check=False)
+        return subprocess.run(
+            ["sh", *(["-e"] if set_e else []), "-c", script],
+            cwd=cwd or self.root,
+            env=env or self.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
 
     def test_hook_links_and_sets_variable(self):
         result = self.run_hook()
@@ -64,6 +76,30 @@ class ConsumerShellHookTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(list(plain.iterdir()), [])
         self.assertFalse((self.root / ".agentic").exists())
+
+    def test_hook_collision_and_free_link_twice_under_set_e(self):
+        curated = self.store / ".rulesync" / "skills" / ".curated" / "herdr-core"
+        curated.mkdir(parents=True)
+        (curated / "SKILL.md").write_text("curated\n", encoding="utf-8")
+
+        collided = self.root / ".claude" / "skills" / "herdr-core"
+        collided.mkdir(parents=True)
+        (collided / "keep.txt").write_text("mine", encoding="utf-8")
+        free = self.root / ".agents" / "skills" / "herdr-core"
+
+        for _ in range(2):
+            result = self.run_hook(
+                set_e=True,
+                env=dict(self.env, AGENTIC_UPSTREAM_LINKED="stale"),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "1")
+            self.assertIn("agentic-config:", result.stderr)
+            self.assertFalse(collided.is_symlink())
+            self.assertEqual([p.name for p in collided.iterdir()], ["keep.txt"])
+            self.assertTrue(free.is_symlink())
+            self.assertEqual(os.readlink(free), str(curated))
+            self.assertTrue((free / "SKILL.md").exists())
 
 
 if __name__ == "__main__":

@@ -1034,15 +1034,27 @@ that pinned tree. A consumer that does not use `mkShell` puts `agentic-config.li
 in its own hook. A consumer can export `AGENTIC_CONFIG_REV` and `AGENTIC_CONFIG_NARHASH` in its own
 hook.
 
-Add `.agentic/upstream` to the consumer's `.gitignore`, and keep `git` in the shell packages. The
-script finds the root with `git rev-parse --show-toplevel`, so each worktree gets its own link.
+On each shell entry the hook also links the curated `herdr-core` skill into `.claude/skills/`,
+`.agents/skills/` and `.opencode/skills/`. The link source is the curated copy under the pinned
+input, the absolute target folder the script receives. In a consumer dev shell that input is a Nix
+store path. The script reads that source directly, so skill links do not depend on the
+`.agentic/upstream` tree link. A stale link is refreshed and the script never copies.
+
+A consumer-owned folder of that name wins with a warning and is skipped. A symlinked harness
+directory or `skills` folder is skipped. Every skip exits 0.
+
+Add `.agentic/upstream` and the three linked skill paths to the consumer's `.gitignore`, and keep `git`
+in the shell packages. The linked paths are `.claude/skills/herdr-core`, `.agents/skills/herdr-core`
+and `.opencode/skills/herdr-core`. The script finds the root with `git rev-parse --show-toplevel`, so
+each worktree gets its own link.
 
 | State of `.agentic/upstream` | Action |
 |---|---|
 | Link to the pinned tree | None |
 | Missing, link to another folder, or broken link | Link to the pinned tree |
 | Real folder or file | Warn on stderr and leave it. Move it away to get the link. |
-| Not in a repository, or `.agentic` is a file or a link | Warn on stderr and write nothing |
+| Not in a repository | Warn on stderr and write nothing |
+| `.agentic` is a file or a link | Warn on stderr, skip the upstream tree link, and still link the curated skill into the three harness roots |
 
 The script exits 0 in each of these cases, so a shell hook under `set -e` still starts. It exits 2
 unless it gets exactly one argument, an absolute path to an existing folder.
@@ -1058,7 +1070,12 @@ pinned upstream release tag. Two fixed-output hashes pin the build: one for the 
 dependency tree. Both fetches run only on a cache miss. The package is tooling.
 
 It is never a runtime dependency of the Python package, and `docs/adr/20261201-upstream-sources.md` governs its
-pins.
+pins. `rulesync.jsonc` pins the ponytail and herdr-core sources. See that file for the current tags.
+
+`rulesync.lock` holds the resolved commit for each source and one sha256 for each selected rule or skill. The
+curated copies and each upstream's license under `.rulesync/licenses/` are tracked. The repo tracks no
+generated harness-target copy by default. The drift check for config and lock lives in the Checks table at
+`.agentic/profile.md`.
 
 Both dev shells carry rulesync on `PATH`: `devShells.default` and `devShells.consumer`. A consumer also gets it
 as `agentic-config.packages.<system>.rulesync`. `overlays.default` adds rulesync and agentic-director to any nixpkgs package set.
@@ -1071,3 +1088,5 @@ rulesync install && rulesync generate  # syncs the rulesync.jsonc sources
 ```
 
 Run these in the dev shell. Today the sync commands run by hand.
+
+`install` produces the tracked lock and curated copies. `generate` is a separate harness-output step and can also write a harness config file such as the root `opencode.jsonc`.
