@@ -21,20 +21,26 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 try:
     from . import scoring
 except ImportError:
-    import scoring  # type: ignore
+    import scoring
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LAUNCH_SCRIPT = REPO_ROOT / "model-reportcard" / "harness" / "pi" / "launch.py"
-TMP_BASE = Path("/tmp/opencode/pm-meeting-bench")
+TMP_BASE = Path(tempfile.gettempdir()) / "opencode" / "pm-meeting-bench"
 DEFAULT_TASK_TIMEOUT_S = 1200
+_MIN_WORD_LEN = 4
+_MIN_SUMMARY_WORDS = 25
+_MIN_CITED_TURNS = 2
+_GEN_RECALL_MIN = 0.18
+_QUERY_RECALL_MIN = 0.22
 
 # Curated diverse WorkBench indices: 8 active PM templates + 2 no-op PM guards + 6 multi-domain
 WB_PM_INDICES = (0, 1, 2, 10, 23, 30, 40, 51, 60, 70)
@@ -134,20 +140,21 @@ STOPWORDS = {
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def resolve_pi_bin() -> str:
     bins = sorted(glob.glob("/nix/store/*-pi-1.10.0/bin"))
     if not bins:
-        raise RuntimeError("pi-1.10.0 not found in /nix/store")
+        msg = "pi-1.10.0 not found in /nix/store"
+        raise RuntimeError(msg)
     return bins[-1]
 
 
 def resolve_external_paths() -> tuple[Path, Path]:
     if os.environ.get("BENCH_WORKBENCH_SRC") and os.environ.get("BENCH_QMSUM_SRC"):
         return Path(os.environ["BENCH_WORKBENCH_SRC"]), Path(
-            os.environ["BENCH_QMSUM_SRC"]
+            os.environ["BENCH_QMSUM_SRC"],
         )
     out = subprocess.check_output(
         [
@@ -165,123 +172,142 @@ def resolve_external_paths() -> tuple[Path, Path]:
     return Path(out[0].strip()), Path(out[1].strip())
 
 
+def _apply_pm_action(ws: Path, fn: str, kw: dict[str, object]) -> None:
+    fp = ws / "project_tasks.csv"
+    with fp.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+        cols = (
+            list(rows[0].keys())
+            if rows
+            else [
+                "task_id",
+                "task_name",
+                "assigned_to_email",
+                "list_name",
+                "due_date",
+                "board",
+            ]
+        )
+    if fn == "update_task":
+        for r in rows:
+            if r["task_id"] == str(kw["task_id"]):
+                r[str(kw["field"])] = str(kw["new_value"])
+    elif fn == "create_task":
+        next_id = f"{max((int(r['task_id']) for r in rows), default=0) + 1:08d}"
+        rows.append(
+            {
+                "task_id": next_id,
+                "task_name": str(kw.get("task_name", "")),
+                "assigned_to_email": str(kw.get("assigned_to_email", "")),
+                "list_name": str(kw.get("list_name", "")),
+                "due_date": str(kw.get("due_date", "")),
+                "board": str(kw.get("board", "")),
+            },
+        )
+    elif fn == "delete_task":
+        rows = [r for r in rows if r["task_id"] != str(kw["task_id"])]
+    with fp.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def _apply_calendar_action(ws: Path, fn: str, kw: dict[str, object]) -> None:
+    fp = ws / "calendar_events.csv"
+    with fp.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+        cols = list(rows[0].keys())
+    if fn == "create_event":
+        next_id = f"{max((int(r['event_id']) for r in rows), default=0) + 1:08d}"
+        rows.append(
+            {
+                "event_id": next_id,
+                "event_name": str(kw.get("event_name", "")),
+                "participant_email": str(kw.get("participant_email", "")),
+                "event_start": str(kw.get("event_start", "")),
+                "duration": str(kw.get("duration", "")),
+            },
+        )
+    elif fn == "update_event":
+        for r in rows:
+            if r["event_id"] == str(kw["event_id"]):
+                r[str(kw["field"])] = str(kw["new_value"])
+    elif fn == "delete_event":
+        rows = [r for r in rows if r["event_id"] != str(kw["event_id"])]
+    with fp.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def _apply_email_action(ws: Path, fn: str, kw: dict[str, object]) -> None:
+    fp = ws / "emails.csv"
+    with fp.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+        cols = list(rows[0].keys())
+    if fn == "send_email":
+        next_id = f"{max((int(r['email_id']) for r in rows), default=0) + 1:08d}"
+        rows.append(
+            {
+                "email_id": next_id,
+                "inbox/outbox": "outbox",
+                "sender/recipient": str(kw.get("recipient", "")),
+                "subject": str(kw.get("subject", "")),
+                "sent_datetime": "2023-11-30 09:00:00",
+                "body": str(kw.get("body", "")),
+            },
+        )
+    with fp.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def _apply_crm_action(ws: Path, fn: str, kw: dict[str, object]) -> None:
+    fp = ws / "customer_relationship_manager_data.csv"
+    with fp.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+        cols = list(rows[0].keys())
+    if fn == "add_customer":
+        next_id = f"{max((int(r['customer_id']) for r in rows), default=0) + 1:08d}"
+        new_row = dict.fromkeys(cols, "")
+        new_row["customer_id"] = next_id
+        for k, v in kw.items():
+            if k in new_row:
+                new_row[k] = str(v)
+        rows.append(new_row)
+    with fp.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+
+
 def apply_wb_action(ws: Path, action_str: str) -> None:
     """Execute one upstream WorkBench ground-truth action string against CSV files in ws."""
     m = re.match(r"^([a-z_]+)\.([a-z_]+)\.func\((.*)\)$", action_str.strip())
     if not m:
-        raise ValueError(f"Unrecognized WorkBench action: {action_str}")
+        msg = f"Unrecognized WorkBench action: {action_str}"
+        raise ValueError(msg)
     domain, fn, arg_src = m.group(1), m.group(2), m.group(3)
     tree = ast.parse(f"f({arg_src})", mode="eval")
     call = tree.body
-    assert isinstance(call, ast.Call)
+    if not isinstance(call, ast.Call):
+        msg = f"Expected call expression in WorkBench action: {action_str}"
+        raise TypeError(msg)
     kw = {k.arg: ast.literal_eval(k.value) for k in call.keywords if k.arg}
-
-    if domain == "project_management":
-        fp = ws / "project_tasks.csv"
-        with fp.open(encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-            cols = (
-                list(rows[0].keys())
-                if rows
-                else [
-                    "task_id",
-                    "task_name",
-                    "assigned_to_email",
-                    "list_name",
-                    "due_date",
-                    "board",
-                ]
-            )
-        if fn == "update_task":
-            for r in rows:
-                if r["task_id"] == str(kw["task_id"]):
-                    r[str(kw["field"])] = str(kw["new_value"])
-        elif fn == "create_task":
-            next_id = f"{max((int(r['task_id']) for r in rows), default=0) + 1:08d}"
-            rows.append(
-                {
-                    "task_id": next_id,
-                    "task_name": str(kw.get("task_name", "")),
-                    "assigned_to_email": str(kw.get("assigned_to_email", "")),
-                    "list_name": str(kw.get("list_name", "")),
-                    "due_date": str(kw.get("due_date", "")),
-                    "board": str(kw.get("board", "")),
-                }
-            )
-        elif fn == "delete_task":
-            rows = [r for r in rows if r["task_id"] != str(kw["task_id"])]
-        with fp.open("w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=cols)
-            w.writeheader()
-            w.writerows(rows)
-    elif domain == "calendar":
-        fp = ws / "calendar_events.csv"
-        with fp.open(encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-            cols = list(rows[0].keys())
-        if fn == "create_event":
-            next_id = f"{max((int(r['event_id']) for r in rows), default=0) + 1:08d}"
-            rows.append(
-                {
-                    "event_id": next_id,
-                    "event_name": str(kw.get("event_name", "")),
-                    "participant_email": str(kw.get("participant_email", "")),
-                    "event_start": str(kw.get("event_start", "")),
-                    "duration": str(kw.get("duration", "")),
-                }
-            )
-        elif fn == "update_event":
-            for r in rows:
-                if r["event_id"] == str(kw["event_id"]):
-                    r[str(kw["field"])] = str(kw["new_value"])
-        elif fn == "delete_event":
-            rows = [r for r in rows if r["event_id"] != str(kw["event_id"])]
-        with fp.open("w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=cols)
-            w.writeheader()
-            w.writerows(rows)
-    elif domain == "email":
-        fp = ws / "emails.csv"
-        with fp.open(encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-            cols = list(rows[0].keys())
-        if fn == "send_email":
-            next_id = f"{max((int(r['email_id']) for r in rows), default=0) + 1:08d}"
-            rows.append(
-                {
-                    "email_id": next_id,
-                    "inbox/outbox": "outbox",
-                    "sender/recipient": str(kw.get("recipient", "")),
-                    "subject": str(kw.get("subject", "")),
-                    "sent_datetime": "2023-11-30 09:00:00",
-                    "body": str(kw.get("body", "")),
-                }
-            )
-        with fp.open("w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=cols)
-            w.writeheader()
-            w.writerows(rows)
-    elif domain == "customer_relationship_manager":
-        fp = ws / "customer_relationship_manager_data.csv"
-        with fp.open(encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-            cols = list(rows[0].keys())
-        if fn == "add_customer":
-            next_id = f"{max((int(r['customer_id']) for r in rows), default=0) + 1:08d}"
-            new_row = {c: "" for c in cols}
-            new_row["customer_id"] = next_id
-            for k, v in kw.items():
-                if k in new_row:
-                    new_row[k] = str(v)
-            rows.append(new_row)
-        with fp.open("w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=cols)
-            w.writeheader()
-            w.writerows(rows)
+    handlers = {
+        "project_management": _apply_pm_action,
+        "calendar": _apply_calendar_action,
+        "email": _apply_email_action,
+        "customer_relationship_manager": _apply_crm_action,
+    }
+    handler = handlers.get(domain)
+    if handler is not None:
+        handler(ws, fn, kw)
 
 
 def normalize_table(
-    fp: Path, id_col: str, ignore_cols: tuple[str, ...] = ()
+    fp: Path, id_col: str, ignore_cols: tuple[str, ...] = (),
 ) -> set[tuple[tuple[str, str], ...]]:
     with fp.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -405,7 +431,7 @@ def build_tasks(wb_src: Path, qm_src: Path) -> list[dict]:
                 "suite": "workbench-pm",
                 "task": r["task"],
                 "outcome": ast.literal_eval(r["outcome"]),
-            }
+            },
         )
     # 2. WorkBench Multi-Domain (6)
     with (
@@ -424,7 +450,7 @@ def build_tasks(wb_src: Path, qm_src: Path) -> list[dict]:
                 "suite": "workbench-multi",
                 "task": r["task"],
                 "outcome": ast.literal_eval(r["outcome"]),
-            }
+            },
         )
     # 3. QMSum AMI Product Design Meetings (8)
     for mid in QMSUM_AMI_MEETINGS:
@@ -436,13 +462,13 @@ def build_tasks(wb_src: Path, qm_src: Path) -> list[dict]:
                 "suite": "qmsum-meeting",
                 "meeting_id": mid,
                 "data": data,
-            }
+            },
         )
     return tasks
 
 
 def _read_workbench_table(
-    path: Path, id_col: str
+    path: Path, id_col: str,
 ) -> tuple[list[str], dict[str, dict[str, str]]]:
     with path.open(encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -475,11 +501,51 @@ def _action_table(action: str) -> tuple[str, str, tuple[str, ...]]:
         return "emails.csv", "email_id", ("sent_datetime", "body")
     if domain == "customer_relationship_manager":
         return "customer_relationship_manager_data.csv", "customer_id", ()
-    raise ValueError(f"unknown WorkBench domain: {domain}")
+    msg = f"unknown WorkBench domain: {domain}"
+    raise ValueError(msg)
+
+
+def _score_added_rows(
+    added: list[str],
+    after_rows: dict[str, dict[str, str]],
+    candidate_rows: dict[str, dict[str, str]],
+    compare_fields: list[str],
+    touched: set[str],
+) -> tuple[int, int]:
+    matched = total = 0
+    for rid in added:
+        touched.add(rid)
+        candidate = candidate_rows.get(rid)
+        for field in compare_fields:
+            total += 1
+            if candidate is not None and _wb_norm(field, candidate.get(field)) == _wb_norm(
+                field, after_rows[rid].get(field),
+            ):
+                matched += 1
+    return matched, total
+
+
+def _score_changed_rows(
+    changed_fields: dict[str, list[str]],
+    after_rows: dict[str, dict[str, str]],
+    candidate_rows: dict[str, dict[str, str]],
+    touched: set[str],
+) -> tuple[int, int]:
+    matched = total = 0
+    for rid, changed in changed_fields.items():
+        touched.add(rid)
+        candidate = candidate_rows.get(rid)
+        for field in changed:
+            total += 1
+            if candidate is not None and _wb_norm(field, candidate.get(field)) == _wb_norm(
+                field, after_rows[rid].get(field),
+            ):
+                matched += 1
+    return matched, total
 
 
 def _action_requirement(
-    action: str,
+    _action: str,
     before_rows: dict[str, dict[str, str]],
     after_rows: dict[str, dict[str, str]],
     candidate_rows: dict[str, dict[str, str]],
@@ -502,46 +568,52 @@ def _action_requirement(
         if diffs:
             changed_fields[rid] = diffs
     touched: set[str] = set()
-    matched = 0
-    total = 0
+    compare_fields = [f for f in fields if f != id_col and f not in ignore_cols]
     if added:
-        for rid in added:
-            touched.add(rid)
-            candidate = candidate_rows.get(rid)
-            compare_fields = [
-                field
-                for field in fields
-                if field != id_col and field not in ignore_cols
-            ]
-            for field in compare_fields:
-                total += 1
-                if candidate is not None and _wb_norm(
-                    field, candidate.get(field)
-                ) == _wb_norm(field, after_rows[rid].get(field)):
-                    matched += 1
+        matched, total = _score_added_rows(added, after_rows, candidate_rows, compare_fields, touched)
     elif removed:
-        for rid in removed:
-            touched.add(rid)
-            total += 1
-            if rid not in candidate_rows:
-                matched += 1
+        touched.update(removed)
+        total = len(removed)
+        matched = sum(1 for rid in removed if rid not in candidate_rows)
     elif changed_fields:
-        for rid, changed in changed_fields.items():
-            touched.add(rid)
-            candidate = candidate_rows.get(rid)
-            for field in changed:
-                total += 1
-                if candidate is not None and _wb_norm(
-                    field, candidate.get(field)
-                ) == _wb_norm(field, after_rows[rid].get(field)):
-                    matched += 1
+        matched, total = _score_changed_rows(changed_fields, after_rows, candidate_rows, touched)
     else:
-        # Action produced no detectable table change; require the affected table
-        # to match the reference rather than manufacturing full credit.
         total = 1
         matched = 1 if candidate_rows == after_rows else 0
     credit = round(matched / total, 4) if total else 0.0
     return {"passed": matched, "total": total, "credit": credit}, touched
+
+
+def _score_preserved_state(
+    ws: Path,
+    tables: list[tuple[str, str, tuple[str, ...]]],
+    seed_data: dict[str, tuple[list[str], dict[str, dict[str, str]]]],
+    changed_by_table: dict[str, set[tuple[str, str]]],
+    added_by_table: dict[str, set[str]],
+    removed_by_table: dict[str, set[str]],
+) -> tuple[int, int]:
+    preserve_matched = preserve_total = 0
+    for fn, id_col, _ignore in tables:
+        fields, seed_rows = seed_data[fn]
+        _cand_fields, cand_rows = _read_workbench_table(ws / fn, id_col)
+        changed = changed_by_table[fn]
+        added = added_by_table[fn]
+        removed = removed_by_table[fn]
+        for rid, seed_row in seed_rows.items():
+            if rid in removed:
+                continue
+            for field in fields:
+                if field == id_col or (rid, field) in changed:
+                    continue
+                preserve_total += 1
+                candidate = cand_rows.get(rid)
+                if candidate is not None and _wb_norm(
+                    field, candidate.get(field),
+                ) == _wb_norm(field, seed_row.get(field)):
+                    preserve_matched += 1
+        extra_rows = set(cand_rows) - set(seed_rows)
+        preserve_total += len(extra_rows - added)
+    return preserve_matched, preserve_total
 
 
 def eval_workbench(wb_src: Path, ws: Path, outcome_actions: list[str]) -> dict:
@@ -569,7 +641,7 @@ def eval_workbench(wb_src: Path, ws: Path, outcome_actions: list[str]) -> dict:
             before_fields, before_rows = _read_workbench_table(ref_ws / fn, id_col)
             apply_wb_action(ref_ws, action)
             after_fields, after_rows = _read_workbench_table(ref_ws / fn, id_col)
-            cand_fields, cand_rows = _read_workbench_table(ws / fn, id_col)
+            _cand_fields, cand_rows = _read_workbench_table(ws / fn, id_col)
             req, _touched = _action_requirement(
                 action,
                 before_rows,
@@ -587,35 +659,12 @@ def eval_workbench(wb_src: Path, ws: Path, outcome_actions: list[str]) -> dict:
                     if field == id_col or field in ignore:
                         continue
                     if _wb_norm(field, before_rows[rid].get(field)) != _wb_norm(
-                        field, after_rows[rid].get(field)
+                        field, after_rows[rid].get(field),
                     ):
                         changed_by_table[fn].add((rid, field))
-        # Preserve all cells outside the cells targeted by expected actions.
-        preserve_matched = 0
-        preserve_total = 0
-        for fn, id_col, ignore in tables:
-            fields, seed_rows = seed_data[fn]
-            cand_fields, cand_rows = _read_workbench_table(ws / fn, id_col)
-            changed = changed_by_table[fn]
-            added = added_by_table[fn]
-            removed = removed_by_table[fn]
-            for rid, seed_row in seed_rows.items():
-                if rid in removed:
-                    continue
-                for field in fields:
-                    if field == id_col:
-                        continue
-                    if (rid, field) in changed:
-                        continue
-                    preserve_total += 1
-                    candidate = cand_rows.get(rid)
-                    if candidate is not None and _wb_norm(
-                        field, candidate.get(field)
-                    ) == _wb_norm(field, seed_row.get(field)):
-                        preserve_matched += 1
-            extra_rows = set(cand_rows) - set(seed_rows)
-            unexpected = extra_rows - added
-            preserve_total += len(unexpected)
+        preserve_matched, preserve_total = _score_preserved_state(
+            ws, tables, seed_data, changed_by_table, added_by_table, removed_by_table,
+        )
         preserve_credit = (
             round(preserve_matched / preserve_total, 4) if preserve_total else 1.0
         )
@@ -652,7 +701,7 @@ def eval_workbench(wb_src: Path, ws: Path, outcome_actions: list[str]) -> dict:
 
 
 def _light_stem(w: str) -> str:
-    if w.isdigit() or len(w) <= 4:
+    if w.isdigit() or len(w) <= _MIN_WORD_LEN:
         return w
     for suf in (
         "ations",
@@ -668,7 +717,7 @@ def _light_stem(w: str) -> str:
         "ly",
         "s",
     ):
-        if w.endswith(suf) and len(w) - len(suf) >= 4:
+        if w.endswith(suf) and len(w) - len(suf) >= _MIN_WORD_LEN:
             return w[: -len(suf)]
     return w
 
@@ -678,27 +727,71 @@ def key_terms(text: str) -> set[str]:
     return {
         _light_stem(w)
         for w in words
-        if (len(w) >= 4 or w.isdigit()) and w not in STOPWORDS
+        if (len(w) >= _MIN_WORD_LEN or w.isdigit()) and w not in STOPWORDS
     }
 
 
-def eval_qmsum(task: dict, ws: Path, run_out: Path) -> dict:
+def _qmsum_citations_ok(
+    turns: list[dict],
+    actions: object,
+    answers: object,
+) -> bool:
+    max_turn = len(turns)
+    transcript_turns = [
+        {
+            "speaker": str(turn.get("speaker", "")).strip(),
+            "content": str(turn.get("content", "")),
+        }
+        for turn in turns
+    ]
+    cited_turns = []
+    bad_cites = 0
+    items = (actions if isinstance(actions, list) else []) + (
+        answers if isinstance(answers, list) else []
+    )
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        sp = str(item.get("speaker") or item.get("owner") or "").strip()
+        item_text = str(item.get("action") or item.get("answer") or "")
+        raw_ids = item.get("turn_ids") or []
+        valid_ids = [
+            tn
+            for tn in (raw_ids if isinstance(raw_ids, list) else [])
+            if isinstance(tn, int) and 1 <= tn <= max_turn
+        ]
+        if not isinstance(raw_ids, list) or not raw_ids or len(valid_ids) != len(raw_ids):
+            bad_cites += 1
+        cited_turns.extend(valid_ids)
+        if not sp or not valid_ids:
+            bad_cites += 1
+            continue
+        cited_people = {
+            transcript_turns[tn - 1]["speaker"].strip().casefold()
+            for tn in valid_ids
+            if transcript_turns[tn - 1]["speaker"].strip()
+        }
+        if sp.casefold() not in cited_people:
+            bad_cites += 1
+        cited_text = " ".join(transcript_turns[tn - 1]["content"] for tn in valid_ids)
+        if not (key_terms(item_text) & key_terms(cited_text)):
+            bad_cites += 1
+    return (len(cited_turns) >= _MIN_CITED_TURNS) and (bad_cites == 0)
+
+
+def eval_qmsum(task: dict, ws: Path, _run_out: Path) -> dict:
     out_file = ws / "meeting_report.json"
     raw_txt = (
         out_file.read_text(encoding="utf-8", errors="replace")
         if out_file.exists()
         else ""
     )
-    parsed = None
     try:
         parsed = json.loads(raw_txt)
-    except Exception:
+    except (json.JSONDecodeError, TypeError, ValueError):
         parsed = None
 
     turns = task["data"].get("meeting_transcripts", [])
-    valid_speakers = {t.get("speaker", "").strip() for t in turns}
-    max_turn = len(turns)
-
     queries = task["data"].get("specific_query_list", [])[:4]
     gen = task["data"].get("general_query_list", [{}])[0]
 
@@ -715,59 +808,13 @@ def eval_qmsum(task: dict, ws: Path, run_out: Path) -> dict:
         actions = parsed.get("action_items") or []
         answers = parsed.get("answers") or []
         checks["has_summary_and_actions"] = (
-            (len(summary.split()) >= 25)
+            (len(summary.split()) >= _MIN_SUMMARY_WORDS)
             and isinstance(actions, list)
             and len(actions) >= 1
         )
-
-        # Verify cited turn numbers, speaker authorship, and evidence overlap.
-        cited_turns = []
-        bad_cites = 0
-        transcript_turns = [
-            {
-                "speaker": str(turn.get("speaker", "")).strip(),
-                "content": str(turn.get("content", "")),
-            }
-            for turn in turns
-        ]
-        for item in (actions if isinstance(actions, list) else []) + (
-            answers if isinstance(answers, list) else []
-        ):
-            if not isinstance(item, dict):
-                continue
-            sp = str(item.get("speaker") or item.get("owner") or "").strip()
-            item_text = str(item.get("action") or item.get("answer") or "")
-            raw_ids = item.get("turn_ids") or []
-            valid_ids = []
-            if not isinstance(raw_ids, list) or not raw_ids:
-                bad_cites += 1
-            else:
-                for tn in raw_ids:
-                    if not isinstance(tn, int) or tn < 1 or tn > max_turn:
-                        bad_cites += 1
-                    else:
-                        cited_turns.append(tn)
-                        valid_ids.append(tn)
-            if not sp or not valid_ids:
-                bad_cites += 1
-                continue
-            cited_people = {
-                transcript_turns[tn - 1]["speaker"].strip().casefold()
-                for tn in valid_ids
-                if transcript_turns[tn - 1]["speaker"].strip()
-            }
-            if sp.casefold() not in cited_people:
-                bad_cites += 1
-            cited_text = " ".join(
-                transcript_turns[tn - 1]["content"] for tn in valid_ids
-            )
-            if not (key_terms(item_text) & key_terms(cited_text)):
-                bad_cites += 1
-        checks["valid_citations_zero_hallucinated"] = (len(cited_turns) >= 2) and (
-            bad_cites == 0
+        checks["valid_citations_zero_hallucinated"] = _qmsum_citations_ok(
+            turns, actions, answers,
         )
-
-        # Grounded key-term recall across the specific meeting queries & general summary
         ans_blob = " ".join(
             str(a.get("answer", "")) if isinstance(a, dict) else str(a)
             for a in (answers if isinstance(answers, list) else [])
@@ -775,14 +822,14 @@ def eval_qmsum(task: dict, ws: Path, run_out: Path) -> dict:
         gt_gen = key_terms(gen.get("answer", ""))
         got_gen = key_terms(summary + " " + json.dumps(actions) + " " + ans_blob)
         gen_rec = len(gt_gen & got_gen) / max(1, len(gt_gen))
-        checks["general_summary_grounded"] = gen_rec >= 0.18
+        checks["general_summary_grounded"] = gen_rec >= _GEN_RECALL_MIN
 
         for q in queries:
             gt_q = key_terms(q.get("answer", ""))
             got_q = key_terms(ans_blob + " " + summary)
             recall_scores.append(len(gt_q & got_q) / max(1, len(gt_q)))
         avg_q_rec = sum(recall_scores) / max(1, len(recall_scores))
-        checks["specific_queries_grounded"] = avg_q_rec >= 0.22
+        checks["specific_queries_grounded"] = avg_q_rec >= _QUERY_RECALL_MIN
 
     passed = sum(checks.values())
     return {
@@ -806,7 +853,8 @@ def run_one(
     if (run_out / "eval.json").exists():
         return json.loads((run_out / "eval.json").read_text(encoding="utf-8"))
     if (run_out / "metadata.json").exists() or (run_out / "evidence.jsonl").exists():
-        raise FileExistsError(f"uncached run output already contains evidence: {run_out}")
+        msg = f"uncached run output already contains evidence: {run_out}"
+        raise FileExistsError(msg)
     TMP_BASE.mkdir(parents=True, exist_ok=True)
     run_out.mkdir(parents=True, exist_ok=True, mode=0o700)
     pi_bin = resolve_pi_bin()
@@ -840,7 +888,7 @@ def run_one(
             lines = [f"# Meeting Transcript: {task['meeting_id']}\n"]
             for i, t in enumerate(turns, 1):
                 lines.append(
-                    f"[T{i:03d}] {t.get('speaker', 'Unknown')}: {t.get('content', '').strip()}"
+                    f"[T{i:03d}] {t.get('speaker', 'Unknown')}: {t.get('content', '').strip()}",
                 )
             (ws / "transcript.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
             qs = task["data"].get("specific_query_list", [])[:4]
@@ -897,7 +945,7 @@ def run_one(
             "16384",
         ]
         rc = subprocess.run(
-            argv, cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL, check=False
+            argv, cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL, check=False,
         ).returncode
         md = (
             json.loads((run_out / "metadata.json").read_text(encoding="utf-8"))
@@ -953,7 +1001,7 @@ def run_one(
                         "pass": bool(rec.get("pass")),
                         "elapsed_ms": rec["wall_ms"],
                         "cumulative_elapsed_ms": rec["wall_ms"],
-                    }
+                    },
                 ],
                 max_iters=1,
                 task_kind=rec["suite"],
@@ -982,7 +1030,7 @@ def run_one(
             )
         scoring.add_profile_fields(rec, profile)
         (run_out / "eval.json").write_text(
-            json.dumps(rec, indent=2) + "\n", encoding="utf-8"
+            json.dumps(rec, indent=2) + "\n", encoding="utf-8",
         )
         print(
             f"pm-meeting [{task['suite']:15s}] {task['id']:22s}: {rec['hidden_passed']}/{rec['hidden_total']} pass={rec['pass']}",
@@ -1008,7 +1056,7 @@ def reference_qmsum_report(task: dict) -> dict:
     general = data.get("general_query_list", [{}])[0]
     general_answer = str(
         general.get("answer")
-        or "The meeting covered product decisions and next steps for the team."
+        or "The meeting covered product decisions and next steps for the team.",
     )
 
     def best_turn(target: str, used: set[int]) -> int:
@@ -1027,7 +1075,7 @@ def reference_qmsum_report(task: dict) -> dict:
     general_turn = best_turn(general_answer, set())
     action_items = []
     used = set()
-    for offset in range(2):
+    for _offset in range(2):
         idx = best_turn(general_answer, used)
         used.add(idx)
         turn = transcript[idx]
@@ -1040,7 +1088,7 @@ def reference_qmsum_report(task: dict) -> dict:
                 "owner": turn["speaker"],
                 "action": action_text,
                 "turn_ids": [idx + 1],
-            }
+            },
         )
     summary = (
         f"{general_answer} {transcript[general_turn]['content']} "
@@ -1058,13 +1106,58 @@ def reference_qmsum_report(task: dict) -> dict:
                 "answer": answer,
                 "speaker": transcript[turn_idx]["speaker"],
                 "turn_ids": [turn_idx + 1],
-            }
+            },
         )
     return {
         "summary": summary,
         "action_items": action_items,
         "answers": answers,
     }
+
+
+def _verify_pm_seeds(wb_src: Path, tasks: list[dict]) -> int:
+    TMP_BASE.mkdir(parents=True, exist_ok=True)
+    verified = bad = unverified = 0
+    with tempfile.TemporaryDirectory(dir=TMP_BASE, prefix="verify-pm-") as tmp_root:
+        for t in tasks:
+            task_tmp = Path(tmp_root) / t["id"]
+            ws = task_tmp / "ws"
+            ws.mkdir(parents=True)
+            if t["suite"].startswith("workbench"):
+                seed_workbench_ws(wb_src, ws)
+                base_ev = eval_workbench(wb_src, ws, t["outcome"])
+                for act in t["outcome"]:
+                    apply_wb_action(ws, act)
+                gt_ev = eval_workbench(wb_src, ws, t["outcome"])
+                want_base = len(t["outcome"]) == 0
+                if base_ev["pass"] == want_base and gt_ev["pass"]:
+                    verified += 1
+                else:
+                    bad += 1
+                    print(f"BAD {t['id']} base={base_ev} gt={gt_ev}")
+            elif t["suite"] == "qmsum-meeting":
+                seed_ev = eval_qmsum(t, ws, task_tmp)
+                ref_path = ws / "meeting_report.json"
+                ref_path.write_text(
+                    json.dumps(reference_qmsum_report(t), indent=2) + "\n",
+                    encoding="utf-8",
+                )
+                ref_ev = eval_qmsum(t, ws, task_tmp)
+                if not seed_ev["pass"] and ref_ev["pass"]:
+                    verified += 1
+                else:
+                    bad += 1
+                    print(
+                        f"BAD {t['id']} seed={seed_ev['checks']} reference={ref_ev['checks']}",
+                    )
+            else:
+                unverified += 1
+                print(f"UNVERIFIED {t['id']} unknown suite {t['suite']}")
+    print(
+        f"Verified {verified}/{len(tasks)} Set 2 tasks; "
+        f"bad={bad} unverified={unverified}",
+    )
+    return 0 if bad == 0 and unverified == 0 else 1
 
 
 def main() -> int:
@@ -1095,51 +1188,10 @@ def main() -> int:
         print(f"Total Set 2 tasks: {len(tasks)}")
         return 0
     if args.verify_seeds:
-        TMP_BASE.mkdir(parents=True, exist_ok=True)
-        verified = 0
-        bad = 0
-        unverified = 0
-        with tempfile.TemporaryDirectory(dir=TMP_BASE, prefix="verify-pm-") as tmp_root:
-            for t in tasks:
-                task_tmp = Path(tmp_root) / t["id"]
-                ws = task_tmp / "ws"
-                ws.mkdir(parents=True)
-                if t["suite"].startswith("workbench"):
-                    seed_workbench_ws(wb_src, ws)
-                    base_ev = eval_workbench(wb_src, ws, t["outcome"])
-                    for act in t["outcome"]:
-                        apply_wb_action(ws, act)
-                    gt_ev = eval_workbench(wb_src, ws, t["outcome"])
-                    want_base = len(t["outcome"]) == 0
-                    if base_ev["pass"] == want_base and gt_ev["pass"]:
-                        verified += 1
-                    else:
-                        bad += 1
-                        print(f"BAD {t['id']} base={base_ev} gt={gt_ev}")
-                elif t["suite"] == "qmsum-meeting":
-                    seed_ev = eval_qmsum(t, ws, task_tmp)
-                    ref_path = ws / "meeting_report.json"
-                    ref_path.write_text(
-                        json.dumps(reference_qmsum_report(t), indent=2) + "\n",
-                        encoding="utf-8",
-                    )
-                    ref_ev = eval_qmsum(t, ws, task_tmp)
-                    if not seed_ev["pass"] and ref_ev["pass"]:
-                        verified += 1
-                    else:
-                        bad += 1
-                        print(
-                            f"BAD {t['id']} seed={seed_ev['checks']} reference={ref_ev['checks']}"
-                        )
-                else:
-                    unverified += 1
-                    print(f"UNVERIFIED {t['id']} unknown suite {t['suite']}")
-        print(
-            f"Verified {verified}/{len(tasks)} Set 2 tasks; "
-            f"bad={bad} unverified={unverified}"
-        )
-        return 0 if bad == 0 and unverified == 0 else 1
-    assert args.out and args.base_url and args.model
+        return _verify_pm_seeds(wb_src, tasks)
+    if not (args.out and args.base_url and args.model):
+        msg = "--out, --base-url, and --model are required unless --list or --verify-seeds is set"
+        raise SystemExit(msg)
     if args.parallel <= 1:
         for t in tasks:
             run_one(

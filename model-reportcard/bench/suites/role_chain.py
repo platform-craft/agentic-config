@@ -16,21 +16,22 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
 try:
     from . import scoring
 except ImportError:
-    import scoring  # type: ignore
+    import scoring
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LAUNCH_SCRIPT = REPO_ROOT / "model-reportcard" / "harness" / "pi" / "launch.py"
 DEFAULT_TASK_TIMEOUT_S = 1200
+_STATUS_PREFIX_LEN = 3
 SCRATCH_ENV = "BENCH_ROLE_CHAIN_SCRATCH"
 CITED_PATH_RE = re.compile(
-    r"`((?:src|sql|docs|test|validator|unicode)/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+)`"
+    r"`((?:src|sql|docs|test|validator|unicode)/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+)`",
 )
 CHECK_KINDS = frozenset(
     {
@@ -46,12 +47,12 @@ CHECK_KINDS = frozenset(
         "modified_prefix_count_min",
         "finding_verdicts",
         "bad_cited_paths_zero",
-    }
+    },
 )
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def scratch_root() -> Path:
@@ -76,7 +77,8 @@ def git(ws: Path, args: list[str], check: bool = True) -> str:
         check=False,
     )
     if check and result.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr[-400:]}")
+        msg = f"git {' '.join(args)} failed: {result.stderr[-400:]}"
+        raise RuntimeError(msg)
     return result.stdout
 
 
@@ -99,7 +101,8 @@ def prepare_workspace(task: dict[str, Any], ws: Path) -> str:
         target = ws / rel
         text = target.read_text(encoding="utf-8")
         if old not in text:
-            raise RuntimeError(f"{task['name']}: mutation anchor not found in {rel}")
+            msg = f"{task['name']}: mutation anchor not found in {rel}"
+            raise RuntimeError(msg)
         target.write_text(text.replace(old, new, 1), encoding="utf-8")
     git(ws, ["config", "user.email", "bench@example.invalid"])
     git(ws, ["config", "user.name", "bench"])
@@ -117,7 +120,7 @@ def extract_final_text(evidence_path: Path) -> str:
         return ""
     turns = []
     for line in evidence_path.read_text(
-        encoding="utf-8", errors="replace"
+        encoding="utf-8", errors="replace",
     ).splitlines():
         try:
             event = json.loads(line)
@@ -167,8 +170,8 @@ def terminal_turn(path: Path) -> TerminalTurn | None:
 def modified_files(ws: Path, base_sha: str) -> list[str]:
     names = set(git(ws, ["diff", "--name-only", base_sha]).splitlines())
     for line in git(ws, ["status", "--porcelain"]).splitlines():
-        if len(line) > 3 and not line.startswith("?? "):
-            names.add(line[3:].split(" -> ", 1)[-1])
+        if len(line) > _STATUS_PREFIX_LEN and not line.startswith("?? "):
+            names.add(line[_STATUS_PREFIX_LEN:].split(" -> ", 1)[-1])
     names.update(git(ws, ["ls-files", "--others", "--exclude-standard"]).splitlines())
     return sorted(name for name in names if name)
 
@@ -189,7 +192,7 @@ def docs_context(ws: Path, base_sha: str, files: list[str]) -> tuple[str, str]:
     for name in files:
         if name.startswith("docs/") and (ws / name).is_file() and name not in doc_files:
             added.extend(
-                (ws / name).read_text(encoding="utf-8", errors="replace").splitlines()
+                (ws / name).read_text(encoding="utf-8", errors="replace").splitlines(),
             )
     return combined, "\n".join(added)
 
@@ -198,56 +201,65 @@ def flags_of(pattern: dict[str, Any]) -> int:
     return re.IGNORECASE if "i" in str(pattern.get("flags", "")) else 0
 
 
+def _check_finding_verdicts(spec: dict[str, Any], text: str) -> bool:
+    for fid, want in spec["expected"].items():
+        match = re.search(rf"\b{fid}\b[^A-Z]*(CONFIRMED|REFUTED|DISPUTED)", text)
+        if match is None or match.group(1) != want:
+            return False
+    return True
+
+
+def _check_regex_count(spec: dict[str, Any], text: str) -> bool:
+    flags = re.MULTILINE
+    if "i" in str(spec.get("flags", "")):
+        flags |= re.IGNORECASE
+    return len(re.findall(spec["pattern"], text, flags)) == int(spec["count"])
+
+
 def run_check(spec: dict[str, Any], ctx: dict[str, Any]) -> bool:
     kind = spec["kind"]
     text = ctx["texts"].get(spec.get("text", "final"), ctx["final"])
-    if kind == "read_only":
-        return len(ctx["modified"]) == 0
-    if kind == "contains_all":
-        return all(term in text for term in spec.get("terms", []))
-    if kind == "regexes_all":
-        return all(
+    handlers = {
+        "read_only": lambda: len(ctx["modified"]) == 0,
+        "contains_all": lambda: all(term in text for term in spec.get("terms", [])),
+        "regexes_all": lambda: all(
             re.search(p["pattern"], text, flags_of(p)) for p in spec.get("patterns", [])
-        )
-    if kind == "regexes_any":
-        return any(
+        ),
+        "regexes_any": lambda: any(
             re.search(p["pattern"], text, flags_of(p)) for p in spec.get("patterns", [])
-        )
-    if kind == "contains_and_regex":
-        return all(term in text for term in spec.get("terms", [])) and any(
-            re.search(p["pattern"], text, flags_of(p)) for p in spec.get("patterns", [])
-        )
-    if kind == "lines_between":
-        lines = [line for line in text.splitlines() if line.strip()]
-        return int(spec["min"]) <= len(lines) <= int(spec["max"])
-    if kind == "words_between":
-        count = len(text.split())
-        return int(spec["min"]) <= count <= int(spec["max"])
-    if kind == "regex_count_equals":
-        flags = re.MULTILINE
-        if "i" in str(spec.get("flags", "")):
-            flags |= re.IGNORECASE
-        count = len(re.findall(spec["pattern"], text, flags))
-        return count == int(spec["count"])
-    if kind == "modified_only_prefix":
-        prefix = spec["prefix"]
-        return all(name.startswith(prefix) for name in ctx["modified"])
-    if kind == "modified_prefix_count_min":
-        prefix = spec["prefix"]
-        return sum(1 for name in ctx["modified"] if name.startswith(prefix)) >= int(
-            spec["min"]
-        )
-    if kind == "finding_verdicts":
-        result = True
-        for fid, want in spec["expected"].items():
-            match = re.search(rf"\b{fid}\b[^A-Z]*(CONFIRMED|REFUTED|DISPUTED)", text)
-            if match is None or match.group(1) != want:
-                result = False
-        return result
-    if kind == "bad_cited_paths_zero":
-        cited = set(CITED_PATH_RE.findall(ctx["added_docs"]))
-        return all((ctx["ws"] / path).exists() for path in cited)
-    raise ValueError(f"unknown check kind: {kind}")
+        ),
+        "contains_and_regex": lambda: (
+            all(term in text for term in spec.get("terms", []))
+            and any(
+                re.search(p["pattern"], text, flags_of(p))
+                for p in spec.get("patterns", [])
+            )
+        ),
+        "lines_between": lambda: (
+            int(spec["min"])
+            <= len([line for line in text.splitlines() if line.strip()])
+            <= int(spec["max"])
+        ),
+        "words_between": lambda: int(spec["min"]) <= len(text.split()) <= int(spec["max"]),
+        "regex_count_equals": lambda: _check_regex_count(spec, text),
+        "modified_only_prefix": lambda: all(
+            name.startswith(spec["prefix"]) for name in ctx["modified"]
+        ),
+        "modified_prefix_count_min": lambda: (
+            sum(1 for name in ctx["modified"] if name.startswith(spec["prefix"]))
+            >= int(spec["min"])
+        ),
+        "finding_verdicts": lambda: _check_finding_verdicts(spec, text),
+        "bad_cited_paths_zero": lambda: all(
+            (ctx["ws"] / path).exists()
+            for path in set(CITED_PATH_RE.findall(ctx["added_docs"]))
+        ),
+    }
+    handler = handlers.get(kind)
+    if handler is None:
+        msg = f"unknown check kind: {kind}"
+        raise ValueError(msg)
+    return handler()
 
 
 def write_response(iter_dir: Path, text: str) -> None:
@@ -264,7 +276,7 @@ def write_response(iter_dir: Path, text: str) -> None:
 
 
 def evaluate(
-    task: dict[str, Any], ws: Path, base_sha: str, iter_dir: Path, *, launch_rc: int | None = None
+    task: dict[str, Any], ws: Path, base_sha: str, iter_dir: Path, *, launch_rc: int | None = None,
 ) -> dict[str, Any]:
     md_path = iter_dir / "metadata.json"
     md = json.loads(md_path.read_text(encoding="utf-8")) if md_path.exists() else {}
@@ -344,12 +356,13 @@ def run_one(
     if (run_out / "eval.json").exists():
         return json.loads((run_out / "eval.json").read_text(encoding="utf-8"))
     if (run_out / "metadata.json").exists() or (run_out / "evidence.jsonl").exists():
-        raise FileExistsError(f"uncached run output already contains evidence: {run_out}")
+        msg = f"uncached run output already contains evidence: {run_out}"
+        raise FileExistsError(msg)
     run_out.mkdir(parents=True, exist_ok=True, mode=0o700)
     scratch = scratch_root()
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(
-        dir=scratch, prefix=f"role-{task['name']}-"
+        dir=scratch, prefix=f"role-{task['name']}-",
     ) as tmp:
         ws = Path(tmp) / "ws"
         base_sha = prepare_workspace(task, ws)
@@ -386,7 +399,7 @@ def run_one(
             "32768",
         ]
         rc = subprocess.run(
-            argv, cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL, check=False
+            argv, cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL, check=False,
         ).returncode
         rec = evaluate(task, ws, base_sha, run_out, launch_rc=rc)
         rec["model"] = model
@@ -395,7 +408,7 @@ def run_one(
         rec["task_timeout_s"] = task_timeout
         rec["utc"] = utc_now()
         (run_out / "eval.json").write_text(
-            json.dumps(rec, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            json.dumps(rec, indent=2, sort_keys=True) + "\n", encoding="utf-8",
         )
     print(
         f"role-chain [{task['role']:15s}] {task['name']:28s}: "
@@ -410,7 +423,8 @@ def load_config(path: Path) -> dict[str, Any]:
     doc = json.loads(path.read_text(encoding="utf-8"))
     tasks = doc.get("tasks")
     if not isinstance(tasks, dict):
-        raise ValueError("config needs a tasks object")
+        msg = "config needs a tasks object"
+        raise TypeError(msg)
     base = path.resolve().parent
     for name, task in tasks.items():
         task["name"] = name
@@ -418,6 +432,102 @@ def load_config(path: Path) -> dict[str, Any]:
         if not repo.is_absolute():
             task["source_repo"] = str((base / repo).resolve())
     return tasks
+
+
+def _verify_one_seed(name: str, task: dict[str, Any]) -> str:
+    for spec in task.get("checks", []):
+        if spec.get("kind") not in CHECK_KINDS:
+            print(f"BAD {name}: unknown check kind {spec.get('kind')!r}")
+            return "error"
+    reference = task.get("reference")
+    if not isinstance(reference, dict) or "response" not in reference:
+        print(f"UNVERIFIED {name}: no reference response")
+        return "unverified"
+    with tempfile.TemporaryDirectory(dir=scratch_root(), prefix=f"seed-{name}-") as tmp:
+        root = Path(tmp)
+        ws = root / "ws"
+        base_sha = prepare_workspace(task, ws)
+        for rel, _old, new in task.get("mutations", []):
+            target = ws / rel
+            if not target.is_file() or new not in target.read_text(encoding="utf-8"):
+                print(f"BAD {name}: mutation anchor missing in {rel}")
+                return "error"
+        if task.get("stale_docs_ref") and not (ws / "docs").is_dir():
+            print(f"BAD {name}: stale docs fixture is missing")
+            return "error"
+        seed_iter = root / "seed-iter"
+        write_response(seed_iter, "")
+        seed_rec = evaluate(task, ws, base_sha, seed_iter)
+    with tempfile.TemporaryDirectory(dir=scratch_root(), prefix=f"ref-{name}-") as tmp:
+        root = Path(tmp)
+        ws = root / "ws"
+        base_sha = prepare_workspace(task, ws)
+        for rel, content in reference.get("docs", {}).items():
+            path = ws / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(str(content), encoding="utf-8")
+        ref_iter = root / "ref-iter"
+        write_response(ref_iter, str(reference["response"]))
+        ref_rec = evaluate(task, ws, base_sha, ref_iter)
+    if seed_rec["pass"] or not ref_rec["pass"]:
+        print(f"BAD {name}: seed_pass={seed_rec['pass']} reference_checks={ref_rec['checks']}")
+        return "bad"
+    print(
+        f"OK {name} role={task['role']} "
+        f"mutations={len(task.get('mutations', []))} checks={len(task.get('checks', []))}",
+    )
+    return "verified"
+
+
+def _verify_seeds(selected: list[str], tasks: dict[str, Any]) -> int:
+    scratch_root().mkdir(parents=True, exist_ok=True)
+    verified = bad = unverified = 0
+    for name in selected:
+        status = _verify_one_seed(name, tasks[name])
+        if status == "error":
+            return 1
+        if status == "unverified":
+            unverified += 1
+        elif status == "bad":
+            bad += 1
+        else:
+            verified += 1
+    print(
+        f"Verified {verified}/{len(selected)} role fixtures; bad={bad} unverified={unverified}",
+    )
+    return 0 if bad == 0 and unverified == 0 else 1
+
+
+def _run_selected_tasks(
+    selected: list[str],
+    tasks: dict[str, Any],
+    args: argparse.Namespace,
+) -> int:
+    if not args.out or not args.base_url or not args.model:
+        print("--out, --base-url and --model are required for runs", file=sys.stderr)
+        return 2
+    if args.parallel < 1 or args.task_timeout < 0:
+        print(
+            "--parallel must be positive; --task-timeout must be zero or greater",
+            file=sys.stderr,
+        )
+        return 2
+    args.out.mkdir(parents=True, exist_ok=True, mode=0o700)
+
+    def _run(name: str) -> dict[str, Any]:
+        return run_one(
+            tasks[name], args.out, args.base_url, args.model, args.task_timeout,
+        )
+
+    if args.parallel <= 1:
+        for name in selected:
+            _run(name)
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
+            futures = [pool.submit(_run, name) for name in selected]
+            for future in concurrent.futures.as_completed(futures):
+                future.result()
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -429,7 +539,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--tasks")
     parser.add_argument(
-        "--roles", default="architect,reviewer,review-defender,documenter"
+        "--roles", default="architect,reviewer,review-defender,documenter",
     )
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--verify-seeds", action="store_true")
@@ -456,98 +566,12 @@ def main(argv: list[str] | None = None) -> int:
         for name in selected:
             task = tasks[name]
             print(
-                f"{name:<30} role={task['role']:<15} ref={task.get('ref')} checks={len(task.get('checks', []))}"
+                f"{name:<30} role={task['role']:<15} ref={task.get('ref')} checks={len(task.get('checks', []))}",
             )
         return 0
     if args.verify_seeds:
-        scratch_root().mkdir(parents=True, exist_ok=True)
-        verified = 0
-        bad = 0
-        unverified = 0
-        for name in selected:
-            task = tasks[name]
-            for spec in task.get("checks", []):
-                if spec.get("kind") not in CHECK_KINDS:
-                    print(f"BAD {name}: unknown check kind {spec.get('kind')!r}")
-                    return 1
-            reference = task.get("reference")
-            if not isinstance(reference, dict) or "response" not in reference:
-                unverified += 1
-                print(f"UNVERIFIED {name}: no reference response")
-                continue
-            with tempfile.TemporaryDirectory(
-                dir=scratch_root(), prefix=f"seed-{name}-"
-            ) as tmp:
-                root = Path(tmp)
-                ws = root / "ws"
-                base_sha = prepare_workspace(task, ws)
-                for rel, _old, new in task.get("mutations", []):
-                    target = ws / rel
-                    if not target.is_file() or new not in target.read_text(
-                        encoding="utf-8"
-                    ):
-                        print(f"BAD {name}: mutation anchor missing in {rel}")
-                        return 1
-                if task.get("stale_docs_ref") and not (ws / "docs").is_dir():
-                    print(f"BAD {name}: stale docs fixture is missing")
-                    return 1
-                seed_iter = root / "seed-iter"
-                write_response(seed_iter, "")
-                seed_rec = evaluate(task, ws, base_sha, seed_iter)
-            with tempfile.TemporaryDirectory(
-                dir=scratch_root(), prefix=f"ref-{name}-"
-            ) as tmp:
-                root = Path(tmp)
-                ws = root / "ws"
-                base_sha = prepare_workspace(task, ws)
-                for rel, content in reference.get("docs", {}).items():
-                    path = ws / rel
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_text(str(content), encoding="utf-8")
-                ref_iter = root / "ref-iter"
-                write_response(ref_iter, str(reference["response"]))
-                ref_rec = evaluate(task, ws, base_sha, ref_iter)
-            if seed_rec["pass"] or not ref_rec["pass"]:
-                bad += 1
-                print(
-                    f"BAD {name}: seed_pass={seed_rec['pass']} "
-                    f"reference_checks={ref_rec['checks']}"
-                )
-            else:
-                verified += 1
-                print(
-                    f"OK {name} role={task['role']} "
-                    f"mutations={len(task.get('mutations', []))} checks={len(task.get('checks', []))}"
-                )
-        print(
-            f"Verified {verified}/{len(selected)} role fixtures; bad={bad} unverified={unverified}"
-        )
-        return 0 if bad == 0 and unverified == 0 else 1
-    if not args.out or not args.base_url or not args.model:
-        print("--out, --base-url and --model are required for runs", file=sys.stderr)
-        return 2
-    if args.parallel < 1 or args.task_timeout < 0:
-        print(
-            "--parallel must be positive; --task-timeout must be zero or greater",
-            file=sys.stderr,
-        )
-        return 2
-    args.out.mkdir(parents=True, exist_ok=True, mode=0o700)
-
-    def _run(name: str) -> dict[str, Any]:
-        return run_one(
-            tasks[name], args.out, args.base_url, args.model, args.task_timeout
-        )
-
-    if args.parallel <= 1:
-        for name in selected:
-            _run(name)
-    else:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
-            futures = [pool.submit(_run, name) for name in selected]
-            for future in concurrent.futures.as_completed(futures):
-                future.result()
-    return 0
+        return _verify_seeds(selected, tasks)
+    return _run_selected_tasks(selected, tasks, args)
 
 
 if __name__ == "__main__":

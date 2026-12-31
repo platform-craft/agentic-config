@@ -430,11 +430,11 @@
 <rect x="300" y="3664" width="540" height="18" fill="#efefef"/>
 <rect x="300" y="3664" width="0.0" height="18" fill="#2f6fed"/>
 <text x="848" y="3678" class="tick">0.00 strict=0.0</text>
-<text x="24" y="3712" class="tick">hy4-flash-iqr-tp2 [csharp/raw] radiance/solo</text>
+<text x="24" y="3712" class="tick">hy4-flash-iqr-tp2 [csharp/raw] radiance/packed</text>
 <rect x="300" y="3698" width="540" height="18" fill="#efefef"/>
 <rect x="300" y="3698" width="540.0" height="18" fill="#2f6fed"/>
 <text x="848" y="3712" class="tick">100.00 strict=100.0</text>
-<text x="24" y="3746" class="tick">hy4-flash-iqr-tp2 [coding/steered] radiance/so</text>
+<text x="24" y="3746" class="tick">hy4-flash-iqr-tp2 [coding/steered] radiance/pa</text>
 <rect x="300" y="3732" width="540" height="18" fill="#efefef"/>
 <rect x="300" y="3732" width="0.0" height="18" fill="#2f6fed"/>
 <text x="848" y="3746" class="tick">0.00 strict=0.0</text>

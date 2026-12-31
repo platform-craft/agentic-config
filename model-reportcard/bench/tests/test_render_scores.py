@@ -426,8 +426,14 @@ class RenderScoresDashboardTests(unittest.TestCase):
                                 "family": "Alpha",
                                 "quant": "FP8",
                                 "params": "70B",
-                                "notes": "Fast coding model",
-                                "tags": ["coding", "tp4"],
+                                "notes": (
+                                    "Fast coding model via http://192.168.1.50:9885 "
+                                    "Bearer tok_super_secret sk-proj-abc12345 "
+                                    "api_key=mysecretkey /home/alice/secret "
+                                    "git.infra.lan.animus.design for private-customer-repo"
+                                ),
+                                "tags": ["coding", "tp4", "private-customer-repo"],
+                                "unknown_secret_key": "should-be-dropped",
                             },
                         },
                     },
@@ -464,11 +470,19 @@ class RenderScoresDashboardTests(unittest.TestCase):
                 "scatter.html",
             ):
                 content = (out_dir / fname).read_text(encoding="utf-8")
-                self.assertNotIn("private-customer-repo", content, fname)
-                self.assertNotIn("secret_user_path", content, fname)
-                self.assertNotIn("/home/alice", content, fname)
-                self.assertNotIn("192.168.1.50", content, fname)
-                self.assertNotIn("127.0.0.1:8000", content, fname)
+                for forbidden in (
+                    "private-customer-repo",
+                    "secret_user_path",
+                    "/home/alice",
+                    "192.168.1.50",
+                    "127.0.0.1:8000",
+                    "tok_super_secret",
+                    "sk-proj-abc12345",
+                    "mysecretkey",
+                    "animus.design",
+                    "should-be-dropped",
+                ):
+                    self.assertNotIn(forbidden, content, f"{forbidden} leaked in {fname}")
 
             scores_doc = json.loads((out_dir / "scores.json").read_text(encoding="utf-8"))
             self.assertEqual(scores_doc["points"][0]["task"], "redacted-coding-task")
@@ -486,15 +500,175 @@ class RenderScoresDashboardTests(unittest.TestCase):
             if data_m is not None:
                 payload = json.loads(data_m.group(1))
                 self.assertEqual(payload["points"][0]["fixture_version"], "redacted-coding-task-2026-12-23-v4")
-                self.assertEqual(payload["model_metadata"]["models"]["m1"]["family"], "Alpha")
+                m1_meta = payload["model_metadata"]["models"]["m1"]
+                self.assertEqual(m1_meta["family"], "Alpha")
+                self.assertIn("[redacted]", m1_meta["notes"])
+                self.assertIn("redacted-coding-task", m1_meta["notes"])
+                self.assertIn("redacted-coding-task", m1_meta["tags"])
+                self.assertNotIn("unknown_secret_key", m1_meta)
                 self.assertNotIn("endpoint", payload["model_metadata"]["fleet"]["Radiance"])
                 self.assertNotIn("source_path", payload["model_metadata"]["fleet"])
+
+            # Direct sanitize_report_data also enforces allowlists on raw model_metadata dicts.
+            raw_meta: dict[str, object] = {
+                "fleet": {"Radiance": {"gpus": "4x", "secret_key": "x", "notes": "10.0.0.9"}},
+                "models": {"m1": {"family": "F", "notes": "password=abc", "extra": "drop"}},
+                "extra_top": "drop",
+            }
+            render_scores.sanitize_report_data({"groups": [], "points": []}, model_metadata=raw_meta)
+            self.assertEqual(set(raw_meta), {"fleet", "models"})
+            self.assertNotIn("secret_key", raw_meta["fleet"]["Radiance"])
+            self.assertEqual(raw_meta["fleet"]["Radiance"]["notes"], "[redacted]")
+            self.assertNotIn("extra", raw_meta["models"]["m1"])
+            self.assertEqual(raw_meta["models"]["m1"]["notes"], "[redacted]")
 
             # Missing or malformed metadata JSON returns {}.
             self.assertEqual(render_scores.load_model_metadata(root / "no-such.json"), {})
             bad_meta = root / "bad-meta.json"
             bad_meta.write_text("{bad", encoding="utf-8")
             self.assertEqual(render_scores.load_model_metadata(bad_meta), {})
+
+    def test_build_run_rollups_preserves_run_id_and_cli_maps(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            ev1 = root / "ev" / "batch1"
+            ev2 = root / "ev" / "batch2"
+            ev3 = root / "ev" / "distinct"
+            for d in (ev1, ev2, ev3):
+                d.mkdir(parents=True)
+
+            d1 = _eval_doc("m1", "task-a")
+            d1["run_id"], d1["execution_mode"] = "wave-1a", "packed"
+            (ev1 / "eval.json").write_text(json.dumps(d1), encoding="utf-8")
+
+            d2 = _eval_doc("m1", "task-b")
+            d2["run_id"], d2["execution_mode"] = "wave-1b", "solo"
+            (ev2 / "eval.json").write_text(json.dumps(d2), encoding="utf-8")
+
+            d3 = _eval_doc("m1", "task-c")
+            d3["run_id"], d3["execution_mode"] = "wave-2", "packed"
+            (ev3 / "eval.json").write_text(json.dumps(d3), encoding="utf-8")
+
+            out_raw = root / "out_raw"
+            self.assertEqual(
+                render_scores.main(["--root", str(root / "ev"), "--out-dir", str(out_raw)]),
+                0,
+            )
+            html = (out_raw / "scatter.html").read_text(encoding="utf-8")
+            js_match = re.search(r"</script><script>(.*?)</script>", html, re.DOTALL)
+            self.assertIsNotNone(js_match)
+            if js_match is not None and (node_bin := shutil.which("node")):
+                js_src = js_match.group(1)
+                ver_m = re.search(r"const verNorm=[^\n]+", js_src)
+                intel_m = re.search(r"const intelScore=[^\n]+", js_src)
+                bb_m = re.search(
+                    r"const bbBetter=[^\n]+\nBB\.forEach[^\n]+\nconst bbFor=[^\n]+\nconst withBB=[^\n]+",
+                    js_src,
+                )
+                kv_m = re.search(
+                    r"KV\.forEach[^\n]+\nconst kvFor=[^\n]+\nconst sessionsAtCtx=[^\n]+\nconst ctxAtFullC=[^\n]+\nconst withKV=[^\n]+\nconst shapeOf=[^\n]+\nconst shapeGroup=[^\n]+\nconst legendLabel=[^\n]+",
+                    js_src,
+                )
+                tco_m = re.search(
+                    r"const COST_DEF=[^\n]+\nconst gpuShare=[^\n]+\nconst computeTco=[^\n]+",
+                    js_src,
+                )
+                rollup_m = re.search(r"const buildRunRollups=[^\n]+", js_src)
+                self.assertTrue(all((ver_m, intel_m, bb_m, kv_m, tco_m, rollup_m)))
+                if ver_m and intel_m and bb_m and kv_m and tco_m and rollup_m:
+                    two_runs = [
+                        {
+                            "model": "m1",
+                            "host": "radiance",
+                            "execution_mode": "packed",
+                            "server_version": "2.14.0",
+                            "run_id": "run-alpha",
+                            "workflow": "engineering",
+                            "is_final": True,
+                            "valid": True,
+                            "pass": True,
+                            "y_score": 100.0,
+                            "x_seconds": 100.0,
+                            "total_tokens": 1000,
+                            "energy_wh": 10.0,
+                        },
+                        {
+                            "model": "m1",
+                            "host": "radiance",
+                            "execution_mode": "packed",
+                            "server_version": "2.14.0",
+                            "run_id": "run-beta",
+                            "workflow": "engineering",
+                            "is_final": True,
+                            "valid": True,
+                            "pass": False,
+                            "y_score": 50.0,
+                            "x_seconds": 200.0,
+                            "total_tokens": 2000,
+                            "energy_wh": 20.0,
+                        },
+                    ]
+                    node_code = (
+                        f"const D={{points:{json.dumps(two_runs)}}};\n"
+                        + ver_m.group(0)
+                        + "\n"
+                        + intel_m.group(0)
+                        + "\nconst BB=[],bbMapV=new Map(),bbMap=new Map(),bbAny=new Map();\n"
+                        + bb_m.group(0)
+                        + "\nconst KV=[],kvMapV=new Map(),kvMap=new Map(),kvAny=new Map();\n"
+                        + kv_m.group(0)
+                        + "\n"
+                        + tco_m.group(0)
+                        + "\n"
+                        + rollup_m.group(0)
+                        + "\nconst r=buildRunRollups(COST_DEF,200000);"
+                        + 'if(r.length!==2)throw new Error("expected 2 rollups, got "+r.length);'
+                        + "const ids=r.map(x=>x.run_id).sort();"
+                        + 'if(ids[0]!=="run-alpha"||ids[1]!=="run-beta")throw new Error("bad run_ids: "+ids);'
+                    )
+                    res = subprocess.run(
+                        [node_bin, "-e", node_code],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=False,
+                    )
+                    self.assertEqual(res.returncode, 0, res.stderr)
+
+            # Invalid/duplicate map flags must fail via parser.error.
+            for bad_args in (
+                ["--run-id-map", "=canon"],
+                ["--run-id-map", "k="],
+                ["--run-id-map", "k=a", "--run-id-map", "k=b"],
+                ["--run-id-map", "a", "--run-id-map", "b"],
+                ["--execution-mode-map", "k="],
+                ["--execution-mode-map", "k=solo", "--execution-mode-map", "k=packed"],
+            ):
+                with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+                    render_scores.main(
+                        ["--root", str(root / "ev"), "--out-dir", str(out_raw), *bad_args],
+                    )
+
+            # Canonicalize wave-1a and wave-1b into one run_id + execution_mode while preserving wave-2.
+            out_mapped = root / "out_mapped"
+            rc = render_scores.main(
+                [
+                    "--root", str(root / "ev"),
+                    "--out-dir", str(out_mapped),
+                    "--run-id-map", "wave-1a=wave-1-canon",
+                    "--run-id-map", "wave-1b=wave-1-canon",
+                    "--execution-mode-map", "wave-1b=packed",
+                ],
+            )
+            self.assertEqual(rc, 0)
+            scores_doc = json.loads((out_mapped / "scores.json").read_text(encoding="utf-8"))
+            by_task = {pt["task"]: pt for pt in scores_doc["points"]}
+            self.assertEqual(by_task["task-a"]["run_id"], "wave-1-canon")
+            self.assertEqual(by_task["task-b"]["run_id"], "wave-1-canon")
+            self.assertEqual(by_task["task-b"]["execution_mode"], "packed")
+            self.assertEqual(by_task["task-c"]["run_id"], "wave-2")
+            self.assertEqual(len(scores_doc["groups"]), 1)
+            self.assertEqual(scores_doc["groups"][0]["execution_mode"], "packed")
 
 
 if __name__ == "__main__":

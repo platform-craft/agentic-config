@@ -20,7 +20,7 @@ from suites import scoring
 
 def eval_doc(model: str, mode: str, task: str, passed: bool) -> dict:
     profile = scoring.profile_from_checks(
-        {"check": passed}, task_kind="coding", max_iters=1
+        {"check": passed}, task_kind="coding", max_iters=1,
     )
     return {
         "task": task,
@@ -73,7 +73,7 @@ class SummarizeScoresTests(unittest.TestCase):
                             "pass": False,
                             "elapsed_ms": 1500,
                             "cumulative_elapsed_ms": 1500,
-                        }
+                        },
                     ],
                     max_iters=1,
                     task_kind="polyglot",
@@ -94,7 +94,7 @@ class SummarizeScoresTests(unittest.TestCase):
                 ("m-strata", "default", "polyglot", "strata", "solo"): 8,
             }
             summary = summarize_scores.summarize(
-                summarize_scores.load_records(root), planned=planned
+                summarize_scores.load_records(root), planned=planned,
             )
         self.assertEqual(len(summary["groups"]), 2)
         by_host = {group["host"]: group for group in summary["groups"]}
@@ -125,7 +125,7 @@ class SummarizeScoresTests(unittest.TestCase):
                         "pass": True,
                         "elapsed_ms": 100,
                         "cumulative_elapsed_ms": 100,
-                    }
+                    },
                 ],
                 max_iters=1,
                 task_kind="workbench-pm",
@@ -141,8 +141,8 @@ class SummarizeScoresTests(unittest.TestCase):
                         "run_id": "r1",
                         "outcome": "solved",
                         "score_profile": profile,
-                    }
-                )
+                    },
+                ),
             )
             planned = {
                 ("m1", "default", "workbench", "radiance", "packed"): 4,
@@ -150,7 +150,7 @@ class SummarizeScoresTests(unittest.TestCase):
                 ("m2", "raw", "csharp", "strata", "solo"): 1,
             }
             summary = summarize_scores.summarize(
-                summarize_scores.load_records(root), planned=planned
+                summarize_scores.load_records(root), planned=planned,
             )
         by_key = {
             (group["model"], group["suite"], group["host"], group["execution_mode"]): group
@@ -172,10 +172,6 @@ class SummarizeScoresTests(unittest.TestCase):
         self.assertIsNone(none["flat_score"])
 
     def test_scatter_trajectories_do_not_join_distinct_runs_or_hosts(self) -> None:
-        from pathlib import Path as _Path
-
-        import render_scores
-
         base = {
             "model": "m",
             "mode": "raw",
@@ -191,7 +187,7 @@ class SummarizeScoresTests(unittest.TestCase):
             dict(base, host="strata", execution_mode="solo", run_id="r2", iteration=1, x_seconds=1.0, y_score=10.0, valid=True),
         ]
         with tempfile.TemporaryDirectory() as temp:
-            path = _Path(temp) / "scatter.svg"
+            path = Path(temp) / "scatter.svg"
             render_scores.render_scatter(points, path)
             svg = path.read_text()
         self.assertEqual(svg.count("<polyline"), 1)

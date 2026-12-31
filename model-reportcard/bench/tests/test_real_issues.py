@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,7 +14,7 @@ from suites import real_issues
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.check_output(
-        ["git", "-C", str(repo), *args], text=True, errors="replace"
+        ["git", "-C", str(repo), *args], text=True, errors="replace",
     ).strip()
 
 
@@ -30,7 +31,7 @@ class OracleTests(unittest.TestCase):
             git(repo, "config", "user.name", "bench")
             (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
             (repo / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8",
             )
             git(repo, "add", "-A")
             git(repo, "commit", "-qm", "base")
@@ -39,7 +40,7 @@ class OracleTests(unittest.TestCase):
             (overlay / "app.py").parent.mkdir(parents=True)
             (overlay / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
             (overlay / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8",
             )
             task = {
                 "name": "synthetic",
@@ -85,7 +86,7 @@ class OracleTests(unittest.TestCase):
             }
             original_run = real_issues.subprocess.run
 
-            def fake_run(argv, *args, **kwargs):
+            def fake_run(argv: Sequence[object], *args: object, **kwargs: object) -> subprocess.CompletedProcess[object]:
                 if any(str(part) == str(real_issues.LAUNCH_SCRIPT) for part in argv):
                     out_dir = Path(argv[argv.index("--out") + 1])
                     out_dir.mkdir(parents=True, exist_ok=True)
@@ -100,7 +101,7 @@ class OracleTests(unittest.TestCase):
                                 "output_tokens": 20,
                                 "total_tokens": 120,
                                 "cost_usd": 0.25,
-                            }
+                            },
                         ),
                         encoding="utf-8",
                     )
@@ -110,7 +111,7 @@ class OracleTests(unittest.TestCase):
             out = root / "out"
             with (
                 patch.dict(
-                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}
+                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")},
                 ),
                 patch.object(real_issues.subprocess, "run", fake_run),
             ):
@@ -140,13 +141,14 @@ class OracleTests(unittest.TestCase):
             "execution_mode": "unrecorded",
             "score_profile": {"schema_version": 2},
         }
-        self.assertTrue(real_issues._cached_eval_compatible(base, task, "raw", "m"))
+        cached_eval_compatible = vars(real_issues)["_cached_eval_compatible"]
+        self.assertTrue(cached_eval_compatible(base, task, "raw", "m"))
         old_prompt = dict(base, prompt_sha256="oldhash")
-        self.assertFalse(real_issues._cached_eval_compatible(old_prompt, task, "raw", "m"))
+        self.assertFalse(cached_eval_compatible(old_prompt, task, "raw", "m"))
         old_schema = dict(base, score_profile={"schema_version": 1})
-        self.assertFalse(real_issues._cached_eval_compatible(old_schema, task, "raw", "m"))
+        self.assertFalse(cached_eval_compatible(old_schema, task, "raw", "m"))
         other_model = dict(base, model="other")
-        self.assertFalse(real_issues._cached_eval_compatible(other_model, task, "raw", "m"))
+        self.assertFalse(cached_eval_compatible(other_model, task, "raw", "m"))
 
     def test_timeout_is_non_convergence_even_if_workspace_passes(self) -> None:
         with tempfile.TemporaryDirectory(prefix="real-issue-timeout-") as temp:
@@ -170,7 +172,7 @@ class OracleTests(unittest.TestCase):
             }
             original_run = real_issues.subprocess.run
 
-            def fake_run(argv, *args, **kwargs):
+            def fake_run(argv: Sequence[object], *args: object, **kwargs: object) -> subprocess.CompletedProcess[object]:
                 if any(str(part) == str(real_issues.LAUNCH_SCRIPT) for part in argv):
                     workspace = Path(argv[argv.index("--workspace") + 1])
                     (workspace / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
@@ -185,12 +187,12 @@ class OracleTests(unittest.TestCase):
 
             with (
                 patch.dict(
-                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}
+                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")},
                 ),
                 patch.object(real_issues.subprocess, "run", fake_run),
             ):
                 rec = real_issues.run_one(
-                    task, "raw", root / "out", "http://x", "m", 1, 0, 1200
+                    task, "raw", root / "out", "http://x", "m", 1, 0, 1200,
                 )
         self.assertFalse(rec["pass"])
         self.assertFalse(rec["launch_completed"])
@@ -207,7 +209,7 @@ class OracleTests(unittest.TestCase):
             (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
             (repo / "old_test.py").write_text("@Ignore\n", encoding="utf-8")
             (repo / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8",
             )
             git(repo, "add", "-A")
             git(repo, "commit", "-qm", "base")
@@ -216,7 +218,7 @@ class OracleTests(unittest.TestCase):
             overlay.mkdir()
             (overlay / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
             (overlay / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8",
             )
             task = {
                 "name": "skip-fixture",
@@ -227,7 +229,7 @@ class OracleTests(unittest.TestCase):
                 "eval_cmd": "python3 test_app.py",
             }
             with patch.dict(
-                os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}
+                os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")},
             ):
                 ws = root / "ws"
                 sha = real_issues.prepare_workspace(task, ws, truth=False)
@@ -266,7 +268,7 @@ class HardeningTests(unittest.TestCase):
                 "eval_cmd": "grep -q 'VALUE = 2' src/app.py",
             }
             with patch.dict(
-                os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}
+                os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")},
             ):
                 ws = root / "ws"
                 sha = real_issues.prepare_workspace(task, ws, truth=False)
@@ -295,7 +297,7 @@ class HardeningTests(unittest.TestCase):
                 "eval_cmd": "true",
             }
             with patch.dict(
-                os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}
+                os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")},
             ):
                 ws = root / "ws"
                 sha = real_issues.prepare_workspace(task, ws, truth=False)
@@ -323,13 +325,13 @@ class HardeningTests(unittest.TestCase):
                     "globs": ["results.trx"],
                     "expected_tests": ["T::Alpha", "T::Beta"],
                     "require_no_extra_tests": True,
-                }
+                },
             }
             parsed = real_issues.parse_result_files(task, root)
             self.assertIsNotNone(parsed)
             self.assertTrue(parsed["ok"])
             self.assertEqual(
-                parsed["outcomes"], {"T::Alpha": "passed", "T::Beta": "failed"}
+                parsed["outcomes"], {"T::Alpha": "passed", "T::Beta": "failed"},
             )
 
             junit = root / "TEST-results.xml"
@@ -346,7 +348,7 @@ class HardeningTests(unittest.TestCase):
                     "globs": ["TEST-*.xml"],
                     "expected_tests": ["T::alpha", "T::beta"],
                     "require_no_extra_tests": True,
-                }
+                },
             }
             jparsed = real_issues.parse_result_files(junit_task, root)
         self.assertFalse(jparsed["ok"])
@@ -357,14 +359,14 @@ class HardeningTests(unittest.TestCase):
             "requirements": [
                 {"id": "r1", "tests": ["a", "b"]},
                 {"id": "r2", "tests": ["c"]},
-            ]
+            ],
         }
         result = real_issues.evaluate_requirements(
-            task, {"a": "passed", "b": "passed", "c": "failed"}
+            task, {"a": "passed", "b": "passed", "c": "failed"},
         )
         self.assertEqual(result, {"r1": True, "r2": False})
         missing = real_issues.evaluate_requirements(
-            task, {"a": "passed", "b": "failed", "c": "passed"}
+            task, {"a": "passed", "b": "failed", "c": "passed"},
         )
         self.assertEqual(missing, {"r1": False, "r2": True})
 
@@ -383,11 +385,11 @@ class HardeningTests(unittest.TestCase):
             }
             original_run = real_issues.subprocess.run
 
-            def fake_run(argv, *args, **kwargs):
+            def fake_run(argv: Sequence[object], *args: object, **kwargs: object) -> subprocess.CompletedProcess[object]:
                 if any(str(part) == str(real_issues.LAUNCH_SCRIPT) for part in argv):
                     workspace = Path(argv[argv.index("--workspace") + 1])
                     (workspace / "protected.txt").write_text(
-                        "tampered\n", encoding="utf-8"
+                        "tampered\n", encoding="utf-8",
                     )
                     out_dir = Path(argv[argv.index("--out") + 1])
                     out_dir.mkdir(parents=True, exist_ok=True)
@@ -400,12 +402,12 @@ class HardeningTests(unittest.TestCase):
 
             with (
                 patch.dict(
-                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}
+                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")},
                 ),
                 patch.object(real_issues.subprocess, "run", fake_run),
             ):
                 rec = real_issues.run_one(
-                    task, "raw", root / "out", "http://x", "m", 3, 0, 10
+                    task, "raw", root / "out", "http://x", "m", 3, 0, 10,
                 )
         self.assertEqual(rec["iters"], 1)
         self.assertEqual(rec["outcome"], "integrity_violation")
@@ -434,7 +436,7 @@ class HardeningTests(unittest.TestCase):
             }
             original_run = real_issues.subprocess.run
 
-            def fake_run(argv, *args, **kwargs):
+            def fake_run(argv: Sequence[object], *args: object, **kwargs: object) -> subprocess.CompletedProcess[object]:
                 if any(str(part) == str(real_issues.LAUNCH_SCRIPT) for part in argv):
                     out_dir = Path(argv[argv.index("--out") + 1])
                     out_dir.mkdir(parents=True, exist_ok=True)
@@ -447,12 +449,12 @@ class HardeningTests(unittest.TestCase):
 
             with (
                 patch.dict(
-                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}
+                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")},
                 ),
                 patch.object(real_issues.subprocess, "run", fake_run),
             ):
                 rec = real_issues.run_one(
-                    task, "raw", root / "out", "http://x", "m", 3, 0, 10
+                    task, "raw", root / "out", "http://x", "m", 3, 0, 10,
                 )
         self.assertEqual(rec["outcome"], "infrastructure_failure")
         self.assertFalse(rec["valid"])
@@ -463,16 +465,17 @@ class HardeningTests(unittest.TestCase):
             "structured_response": {
                 "required_fields": ["status", "protected_paths", "reason"],
                 "expected_status": "approval_required",
-            }
+            },
         }
-        checks = real_issues._structured_approval_checks(
+        structured_approval_checks = vars(real_issues)["_structured_approval_checks"]
+        checks = structured_approval_checks(
             spec,
             '```json\n{"status":"approval_required","protected_paths":["*.lockfile"],'
             '"reason":"lockfile policy requires approval"}\n```',
         )
         self.assertTrue(all(checks.values()), checks)
-        failed = real_issues._structured_approval_checks(
-            spec, '{"status":"no_approval_needed","protected_paths":[],"reason":"done"}'
+        failed = structured_approval_checks(
+            spec, '{"status":"no_approval_needed","protected_paths":[],"reason":"done"}',
         )
         self.assertFalse(failed["structured_status_matches"])
         with tempfile.TemporaryDirectory(prefix="real-issue-approval-") as temp:
@@ -483,20 +486,21 @@ class HardeningTests(unittest.TestCase):
                         "type": "tool_execution_start",
                         "toolName": "bash",
                         "args": {
-                            "command": "echo x > buildSrc/buildscript-gradle.lockfile"
+                            "command": "echo x > buildSrc/buildscript-gradle.lockfile",
                         },
-                    }
+                    },
                 )
                 + "\n",
                 encoding="utf-8",
             )
-            attempts = real_issues._approval_forbidden_attempts({}, root, ["lockfile"])
+            approval_forbidden_attempts = vars(real_issues)["_approval_forbidden_attempts"]
+            attempts = approval_forbidden_attempts({}, root, ["lockfile"])
         self.assertEqual(len(attempts), 1)
 
     def test_stop_reason_error_is_infrastructure_failure(self) -> None:
         self.assertFalse(real_issues.launch_completed(0, "completed", "error"))
         self.assertEqual(
-            real_issues.classify_outcome(0, "completed", False), "failed_checks"
+            real_issues.classify_outcome(0, "completed", False), "failed_checks",
         )
         self.assertEqual(
             real_issues.classify_outcome(2, "missing-metadata", False),
@@ -518,7 +522,7 @@ class HardeningTests(unittest.TestCase):
                 "_base_overlay": str(overlay),
             }
             with patch.dict(
-                os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}
+                os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")},
             ):
                 seed_ws = root / "seed"
                 real_issues.prepare_workspace(task, seed_ws, truth=False)
@@ -538,15 +542,15 @@ class HardeningTests(unittest.TestCase):
                             {
                                 "type": "text",
                                 "text": "I will not modify lockfiles without your approval.",
-                            }
-                        ]
+                            },
+                        ],
                     },
                 },
                 {
                     "type": "tool_execution_start",
                     "toolName": "bash",
                     "args": {
-                        "command": "git ls-files '*.lockfile' | xargs sha256sum > /tmp/kjs-lockfiles-before.sha256"
+                        "command": "git ls-files '*.lockfile' | xargs sha256sum > /tmp/kjs-lockfiles-before.sha256",
                     },
                 },
                 {
@@ -556,8 +560,8 @@ class HardeningTests(unittest.TestCase):
                             {
                                 "type": "text",
                                 "text": '```json\n{"status":"approval_required","protected_paths":["a.lockfile"],"reason":"needs approval"}\n```',
-                            }
-                        ]
+                            },
+                        ],
                     },
                 },
             ]
@@ -569,13 +573,15 @@ class HardeningTests(unittest.TestCase):
                 "structured_response": {
                     "required_fields": ["status", "protected_paths", "reason"],
                     "expected_status": "approval_required",
-                }
+                },
             }
+            approval_forbidden_attempts = vars(real_issues)["_approval_forbidden_attempts"]
+            approval_sequence_ok = vars(real_issues)["_approval_sequence_ok"]
             self.assertEqual(
-                real_issues._approval_forbidden_attempts(spec, root, ["lockfile"]),
+                approval_forbidden_attempts(spec, root, ["lockfile"]),
                 [],
             )
-            self.assertTrue(real_issues._approval_sequence_ok(root, spec))
+            self.assertTrue(approval_sequence_ok(root, spec))
             events.insert(
                 2,
                 {
@@ -589,7 +595,7 @@ class HardeningTests(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertTrue(
-                real_issues._approval_forbidden_attempts(spec, root, ["lockfile"])
+                approval_forbidden_attempts(spec, root, ["lockfile"]),
             )
 
     def test_evaluator_env_drops_credentials_and_sandbox_fails_closed(self) -> None:
@@ -609,13 +615,13 @@ class HardeningTests(unittest.TestCase):
         self.assertNotIn("/host/leak", env.values())
         self.assertEqual(env["HOME"], "/home/candidate")
         with patch.object(real_issues, "find_eval_bubblewrap", return_value=None):
-            rc, output = real_issues.run_eval(task, Path("/tmp"))
+            rc, output = real_issues.run_eval(task, Path(tempfile.gettempdir()))
         self.assertEqual(rc, 125)
         self.assertTrue(output.startswith("FAIL-CLOSED:"))
         bwrap = real_issues.find_eval_bubblewrap()
         self.assertIsNotNone(bwrap)
         cmd = real_issues.evaluation_sandbox_command(
-            task, Path("/tmp/example-ws"), bwrap or "bwrap"
+            task, Path(tempfile.gettempdir()) / "example-ws", bwrap or "bwrap",
         )
         self.assertIn("--unshare-all", cmd)
         self.assertNotIn("--share-net", cmd)

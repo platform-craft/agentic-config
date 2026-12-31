@@ -6,23 +6,30 @@ import subprocess
 import tempfile
 import tomllib
 import unittest
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
+
 TASK = Path(__file__).resolve().parents[1] / "tasks" / "py-caller-override-isolation"
 PIN = "python:3.11-slim@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf"
 class HarborTaskTests(unittest.TestCase):
-    def reward(self, ws):
+    def reward(self, ws: Path) -> dict[str, Any]:
         env = dict(os.environ, VERIFIER_REWARD_PATH=str(ws / "reward.json"), PWD=str(ws))
-        result = subprocess.run(["bash", str(TASK / "tests" / "test.sh")], cwd=ws, env=env, capture_output=True, text=True, timeout=30)
+        result = subprocess.run(["bash", str(TASK / "tests" / "test.sh")], check=False, cwd=ws, env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads((ws / "reward.json").read_text())
-    def workspace(self, root, name):
+
+    def workspace(self, root: Path, name: str) -> Path:
         ws = root / name
         (ws / "src").mkdir(parents=True)
         shutil.copyfile(TASK / "environment" / "src" / "configlib.py", ws / "src" / "configlib.py")
         return ws
-    def same(self, pairs):
-        for actual, expected in pairs: self.assertEqual(actual, expected)
-    def test_format_and_build_context(self):
+
+    def same(self, pairs: Iterable[tuple[Any, Any]]) -> None:
+        for actual, expected in pairs:
+            self.assertEqual(actual, expected)
+
+    def test_format_and_build_context(self) -> None:
         cfg = tomllib.loads(text := (TASK / "task.toml").read_text())
         self.same([
             (cfg["schema_version"], "1.4"), (cfg["artifacts"], ["/app/src/configlib.py"]),
@@ -41,11 +48,11 @@ class HarborTaskTests(unittest.TestCase):
                          ["Dockerfile", "src/configlib.py"])
         for name in ("instruction.md", "solution/solve.sh", "solution/configlib.py", "tests/checks.py", "tests/test.sh", "tests/faulty_state_sharing.py"):
             self.assertTrue((TASK / name).is_file(), name)
-    def test_seed_fails_reference_passes_faulty_isolation_fails(self):
+    def test_seed_fails_reference_passes_faulty_isolation_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             seed = self.reward(self.workspace(root := Path(temp), "seed"))
             ref = self.workspace(root, "reference")
-            solved = subprocess.run(["bash", str(TASK / "solution" / "solve.sh")], cwd=ref, capture_output=True, text=True, timeout=30)
+            solved = subprocess.run(["bash", str(TASK / "solution" / "solve.sh")], check=False, cwd=ref, capture_output=True, text=True, timeout=30)
             self.assertEqual(solved.returncode, 0, solved.stderr)
             good = self.reward(ref)
             faulty = self.workspace(root, "faulty")

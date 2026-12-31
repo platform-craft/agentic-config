@@ -1,15 +1,20 @@
 """Tests for mainline suite adapters and their sanitized paths."""
 
+import csv
+import json
+import shlex
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-import bench
+import validate_results
 from suites import (
     agentperf,
     capacity,
     flow,
     long_context,
-    pm_meeting,
     pm_meeting,
     polyglot,
     process,
@@ -17,18 +22,20 @@ from suites import (
     role_chain,
 )
 
+import bench
+
 
 class PolyglotParsingTests(unittest.TestCase):
     def test_parse_test_counts_by_language(self) -> None:
         self.assertEqual(
             polyglot.parse_test_results(
-                "rust", "test result: ok. 3 passed; 1 failed; 0 ignored;\n", 1
+                "rust", "test result: ok. 3 passed; 1 failed; 0 ignored;\n", 1,
             ),
             {"passed": 3, "failed": 1, "total": 4, "parsed": True},
         )
         self.assertEqual(
             polyglot.parse_test_results(
-                "python", "Ran 5 tests in 0.1s\nFAILED (failures=1, errors=2)\n", 1
+                "python", "Ran 5 tests in 0.1s\nFAILED (failures=1, errors=2)\n", 1,
             ),
             {"passed": 2, "failed": 3, "total": 5, "parsed": True},
         )
@@ -38,7 +45,7 @@ class PolyglotParsingTests(unittest.TestCase):
         )
         self.assertEqual(
             polyglot.parse_test_results(
-                "cpp", "All tests passed (12 assertions in 4 test cases)\n", 0
+                "cpp", "All tests passed (12 assertions in 4 test cases)\n", 0,
             ),
             {"passed": 4, "failed": 0, "total": 4, "parsed": True},
         )
@@ -145,8 +152,6 @@ class WorkbenchScoringTests(unittest.TestCase):
         return root
 
     def test_action_progress_is_field_fractional_not_table_coarse(self) -> None:
-        import tempfile
-
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             wb_src = self._fixture(root / "wb")
@@ -159,7 +164,7 @@ class WorkbenchScoringTests(unittest.TestCase):
             untouched = pm_meeting.eval_workbench(wb_src, ws, [action])
             self.assertFalse(untouched["pass"])
             self.assertEqual(
-                untouched["requirement_progress"]["action_1"]["credit"], 0.0
+                untouched["requirement_progress"]["action_1"]["credit"], 0.0,
             )
             self.assertEqual(
                 untouched["requirement_progress"]["preserve_unaffected_state"][
@@ -171,8 +176,6 @@ class WorkbenchScoringTests(unittest.TestCase):
 
             pm_meeting.apply_wb_action(ws, action)
             # Corrupt a non-targeted field in the same row: preserve must catch it.
-            import csv
-
             path = ws / "project_tasks.csv"
             with path.open(encoding="utf-8") as handle:
                 rows = list(csv.DictReader(handle))
@@ -190,8 +193,6 @@ class WorkbenchScoringTests(unittest.TestCase):
             self.assertFalse(scored["pass"])
 
     def test_noop_task_has_only_preservation_requirement(self) -> None:
-        import tempfile
-
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             wb_src = self._fixture(root / "wb")
@@ -203,8 +204,6 @@ class WorkbenchScoringTests(unittest.TestCase):
                 list(clean["requirement_progress"].keys()),
                 ["preserve_unaffected_state"],
             )
-            import csv
-
             path = ws / "calendar_events.csv"
             with path.open(encoding="utf-8") as handle:
                 rows = list(csv.DictReader(handle))
@@ -218,15 +217,11 @@ class WorkbenchScoringTests(unittest.TestCase):
 
 
     def test_dirty_preexisting_email_body_is_rejected_by_preservation(self) -> None:
-        import tempfile
-
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             wb_src = self._fixture(root / "wb")
             ws = root / "ws"
             pm_meeting.seed_workbench_ws(wb_src, ws)
-            import csv
-
             path = ws / "emails.csv"
             with path.open(encoding="utf-8") as handle:
                 rows = list(csv.DictReader(handle))
@@ -303,7 +298,7 @@ class DeterministicCheckTests(unittest.TestCase):
             role_chain.run_check(
                 {"id": "docs_only", "kind": "modified_only_prefix", "prefix": "docs/"},
                 ctx,
-            )
+            ),
         )
         self.assertTrue(
             role_chain.run_check(
@@ -315,21 +310,20 @@ class DeterministicCheckTests(unittest.TestCase):
                     "count": 1,
                 },
                 ctx,
-            )
+            ),
         )
         self.assertTrue(
             role_chain.run_check(
                 {"id": "paths", "kind": "bad_cited_paths_zero"},
                 {**ctx, "ws": Path(__file__).resolve().parents[3]},
-            )
+            ),
         )
 
     def test_long_context_needle_grader_rejects_wrong_answer(self) -> None:
         prompt, needles = long_context.build_synthetic_codebase(64000, seed_tag="test")
         self.assertGreater(len(prompt), 0)
         good = long_context.grade_needles(
-            '{"alpha_port":"%s","beta_code":"%s","gamma_date":"%s"}'
-            % (needles["alpha_port"], needles["beta_code"], needles["gamma_date"]),
+            f'{{"alpha_port":"{needles["alpha_port"]}","beta_code":"{needles["beta_code"]}","gamma_date":"{needles["gamma_date"]}"}}',
             needles,
         )
         bad = long_context.grade_needles(
@@ -343,9 +337,6 @@ class DeterministicCheckTests(unittest.TestCase):
         self.assertEqual(flow.format_prompt("hi {name}", {"name": "x"}), "hi x")
 
     def test_qmsum_rejects_valid_but_unrelated_citation(self) -> None:
-        import json
-        import tempfile
-
         task = {
             "data": {
                 "meeting_transcripts": [
@@ -366,23 +357,23 @@ class DeterministicCheckTests(unittest.TestCase):
                     {
                         "query": "summary",
                         "answer": "alpha feature launch and budget approval",
-                    }
+                    },
                 ],
                 "specific_query_list": [
-                    {"query": "when alpha", "answer": "alpha feature launch in May"}
+                    {"query": "when alpha", "answer": "alpha feature launch in May"},
                 ],
-            }
+            },
         }
         with tempfile.TemporaryDirectory(prefix="qmsum-test-") as temp:
             ws = Path(temp)
             report = pm_meeting.reference_qmsum_report(task)
             (ws / "meeting_report.json").write_text(
-                json.dumps(report), encoding="utf-8"
+                json.dumps(report), encoding="utf-8",
             )
             good = pm_meeting.eval_qmsum(task, ws, Path(temp))
             report["answers"][0]["turn_ids"] = [2]
             (ws / "meeting_report.json").write_text(
-                json.dumps(report), encoding="utf-8"
+                json.dumps(report), encoding="utf-8",
             )
             bad = pm_meeting.eval_qmsum(task, ws, Path(temp))
         self.assertTrue(good["pass"], good)
@@ -397,16 +388,12 @@ class DeterministicCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 124)
 
     def test_cpp_cmake_isolated_and_suites_fail_closed_on_occupied_dir(self) -> None:
-        import shlex
-        import subprocess
-        import tempfile
-        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:
             root, ws, checked = Path(temp), Path(temp) / "ws", []
             (ws / "build").mkdir(parents=True)
             for name, text in (("CMakeCache.txt", "poison"), ("sol.cpp", "int x;")):
                 (ws / name).write_text(text, encoding="utf-8")
-            def fake_cpp(argv, **_k):
+            def fake_cpp(argv: list[str], **_k: object) -> subprocess.CompletedProcess[str]:
                 src = Path((t := shlex.split(argv[-1]))[t.index("-S") + 1])
                 checked.append(((src / "sol.cpp").is_file(), (src / "build").exists(), (src / "CMakeCache.txt").exists()))
                 return subprocess.CompletedProcess(argv, 0, argv[-1], "")
@@ -421,10 +408,6 @@ class DeterministicCheckTests(unittest.TestCase):
                     self.assertRaises(FileExistsError, fn)
 
     def test_role_chain_launch_timeout_classified_non_convergence(self) -> None:
-        import json
-        import tempfile
-        from unittest.mock import patch
-        import validate_results
         with tempfile.TemporaryDirectory() as temp:
             out, task = Path(temp) / "out", {"name": "arch-t", "role": "architect", "checks": [{"id": "c1", "kind": "read_only"}]}
             (iter_dir := out / "arch-t").mkdir(parents=True)

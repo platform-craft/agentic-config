@@ -166,7 +166,8 @@ def load_task(directory: Path) -> TaskSpec:
     config: dict[str, object] = raw
     integrity = config.get("integrity", {})
     if not isinstance(integrity, dict):
-        raise TypeError("task.json key 'integrity' must be an object")
+        message = "task.json key 'integrity' must be an object"
+        raise TypeError(message)
     return TaskSpec(
         name=directory.name,
         directory=directory,
@@ -222,14 +223,7 @@ def raw_check_names(text: str) -> tuple[str, ...]:
     return tuple(names)
 
 
-def check_integrity(
-    task: TaskSpec,
-    files_modified: tuple[str, ...],
-    checks: dict[str, bool],
-    check_names: tuple[str, ...],
-    build_exit_code: int,
-) -> list[str]:
-    """Return integrity violations for paths and frozen check IDs."""
+def _check_modified_paths(task: TaskSpec, files_modified: tuple[str, ...]) -> list[str]:
     errors: list[str] = []
     for path in files_modified:
         candidate = Path(path)
@@ -248,22 +242,47 @@ def check_integrity(
             )
             if not (prefix_ok and suffix_ok):
                 errors.append(f"path outside allowed source set: {path}")
-    if task.expected_checks:
-        duplicates = sorted(
-            {name for name in check_names if check_names.count(name) > 1}
-        )
-        if duplicates:
-            errors.append("duplicate check ids: " + ", ".join(duplicates))
-        if build_exit_code == 0:
-            expected = set(task.expected_checks)
-            actual = set(checks)
-            missing = sorted(expected - actual)
-            extra = sorted(actual - expected)
-            if missing:
-                errors.append("missing check ids: " + ", ".join(missing))
-            if extra:
-                errors.append("unexpected check ids: " + ", ".join(extra))
     return errors
+
+
+def _check_expected_checks(
+    task: TaskSpec,
+    checks: dict[str, bool],
+    check_names: tuple[str, ...],
+    build_exit_code: int,
+) -> list[str]:
+    if not task.expected_checks:
+        return []
+    errors: list[str] = []
+    duplicates = sorted(
+        {name for name in check_names if check_names.count(name) > 1},
+    )
+    if duplicates:
+        errors.append("duplicate check ids: " + ", ".join(duplicates))
+    if build_exit_code == 0:
+        expected = set(task.expected_checks)
+        actual = set(checks)
+        missing = sorted(expected - actual)
+        extra = sorted(actual - expected)
+        if missing:
+            errors.append("missing check ids: " + ", ".join(missing))
+        if extra:
+            errors.append("unexpected check ids: " + ", ".join(extra))
+    return errors
+
+
+def check_integrity(
+    task: TaskSpec,
+    files_modified: tuple[str, ...],
+    checks: dict[str, bool],
+    check_names: tuple[str, ...],
+    build_exit_code: int,
+) -> list[str]:
+    """Return integrity violations for paths and frozen check IDs."""
+    return [
+        *_check_modified_paths(task, files_modified),
+        *_check_expected_checks(task, checks, check_names, build_exit_code),
+    ]
 
 
 def write_private(path: Path, text: str) -> None:
@@ -553,7 +572,7 @@ def evaluate_task(
             print(f"bench: {task.name} iter {iteration} launch exit {launch_code}")
             iter_md = read_metadata(iter_out / "metadata.json")
             launch_status = str(
-                iter_md.get("status", "completed" if iter_md else "missing-metadata")
+                iter_md.get("status", "completed" if iter_md else "missing-metadata"),
             )
             stop_reason = iter_md.get("stop_reason")
             launch_completed = (
@@ -637,7 +656,7 @@ def evaluate_task(
                     "pass": solved_now,
                     "elapsed_ms": iter_wall_ms,
                     "cumulative_elapsed_ms": cumulative_wall_ms,
-                }
+                },
             )
             metadata_records.append(iter_md)
             evidence_path = iter_out / "evidence.jsonl"

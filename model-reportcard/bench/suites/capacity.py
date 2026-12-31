@@ -13,7 +13,7 @@ import os
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,15 +23,16 @@ SUITES = Path(__file__).resolve().parent
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def build_level_command(
-    args: argparse.Namespace, level: int, level_out: Path
+    args: argparse.Namespace, level: int, level_out: Path,
 ) -> list[str]:
     if args.suite == "polyglot":
         if not args.exercises:
-            raise SystemExit("--exercises is required for the polyglot capacity probe")
+            msg = "--exercises is required for the polyglot capacity probe"
+            raise SystemExit(msg)
         argv = [
             str(SUITES / "polyglot.py"),
             "--suite",
@@ -53,9 +54,8 @@ def build_level_command(
         ]
     else:
         if not args.role_config:
-            raise SystemExit(
-                "--role-config is required for the role-chain capacity probe"
-            )
+            msg = "--role-config is required for the role-chain capacity probe"
+            raise SystemExit(msg)
         argv = [
             str(SUITES / "role_chain.py"),
             "--config",
@@ -77,7 +77,7 @@ def build_level_command(
 
 
 def summarize_level(
-    level: int, eval_root: Path, start: str, end: str, wall_s: float
+    level: int, eval_root: Path, start: str, end: str, wall_s: float,
 ) -> dict[str, Any]:
     tasks = []
     for path in sorted(eval_root.rglob("eval.json")):
@@ -104,7 +104,7 @@ def summarize_level(
                 "repair_cycles": int(doc.get("repair_cycles") or 0),
                 "task_wall_s": round(task_ms / 1000.0, 2),
                 "launch_status": doc.get("launch_status"),
-            }
+            },
         )
     total = len(tasks)
     return {
@@ -113,12 +113,12 @@ def summarize_level(
         "pass_at_1": sum(1 for item in tasks if item["pass_at_1"]),
         "pass_at_n": sum(1 for item in tasks if item["pass_at_n"]),
         "pass_at_1_pct": round(
-            100.0 * sum(1 for item in tasks if item["pass_at_1"]) / total, 1
+            100.0 * sum(1 for item in tasks if item["pass_at_1"]) / total, 1,
         )
         if total
         else None,
         "pass_at_n_pct": round(
-            100.0 * sum(1 for item in tasks if item["pass_at_n"]) / total, 1
+            100.0 * sum(1 for item in tasks if item["pass_at_n"]) / total, 1,
         )
         if total
         else None,
@@ -126,7 +126,7 @@ def summarize_level(
         if total
         else None,
         "mean_repair_cycles": round(
-            sum(item["repair_cycles"] for item in tasks) / total, 2
+            sum(item["repair_cycles"] for item in tasks) / total, 2,
         )
         if total
         else None,
@@ -141,7 +141,7 @@ def summarize_level(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--suite", choices=["polyglot", "role_chain"], default="polyglot"
+        "--suite", choices=["polyglot", "role_chain"], default="polyglot",
     )
     parser.add_argument("--levels", default="4,8")
     parser.add_argument("--out", type=Path)
@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--levels must contain positive integers")
     if not args.dry_run and (not args.out or not args.base_url or not args.model):
         parser.error(
-            "--out, --base-url and --model are required unless --dry-run is used"
+            "--out, --base-url and --model are required unless --dry-run is used",
         )
     if args.dry_run:
         for level in levels:
@@ -185,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         summary["exit_code"] = rc
         summaries.append(summary)
         (args.out / f"capacity-c{level}.json").write_text(
-            json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8",
         )
         print(
             f"capacity c={level}: pass@1={summary['pass_at_1']}/{summary['tasks_total']} "

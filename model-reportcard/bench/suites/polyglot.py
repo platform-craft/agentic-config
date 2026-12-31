@@ -19,20 +19,22 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 try:
     from . import scoring
     from .process import run_with_timeout
 except ImportError:
-    import scoring  # type: ignore
-    from process import run_with_timeout  # type: ignore
+    import scoring
+    from process import run_with_timeout
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LAUNCH_SCRIPT = REPO_ROOT / "model-reportcard" / "harness" / "pi" / "launch.py"
-TMP_BASE = Path("/tmp/opencode/polyglot-community")
+_OPENCODE_TMP = Path(tempfile.gettempdir()) / "opencode"
+TMP_BASE = _OPENCODE_TMP / "polyglot-community"
 DEFAULT_ITER_TIMEOUT_S = 1200
+_EVAL_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -67,7 +69,8 @@ SLICE_18: tuple[PolyExercise, ...] = (
 )
 
 
-HARD_24: tuple[PolyExercise, ...] = SLICE_18 + (
+HARD_24: tuple[PolyExercise, ...] = (
+    *SLICE_18,
     PolyExercise("go", "forth"),
     PolyExercise("go", "poker"),
     PolyExercise("go", "zebra-puzzle"),
@@ -78,13 +81,14 @@ HARD_24: tuple[PolyExercise, ...] = SLICE_18 + (
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def resolve_pi_bin() -> str:
     bins = sorted(glob.glob("/nix/store/*-pi-1.10.0/bin"))
     if not bins:
-        raise RuntimeError("pi-1.10.0 not found in /nix/store")
+        msg = "pi-1.10.0 not found in /nix/store"
+        raise RuntimeError(msg)
     return bins[-1]
 
 
@@ -93,7 +97,8 @@ def resolve_go_bin() -> str:
         p for p in glob.glob("/nix/store/*-go-1.*/bin") if os.path.isfile(f"{p}/go")
     )
     if not bins:
-        raise RuntimeError("go not found in /nix/store")
+        msg = "go not found in /nix/store"
+        raise RuntimeError(msg)
     return bins[-1]
 
 
@@ -116,43 +121,51 @@ def resolve_polyglot_src() -> Path:
     return Path(out)
 
 
-def discover_full_offline(poly_src: Path) -> list[PolyExercise]:
+def _discover_rust_offline(poly_src: Path) -> list[PolyExercise]:
     exercises: list[PolyExercise] = []
-    # Rust: zero-dep offline crates (27)
     for d in sorted((poly_src / "rust" / "exercises" / "practice").iterdir()):
         if not d.is_dir():
             continue
         ct = (d / "Cargo.toml").read_text(encoding="utf-8")
-        secs = re.split(r"^\[", ct, flags=re.M)
+        secs = re.split(r"^\[", ct, flags=re.MULTILINE)
         deps = ""
         for sec in secs:
-            if sec.startswith("dependencies]") or sec.startswith("dev-dependencies]"):
+            if sec.startswith(("dependencies]", "dev-dependencies]")):
                 deps += "\n".join(
-                    l.strip()
-                    for l in sec.splitlines()[1:]
-                    if l.strip() and not l.strip().startswith("#")
+                    line.strip()
+                    for line in sec.splitlines()[1:]
+                    if line.strip() and not line.strip().startswith("#")
                 )
         if not deps.strip():
             exercises.append(PolyExercise("rust", d.name))
-    # Python: all 34 (stdlib unittest)
-    for d in sorted((poly_src / "python" / "exercises" / "practice").iterdir()):
-        if d.is_dir():
-            exercises.append(PolyExercise("python", d.name))
-    # C++: all 26 (cmake + g++ + vendored catch.hpp)
-    for d in sorted((poly_src / "cpp" / "exercises" / "practice").iterdir()):
-        if d.is_dir():
-            exercises.append(PolyExercise("cpp", d.name))
-    # Go: all 39 zero-dep stdlib exercises
+    return exercises
+
+
+def _discover_go_offline(poly_src: Path) -> list[PolyExercise]:
+    exercises: list[PolyExercise] = []
     for d in sorted((poly_src / "go" / "exercises" / "practice").iterdir()):
         if not d.is_dir():
             continue
-        gm = (
-            (d / "go.mod").read_text(encoding="utf-8")
-            if (d / "go.mod").exists()
-            else ""
-        )
+        gm = (d / "go.mod").read_text(encoding="utf-8") if (d / "go.mod").exists() else ""
         if "require " not in gm and "require(" not in gm:
             exercises.append(PolyExercise("go", d.name))
+    return exercises
+
+
+def discover_full_offline(poly_src: Path) -> list[PolyExercise]:
+    exercises: list[PolyExercise] = []
+    exercises.extend(_discover_rust_offline(poly_src))
+    exercises.extend(
+        PolyExercise("python", d.name)
+        for d in sorted((poly_src / "python" / "exercises" / "practice").iterdir())
+        if d.is_dir()
+    )
+    exercises.extend(
+        PolyExercise("cpp", d.name)
+        for d in sorted((poly_src / "cpp" / "exercises" / "practice").iterdir())
+        if d.is_dir()
+    )
+    exercises.extend(_discover_go_offline(poly_src))
     return exercises
 
 
@@ -171,7 +184,7 @@ def seed_exercise(poly_src: Path, ex: PolyExercise, ws: Path) -> str:
         ),
     )
     for root, _, files in os.walk(ws):
-        os.chmod(root, 0o755)
+        os.chmod(root, 0o700)
         for f in files:
             os.chmod(Path(root) / f, 0o644)
 
@@ -234,7 +247,7 @@ def apply_reference_solution(poly_src: Path, ex: PolyExercise, ws: Path) -> list
 
 
 def run_eval(
-    ex: PolyExercise, ws: Path, timeout: int = 180
+    ex: PolyExercise, ws: Path, timeout: int = 180,
 ) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     if ex.lang == "rust":
@@ -261,8 +274,8 @@ def run_eval(
         run_env = env
     elif ex.lang == "go":
         env["PATH"] = f"{resolve_go_bin()}:{env.get('PATH', '')}"
-        env["GOPATH"] = "/tmp/opencode/gopath"
-        env["GOCACHE"] = "/tmp/opencode/gocache"
+        env["GOPATH"] = str(_OPENCODE_TMP / "gopath")
+        env["GOCACHE"] = str(_OPENCODE_TMP / "gocache")
         argv = ["bash", "-c", f'cd "{ws}" && go test -v ./...']
         run_env = env
     else:
@@ -288,7 +301,7 @@ def parse_test_results(lang: str, output: str, exit_code: int) -> dict[str, obje
     found = False
     if lang == "rust":
         for match in re.finditer(
-            r"test result: \w+\. (\d+) passed; (\d+) failed;", output
+            r"test result: \w+\. (\d+) passed; (\d+) failed;", output,
         ):
             passed += int(match.group(1))
             failed += int(match.group(2))
@@ -321,7 +334,7 @@ def parse_test_results(lang: str, output: str, exit_code: int) -> dict[str, obje
             found = True
         else:
             match = re.search(
-                r"All tests passed \((\d+) assertions in (\d+) test cases\)", output
+                r"All tests passed \((\d+) assertions in (\d+) test cases\)", output,
             )
             if match:
                 passed = int(match.group(2))
@@ -378,7 +391,7 @@ def classify_iteration(
 
 
 def apply_expected_count(
-    result: dict[str, object], expected_count: int | None
+    result: dict[str, object], expected_count: int | None,
 ) -> dict[str, object]:
     if expected_count is None:
         return result
@@ -387,19 +400,18 @@ def apply_expected_count(
         result["pass"] = False
         return result
     counts = result["counts"]
-    assert isinstance(counts, dict)
+    if not isinstance(counts, dict):
+        msg = "expected counts to be a dict"
+        raise TypeError(msg)
     eval_rc = int(result.get("eval_rc") or 0)
-    if not bool(counts["parsed"]) and eval_rc == 0:
-        result["outcome"] = "infrastructure_failure"
-        result["pass"] = False
-    elif bool(counts["parsed"]) and int(counts["total"]) != int(expected_count):
+    if (not bool(counts["parsed"]) and eval_rc == 0) or (bool(counts["parsed"]) and int(counts["total"]) != int(expected_count)):
         result["outcome"] = "infrastructure_failure"
         result["pass"] = False
     return result
 
 
 def validate_expected_manifest(
-    selected: list[PolyExercise], expected_counts: dict[str, int]
+    selected: list[PolyExercise], expected_counts: dict[str, int],
 ) -> list[str]:
     errors: list[str] = []
     for exercise in selected:
@@ -409,6 +421,94 @@ def validate_expected_manifest(
         elif count <= 0:
             errors.append(f"non-positive expected count for {exercise.id}: {count}")
     return errors
+
+
+def _load_cached_polyglot(
+    run_out: Path,
+    ex: PolyExercise,
+    model: str,
+    expected_count: int | None,
+) -> dict | None:
+    if not (run_out / "eval.json").exists():
+        return None
+    cached = json.loads((run_out / "eval.json").read_text(encoding="utf-8"))
+    profile = cached.get("score_profile")
+    compatible = (
+        cached.get("task") == ex.id
+        and cached.get("model") == model
+        and cached.get("eval_version") == _EVAL_VERSION
+        and isinstance(profile, dict)
+        and profile.get("schema_version") == scoring.SCHEMA_VERSION
+        and cached.get("execution_mode")
+        == os.environ.get("BENCH_EXECUTION_MODE", "unrecorded")
+        and cached.get("expected_test_count") == expected_count
+    )
+    if compatible:
+        return cached
+    stale = run_out / "eval.stale.json"
+    os.replace(run_out / "eval.json", stale)
+    print(
+        f"polyglot {ex.id}: ignoring incompatible cached eval.json "
+        f"(moved to {stale.name})",
+        flush=True,
+    )
+    return None
+
+
+def _build_polyglot_launch_argv(
+    ex: PolyExercise,
+    *,
+    pfile: Path,
+    iter_dir: Path,
+    base_url: str,
+    model: str,
+    ws: Path,
+    max_turns: int,
+    iter_timeout: int,
+) -> list[str]:
+    base_argv = [
+        str(LAUNCH_SCRIPT),
+        "--task",
+        str(pfile),
+        "--out",
+        str(iter_dir),
+        "--base-url",
+        base_url,
+        "--model",
+        model,
+        "--tools",
+        "read,write,edit,bash",
+        "--workspace",
+        str(ws),
+        "--max-turns",
+        str(max_turns),
+        "--timeout",
+        str(iter_timeout),
+        "--max-tokens",
+        "32768",
+    ]
+    if ex.lang == "go":
+        return ["python3", *base_argv]
+    shell_name = (
+        "bench-rust"
+        if ex.lang == "rust"
+        else ("bench-python" if ex.lang == "python" else "bench-external")
+    )
+    return ["nix", "develop", f".#{shell_name}", "--command", "python3", *base_argv]
+
+
+def _snapshot_orig_tests(ws: Path, lang: str) -> dict[str, bytes]:
+    test_globs = {
+        "rust": ("tests/*.rs",),
+        "python": ("*_test.py",),
+        "go": ("*_test.go",),
+    }.get(lang, ("*_test.cpp", "test/*"))
+    return {
+        str(tp.relative_to(ws)): tp.read_bytes()
+        for g in test_globs
+        for tp in ws.glob(g)
+        if tp.is_file()
+    }
 
 
 def run_one(
@@ -422,28 +522,8 @@ def run_one(
     iter_timeout: int = DEFAULT_ITER_TIMEOUT_S,
     expected_count: int | None = None,
 ) -> dict:
-    if (run_out / "eval.json").exists():
-        cached = json.loads((run_out / "eval.json").read_text(encoding="utf-8"))
-        profile = cached.get("score_profile")
-        compatible = (
-            cached.get("task") == ex.id
-            and cached.get("model") == model
-            and cached.get("eval_version") == 2
-            and isinstance(profile, dict)
-            and profile.get("schema_version") == scoring.SCHEMA_VERSION
-            and cached.get("execution_mode")
-            == os.environ.get("BENCH_EXECUTION_MODE", "unrecorded")
-            and cached.get("expected_test_count") == expected_count
-        )
-        if compatible:
-            return cached
-        stale = run_out / "eval.stale.json"
-        os.replace(run_out / "eval.json", stale)
-        print(
-            f"polyglot {ex.id}: ignoring incompatible cached eval.json "
-            f"(moved to {stale.name})",
-            flush=True,
-        )
+    if (cached := _load_cached_polyglot(run_out, ex, model, expected_count)) is not None:
+        return cached
     TMP_BASE.mkdir(parents=True, exist_ok=True)
     run_out.mkdir(parents=True, exist_ok=True, mode=0o700)
     pi_bin = resolve_pi_bin()
@@ -451,8 +531,8 @@ def run_one(
     env["PATH"] = f"{pi_bin}:{env.get('PATH', '')}"
     if ex.lang == "go":
         env["PATH"] = f"{resolve_go_bin()}:{env['PATH']}"
-        env["GOPATH"] = "/tmp/opencode/gopath"
-        env["GOCACHE"] = "/tmp/opencode/gocache"
+        env["GOPATH"] = str(_OPENCODE_TMP / "gopath")
+        env["GOCACHE"] = str(_OPENCODE_TMP / "gocache")
 
     history = []
     tot_elapsed = tot_reqs = tot_tc = tot_err = tot_in = tot_out = tot_cr = tot_cw = 0
@@ -467,20 +547,7 @@ def run_one(
     with tempfile.TemporaryDirectory(dir=TMP_BASE, prefix=f"poly-{ex.id}-") as tmp:
         ws = Path(tmp) / ex.slug
         base_prompt = seed_exercise(poly_src, ex, ws)
-        test_globs = (
-            ("tests/*.rs",)
-            if ex.lang == "rust"
-            else (
-                ("*_test.py",)
-                if ex.lang == "python"
-                else (("*_test.go",) if ex.lang == "go" else ("*_test.cpp", "test/*"))
-            )
-        )
-        orig_tests: dict[str, bytes] = {}
-        for g in test_globs:
-            for tp in ws.glob(g):
-                if tp.is_file():
-                    orig_tests[str(tp.relative_to(ws))] = tp.read_bytes()
+        orig_tests = _snapshot_orig_tests(ws, ex.lang)
 
         feedback = ""
         for it in range(1, max_iters + 1):
@@ -495,63 +562,18 @@ def run_one(
                 f"# {ex.id}\n\nDimension: polyglot-{ex.lang}\n## Candidate\n\n{prompt_body}\n\n## Grading\n\n1. Auto.\n2. Auto.\n3. Auto.\n4. Auto.\n",
                 encoding="utf-8",
             )
-            if ex.lang == "go":
-                argv = [
-                    "python3",
-                    str(LAUNCH_SCRIPT),
-                    "--task",
-                    str(pfile),
-                    "--out",
-                    str(iter_dir),
-                    "--base-url",
-                    base_url,
-                    "--model",
-                    model,
-                    "--tools",
-                    "read,write,edit,bash",
-                    "--workspace",
-                    str(ws),
-                    "--max-turns",
-                    str(max_turns),
-                    "--timeout",
-                    str(iter_timeout),
-                    "--max-tokens",
-                    "32768",
-                ]
-            else:
-                shell_name = (
-                    "bench-rust"
-                    if ex.lang == "rust"
-                    else ("bench-python" if ex.lang == "python" else "bench-external")
-                )
-                argv = [
-                    "nix",
-                    "develop",
-                    f".#{shell_name}",
-                    "--command",
-                    "python3",
-                    str(LAUNCH_SCRIPT),
-                    "--task",
-                    str(pfile),
-                    "--out",
-                    str(iter_dir),
-                    "--base-url",
-                    base_url,
-                    "--model",
-                    model,
-                    "--tools",
-                    "read,write,edit,bash",
-                    "--workspace",
-                    str(ws),
-                    "--max-turns",
-                    str(max_turns),
-                    "--timeout",
-                    str(iter_timeout),
-                    "--max-tokens",
-                    "32768",
-                ]
+            argv = _build_polyglot_launch_argv(
+                ex,
+                pfile=pfile,
+                iter_dir=iter_dir,
+                base_url=base_url,
+                model=model,
+                ws=ws,
+                max_turns=max_turns,
+                iter_timeout=iter_timeout,
+            )
             rc = subprocess.run(
-                argv, cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL, check=False
+                argv, cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL, check=False,
             ).returncode
             md = (
                 json.loads((iter_dir / "metadata.json").read_text(encoding="utf-8"))
@@ -606,7 +628,7 @@ def run_one(
                     "credit": round(int(counts["passed"]) / int(counts["total"]), 4)
                     if int(counts["total"]) > 0
                     else 0.0,
-                }
+                },
             }
             profile_iterations.append(
                 {
@@ -617,7 +639,7 @@ def run_one(
                     "pass": ok,
                     "elapsed_ms": iter_wall_ms,
                     "cumulative_elapsed_ms": cumulative_wall_ms,
-                }
+                },
             )
             history.append(
                 {
@@ -640,7 +662,7 @@ def run_one(
                     "launch_status": launch_status,
                     "stop_reason": stop_reason,
                     "timeout_s": iter_timeout,
-                }
+                },
             )
             print(
                 f"polyglot {ex.id:34s} iter {it}/{max_iters}: pass={ok} turns={md.get('turns', 0)} {int(md.get('elapsed_ms') or 0) / 1000:.1f}s status={launch_status}",
@@ -678,7 +700,7 @@ def run_one(
         "iteration_timeout_s": iter_timeout,
     }
     (run_out / "metadata.json").write_text(
-        json.dumps(agg_md, indent=2) + "\n", encoding="utf-8"
+        json.dumps(agg_md, indent=2) + "\n", encoding="utf-8",
     )
     rec = {
         "task": ex.id,
@@ -728,9 +750,69 @@ def run_one(
     )
     scoring.add_profile_fields(rec, profile)
     (run_out / "eval.json").write_text(
-        json.dumps(rec, indent=2) + "\n", encoding="utf-8"
+        json.dumps(rec, indent=2) + "\n", encoding="utf-8",
     )
     return rec
+
+
+def _verify_polyglot_seeds(poly_src: Path, selected: list[PolyExercise]) -> int:
+    TMP_BASE.mkdir(parents=True, exist_ok=True)
+    bad = 0
+    unverified = 0
+    verified = 0
+    for e in selected:
+        with tempfile.TemporaryDirectory(
+            dir=TMP_BASE, prefix=f"verify-seed-{e.id}-",
+        ) as tmp:
+            ws = Path(tmp) / e.slug
+            seed_exercise(poly_src, e, ws)
+            seed_res = run_eval(e, ws, timeout=180)
+        with tempfile.TemporaryDirectory(
+            dir=TMP_BASE, prefix=f"verify-ref-{e.id}-",
+        ) as tmp:
+            ws = Path(tmp) / e.slug
+            seed_exercise(poly_src, e, ws)
+            copied = apply_reference_solution(poly_src, e, ws)
+            if not copied:
+                unverified += 1
+                print(f"UNVERIFIED {e.id:34s} no reference solution")
+                continue
+            ref_res = run_eval(e, ws, timeout=180)
+        if seed_res.returncode == 0 or ref_res.returncode != 0:
+            bad += 1
+            print(
+                f"BAD  {e.id:34s} seed_exit={seed_res.returncode} "
+                f"reference_exit={ref_res.returncode}",
+            )
+        else:
+            verified += 1
+            print(f"OK   {e.id:34s} seed_fail reference_pass")
+    print(
+        f"Verified {verified}/{len(selected)} exercises; "
+        f"bad={bad} unverified={unverified}",
+    )
+    return 0 if bad == 0 and unverified == 0 else 1
+
+
+def _load_expected_counts(
+    manifest_path: Path | None,
+    selected: list[PolyExercise],
+) -> dict[str, int] | None:
+    expected_counts: dict[str, int] = {}
+    if not manifest_path:
+        return expected_counts
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for eid, info in (manifest.get("reference_counts") or {}).items():
+        if isinstance(info, dict) and isinstance(info.get("count"), int):
+            expected_counts[str(eid)] = int(info["count"])
+    manifest_errors = validate_expected_manifest(selected, expected_counts)
+    if manifest_errors:
+        print(
+            "expected manifest invalid: " + "; ".join(manifest_errors),
+            file=sys.stderr,
+        )
+        return None
+    return expected_counts
 
 
 def main() -> int:
@@ -767,56 +849,13 @@ def main() -> int:
         print(f"Total exercises: {len(selected)} -> {by_lang}")
         return 0
     if args.verify_seeds:
-        TMP_BASE.mkdir(parents=True, exist_ok=True)
-        bad = 0
-        unverified = 0
-        verified = 0
-        for e in selected:
-            with tempfile.TemporaryDirectory(
-                dir=TMP_BASE, prefix=f"verify-seed-{e.id}-"
-            ) as tmp:
-                ws = Path(tmp) / e.slug
-                seed_exercise(poly_src, e, ws)
-                seed_res = run_eval(e, ws, timeout=180)
-            with tempfile.TemporaryDirectory(
-                dir=TMP_BASE, prefix=f"verify-ref-{e.id}-"
-            ) as tmp:
-                ws = Path(tmp) / e.slug
-                seed_exercise(poly_src, e, ws)
-                copied = apply_reference_solution(poly_src, e, ws)
-                if not copied:
-                    unverified += 1
-                    print(f"UNVERIFIED {e.id:34s} no reference solution")
-                    continue
-                ref_res = run_eval(e, ws, timeout=180)
-            if seed_res.returncode == 0 or ref_res.returncode != 0:
-                bad += 1
-                print(
-                    f"BAD  {e.id:34s} seed_exit={seed_res.returncode} "
-                    f"reference_exit={ref_res.returncode}"
-                )
-            else:
-                verified += 1
-                print(f"OK   {e.id:34s} seed_fail reference_pass")
-        print(
-            f"Verified {verified}/{len(selected)} exercises; "
-            f"bad={bad} unverified={unverified}"
-        )
-        return 0 if bad == 0 and unverified == 0 else 1
-    assert args.out and args.base_url and args.model
-    expected_counts: dict[str, int] = {}
-    if args.expected_manifest:
-        manifest = json.loads(args.expected_manifest.read_text(encoding="utf-8"))
-        for eid, info in (manifest.get("reference_counts") or {}).items():
-            if isinstance(info, dict) and isinstance(info.get("count"), int):
-                expected_counts[str(eid)] = int(info["count"])
-        manifest_errors = validate_expected_manifest(selected, expected_counts)
-        if manifest_errors:
-            print(
-                "expected manifest invalid: " + "; ".join(manifest_errors),
-                file=sys.stderr,
-            )
-            return 2
+        return _verify_polyglot_seeds(poly_src, selected)
+    if not (args.out and args.base_url and args.model):
+        msg = "--out, --base-url, and --model are required unless --list or --verify-seeds is set"
+        raise SystemExit(msg)
+    expected_counts = _load_expected_counts(args.expected_manifest, selected)
+    if expected_counts is None:
+        return 2
 
     def expected_for(exercise: PolyExercise) -> int | None:
         return expected_counts.get(exercise.id) if args.expected_manifest else None
@@ -836,7 +875,7 @@ def main() -> int:
             )
     else:
         with concurrent.futures.ThreadPoolExecutor(
-            max_workers=args.parallel
+            max_workers=args.parallel,
         ) as ex_pool:
             futs = [
                 ex_pool.submit(

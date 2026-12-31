@@ -12,6 +12,7 @@ from http import HTTPStatus
 from urllib import parse
 
 import relay
+from suites import long_context
 
 _UP_TOK, _WK_TOK = "admin-tok", "worker-tok"
 class _DropStream(io.BytesIO):
@@ -168,3 +169,86 @@ class RelayUnitTests(unittest.TestCase):
         ) as r_overlap:
             status_overlap, _ = _req(r_overlap.root_url + "/admin/fleet", _WK_TOK)
             self.assertEqual(status_overlap, HTTPStatus.SERVICE_UNAVAILABLE)
+
+    def test_fleet_guard_exposes_scoped_cards_and_load_counters_for_long_context(self) -> None:
+        gb = 1024**3
+        payload = {
+            "models": [
+                {
+                    "id": "nemochonk-nano-95b-a7b",
+                    "state": "resident",
+                    "tp": 2,
+                    "file": "nemo.rad",
+                    "cards": [0, 1],
+                    "in_flight": 1,
+                    "waiting": 0,
+                    "pinned": True,
+                    "loads": 3,
+                    "unloads": 1,
+                    "parks": 0,
+                },
+                {
+                    "id": "bench-tp2",
+                    "state": "resident",
+                    "tp": 2,
+                    "file": "bench.rad",
+                    "cards": [2, 3],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": False,
+                    "loads": 2,
+                    "unloads": 1,
+                    "parks": 0,
+                },
+            ],
+            "cards": [
+                {"card": 0, "free_bytes": 12 * gb, "vram_free_gb": 12.0, "queues": 1, "secret": "drop"},
+                {"card": 1, "free_bytes": 14 * gb, "vram_free_gb": 14.0, "queues": 0},
+                {"card": 2, "free_bytes": 44 * gb, "vram_free_gb": 44.0, "vram_total_gb": 96.0, "vram_used_gb": 52.0, "queues": 0, "secret": "drop"},
+                {"card": 3, "free_bytes": 40 * gb, "queues": True, "vram_free_gb": float("nan")},
+            ],
+        }
+        body = json.dumps(payload, allow_nan=True).replace("NaN", "null").encode()
+
+        class _FleetUp(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_a: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), _FleetUp)
+        (t := threading.Thread(target=srv.serve_forever, daemon=True)).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), t.join(timeout=2)))
+        up_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+
+        with relay.ScopedRelay(
+            relay.RelayConfig(
+                up_url,
+                _UP_TOK,
+                "bench-tp2",
+                _WK_TOK,
+                expose_fleet_guard=True,
+                expected_models=("bench-tp2",),
+                allow_resident=("nemochonk-nano-95b-a7b",),
+            ),
+        ) as r:
+            status, raw = _req(r.root_url + "/admin/fleet", _WK_TOK)
+            self.assertEqual(status, HTTPStatus.OK)
+            doc = json.loads(raw)
+            self.assertEqual([c["card"] for c in doc["cards"]], [2, 3])
+            self.assertNotIn("secret", doc["cards"][0])
+            self.assertNotIn("queues", doc["cards"][1])
+            self.assertEqual(doc["models"][0]["loads"], 2)
+            self.assertEqual(doc["models"][0]["unloads"], 1)
+            self.assertEqual(doc["models"][0]["parks"], 0)
+
+            snap = long_context.get_radiance_fleet_snapshot(r.root_url, _WK_TOK, "bench-tp2")
+            self.assertIsNotNone(snap)
+            if snap is not None:
+                self.assertEqual(snap["min_free_gb"], 40.0)
+                self.assertEqual(sorted(snap["card_free_gb"]), ["2", "3"])
+                self.assertEqual(snap["busy_other_models"], [])

@@ -70,6 +70,35 @@ def has_tp_schema(models: Mapping[str, Mapping[str, object]]) -> bool:
     return any(isinstance(tp := info.get("tp"), int) and not isinstance(tp, bool) and tp > 0 for info in models.values())
 def is_virtual_alias(info: Mapping[str, object], cards: list[int], *, has_tp_schema: bool) -> bool:
     return has_tp_schema and info.get("tp") is None and not info.get("file") and not cards
+_CARD_NUM_FIELDS = ("free_bytes", "vram_free_gb", "vram_total_gb", "vram_used_gb", "queues")
+
+
+def _sanitize_cards(doc: object, exp_cards: set[int]) -> list[dict[str, object]]:
+    raw = doc.get("cards") if isinstance(doc, dict) else None
+    if not isinstance(raw, list):
+        raw = doc.get("gpus") if isinstance(doc, dict) else None
+    if not isinstance(raw, list) or not exp_cards:
+        return []
+    out: list[dict[str, object]] = []
+    for idx, item in enumerate(raw):
+        if not isinstance(item, dict):
+            continue
+        raw_cid = next((item[k] for k in ("card", "index", "id") if item.get(k) is not None), idx)
+        try:
+            cid = _nn(raw_cid)
+        except RelayError:
+            continue
+        if cid not in exp_cards:
+            continue
+        row: dict[str, object] = {"card": cid}
+        for key in _CARD_NUM_FIELDS:
+            val = item.get(key)
+            if not isinstance(val, bool) and isinstance(val, (int, float)) and math.isfinite(float(val)):
+                row[key] = val
+        out.append(row)
+    return out
+
+
 def _sanitize_fleet(
     doc: object,
     expected: tuple[str, ...],
@@ -96,7 +125,23 @@ def _sanitize_fleet(
     allow_cards = {cid for m in allow_set if m in parsed for cid in parsed[m][0]}
     if (allow_cards and any(not parsed[m][0] for m in expected)) or (exp_cards & allow_cards):
         _fail("fleet_invariant_failed")
-    return {"models": [{"id": m, "state": by_id[m].get("state"), "tp": by_id[m].get("tp"), "cards": parsed[m][0], "in_flight": parsed[m][1], "waiting": parsed[m][2]} for m in expected]}
+    return {
+        "models": [
+            {
+                "id": m,
+                "state": by_id[m].get("state"),
+                "tp": by_id[m].get("tp"),
+                "cards": parsed[m][0],
+                "in_flight": parsed[m][1],
+                "waiting": parsed[m][2],
+                "loads": None if by_id[m].get("loads") is None else _nn(by_id[m].get("loads")),
+                "unloads": None if by_id[m].get("unloads") is None else _nn(by_id[m].get("unloads")),
+                "parks": None if by_id[m].get("parks") is None else _nn(by_id[m].get("parks")),
+            }
+            for m in expected
+        ],
+        "cards": _sanitize_cards(doc, exp_cards),
+    }
 class _ThreadingServer(socketserver.ThreadingMixIn, server.HTTPServer):
     daemon_threads, allow_reuse_address = True, True
     relay: ScopedRelay

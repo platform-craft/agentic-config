@@ -28,12 +28,15 @@ if TYPE_CHECKING:
 try:
     from .suites import scoring
 except ImportError:
-    from suites import scoring  # type: ignore
+    from suites import scoring
 
 PM_SUITES = frozenset({"workbench", "qmsum", "qmsum-meeting", "pm_meeting"})
 DEFAULT_VM_QUERY, DEFAULT_KWH_PRICE, DEFAULT_CURRENCY = 'tapo_power_watts{device="AI-Server"}', 0.18, "EUR"
 _MAX_VM_BYTES, _SEC_PER_HR, _W_PER_KW, _HTTP_OK, _PAIR_LEN, _POWER_TOLERANCE_S, _POWER_MAX_GAP_S = 1024 * 1024, 3600.0, 1000.0, 200, 2, 120.0, 600.0
 _PLANNED_LEN_6 = 6
+_PLANNED_LEN_5 = 5
+_PLANNED_LEN_4 = 4
+_PLANNED_LEN_3 = 3
 
 
 class _Opener(Protocol):
@@ -361,6 +364,160 @@ def classify_suite(doc: dict[str, Any], profile: dict[str, Any], path: Path) -> 
     return task_kind
 
 
+def _collect_packed_runs(
+    records: list[tuple[Path, dict[str, Any]]],
+) -> dict[tuple[str, str], list[tuple[str, float, float]]]:
+    packed_by_run: dict[tuple[str, str], list[tuple[str, float, float]]] = {}
+    for _path, doc in records:
+        if str(doc.get("execution_mode") or "unrecorded") != "packed":
+            continue
+        t0, t1 = _parse_utc_ts(doc.get("started_utc")), _parse_utc_ts(doc.get("finished_utc"))
+        if t0 is not None and t1 is not None and t1 > t0:
+            run_key = (str(doc.get("host") or "unrecorded"), str(doc.get("run_id") or "unrecorded"))
+            packed_by_run.setdefault(run_key, []).append((str(doc.get("model") or "unknown"), t0, t1))
+    return packed_by_run
+
+
+def _resolve_record_energy(
+    doc: dict[str, Any],
+    *,
+    model: str,
+    host: str,
+    execution_mode: str,
+    run_id: str,
+    host_lookups: dict[str, Callable[[str | None, str | None], float | None]],
+    default_lookup: Callable[[str | None, str | None], float | None] | None,
+    host_filter: str | None,
+    packed_by_run: dict[tuple[str, str], list[tuple[str, float, float]]],
+) -> float | None:
+    t_wh = _num(doc.get("energy_wh"))
+    model_lookup = host_lookups.get(f"{host}/{model}") or host_lookups.get(model)
+    shared_lookup = host_lookups.get(host) or (
+        default_lookup if (host_filter is None or host == host_filter) else None
+    )
+    rec_lookup = model_lookup or shared_lookup
+    if t_wh is None and rec_lookup is not None:
+        t_wh = _num(rec_lookup(doc.get("started_utc"), doc.get("finished_utc")))
+        if t_wh is not None and execution_mode == "packed" and model_lookup is None:
+            t0, t1 = _parse_utc_ts(doc.get("started_utc")), _parse_utc_ts(doc.get("finished_utc"))
+            overlapping = (
+                {m for m, s, e in packed_by_run.get((host, run_id), ()) if s < t1 and e > t0}
+                if t0 is not None and t1 is not None and t1 > t0
+                else set()
+            )
+            t_wh = round(t_wh / max(1, len(overlapping)), 4)
+    return t_wh
+
+
+def _append_iteration_points(
+    points: list[dict[str, Any]],
+    *,
+    path: Path,
+    doc: dict[str, Any],
+    profile: dict[str, Any],
+    key: tuple[str, str, str, str, str, str],
+    workflow: str,
+    iters: list[dict[str, Any]],
+    imetas: dict[int, dict[str, Any]],
+    t_tok: int | None,
+    t_trn: int | None,
+    t_usd: float | None,
+    t_wh: float | None,
+    kwh_price: float,
+    currency: str,
+) -> None:
+    model, mode, suite, host, execution_mode, server_version = key
+    c_tok = c_trn = c_usd = None
+    for iteration in iters:
+        is_final, ino = bool(iteration.get("is_final")), int(v) if (v := _num(iteration.get("iter"))) is not None else None
+        if im := (imetas.get(ino) if ino is not None else None):
+            c_tok = (c_tok or 0) + int(v) if (v := _num(im.get("total_tokens"))) is not None else c_tok
+            c_trn = (c_trn or 0) + int(v) if (v := _num(im.get("turns"))) is not None else c_trn
+            c_usd = round((c_usd or 0.0) + v, 6) if (v := _num(im.get("cost_usd"))) is not None else c_usd
+        p_usd, p_wh = (c_usd if c_usd is not None else (t_usd if is_final else None)), (t_wh if is_final else None)
+        p_cost, p_curr = _resolve_cost(p_usd, p_wh, kwh_price, currency)
+        points.append(
+            {
+                "model": model,
+                "mode": mode,
+                "suite": suite,
+                "kind": suite,
+                "workflow": workflow,
+                "host": host,
+                "execution_mode": execution_mode,
+                "server_version": server_version,
+                "run_id": doc.get("run_id") or "unrecorded",
+                "task": profile.get("task"),
+                "iteration": iteration.get("iter"),
+                "x_seconds": iteration.get("cumulative_elapsed_s"),
+                "y_score": iteration.get("acceptance"),
+                "timing_valid": bool(iteration.get("timing_valid", False)),
+                "outcome": iteration.get("outcome"),
+                "pass": bool(iteration.get("pass")),
+                "integrity_ok": iteration.get("integrity_ok"),
+                "is_final": is_final,
+                "right_censored": bool(profile.get("right_censored")),
+                "valid": bool(profile.get("valid")),
+                "fixture_version": doc.get("fixture_version"),
+                "prompt_sha256": doc.get("prompt_sha256"),
+                "total_tokens": c_tok if c_tok is not None else (t_tok if is_final else None),
+                "turns": c_trn if c_trn is not None else (t_trn if is_final else None),
+                "energy_wh": p_wh,
+                "cost_usd": p_usd,
+                "cost": p_cost,
+                "cost_currency": p_curr,
+                "evidence": str(path),
+            },
+        )
+
+
+def _seed_planned_groups(
+    groups: dict[tuple[str, str, str, str, str, str], list[dict[str, Any]]],
+    planned: dict[tuple[str, ...], int] | None,
+) -> None:
+    existing_prefixes = {gkey[:_PLANNED_LEN_5] for gkey in groups}
+    for planned_key in sorted(planned or {}):
+        if len(planned_key) == _PLANNED_LEN_6:
+            gkey = (
+                planned_key[0],
+                planned_key[1],
+                planned_key[2],
+                planned_key[3],
+                planned_key[4],
+                planned_key[5],
+            )
+            groups.setdefault(gkey, [])
+            continue
+        if len(planned_key) == _PLANNED_LEN_5:
+            prefix = (
+                planned_key[0],
+                planned_key[1],
+                planned_key[2],
+                planned_key[3],
+                planned_key[4],
+            )
+        elif len(planned_key) == _PLANNED_LEN_4:
+            prefix = (
+                planned_key[0],
+                planned_key[1],
+                planned_key[2],
+                planned_key[3],
+                "unrecorded",
+            )
+        elif len(planned_key) == _PLANNED_LEN_3:
+            prefix = (
+                planned_key[0],
+                planned_key[1],
+                planned_key[2],
+                "unrecorded",
+                "unrecorded",
+            )
+        else:
+            continue
+        if prefix not in existing_prefixes:
+            groups.setdefault((*prefix, "unrecorded"), [])
+
+
 def summarize(
     records: list[tuple[Path, dict[str, Any]]],
     *,
@@ -386,15 +543,7 @@ def summarize(
         if h.strip()
     }
     host_filter = (power_host or "").strip() or None
-    packed_by_run: dict[tuple[str, str], list[tuple[str, float, float]]] = {}
-    if default_lookup is not None or host_lookups:
-        for _path, doc in records:
-            if str(doc.get("execution_mode") or "unrecorded") != "packed":
-                continue
-            t0, t1 = _parse_utc_ts(doc.get("started_utc")), _parse_utc_ts(doc.get("finished_utc"))
-            if t0 is not None and t1 is not None and t1 > t0:
-                run_key = (str(doc.get("host") or "unrecorded"), str(doc.get("run_id") or "unrecorded"))
-                packed_by_run.setdefault(run_key, []).append((str(doc.get("model") or "unknown"), t0, t1))
+    packed_by_run = _collect_packed_runs(records) if (default_lookup is not None or host_lookups) else {}
     for path, doc in records:
         profile = dict(doc["score_profile"])
         profile["task"] = doc.get("task") or path.parent.name
@@ -422,104 +571,38 @@ def summarize(
         )
         iters, imetas = [it for it in (profile.get("iterations") or []) if isinstance(it, dict)], _read_iter_metas(path)
         t_tok, t_trn = (int(v) if (v := _num(doc.get(k))) is not None else None for k in ("total_tokens", "turns"))
-        t_usd, t_wh = _num(doc.get("cost_usd")), _num(doc.get("energy_wh"))
-        model_lookup = host_lookups.get(f"{host}/{key[0]}") or host_lookups.get(key[0])
-        shared_lookup = host_lookups.get(host) or (
-            default_lookup if (host_filter is None or host == host_filter) else None
+        t_usd = _num(doc.get("cost_usd"))
+        t_wh = _resolve_record_energy(
+            doc,
+            model=model,
+            host=host,
+            execution_mode=execution_mode,
+            run_id=run_id,
+            host_lookups=host_lookups,
+            default_lookup=default_lookup,
+            host_filter=host_filter,
+            packed_by_run=packed_by_run,
         )
-        rec_lookup = model_lookup or shared_lookup
-        if t_wh is None and rec_lookup is not None:
-            t_wh = _num(rec_lookup(doc.get("started_utc"), doc.get("finished_utc")))
-            if t_wh is not None and execution_mode == "packed" and model_lookup is None:
-                t0, t1 = _parse_utc_ts(doc.get("started_utc")), _parse_utc_ts(doc.get("finished_utc"))
-                overlapping = (
-                    {m for m, s, e in packed_by_run.get((host, run_id), ()) if s < t1 and e > t0}
-                    if t0 is not None and t1 is not None and t1 > t0
-                    else set()
-                )
-                t_wh = round(t_wh / max(1, len(overlapping)), 4)
         t_cost, t_curr = _resolve_cost(t_usd, t_wh, kwh_price, currency)
         profile.update(workflow=workflow, _iters=len(iters) or profile.get("attempt_count"), total_tokens=t_tok, turns=t_trn, energy_wh=t_wh, cost_usd=t_usd, cost=t_cost, cost_currency=t_curr)
         groups.setdefault(key, []).append(profile)
-        c_tok = c_trn = c_usd = None
-        for iteration in iters:
-            is_final, ino = bool(iteration.get("is_final")), int(v) if (v := _num(iteration.get("iter"))) is not None else None
-            if im := (imetas.get(ino) if ino is not None else None):
-                c_tok = (c_tok or 0) + int(v) if (v := _num(im.get("total_tokens"))) is not None else c_tok
-                c_trn = (c_trn or 0) + int(v) if (v := _num(im.get("turns"))) is not None else c_trn
-                c_usd = round((c_usd or 0.0) + v, 6) if (v := _num(im.get("cost_usd"))) is not None else c_usd
-            p_usd, p_wh = (c_usd if c_usd is not None else (t_usd if is_final else None)), (t_wh if is_final else None)
-            p_cost, p_curr = _resolve_cost(p_usd, p_wh, kwh_price, currency)
-            points.append(
-                {
-                    "model": key[0],
-                    "mode": key[1],
-                    "suite": suite,
-                    "kind": suite,
-                    "workflow": workflow,
-                    "host": host,
-                    "execution_mode": execution_mode,
-                    "server_version": server_version,
-                    "run_id": doc.get("run_id") or "unrecorded",
-                    "task": profile.get("task"),
-                    "iteration": iteration.get("iter"),
-                    "x_seconds": iteration.get("cumulative_elapsed_s"),
-                    "y_score": iteration.get("acceptance"),
-                    "timing_valid": bool(iteration.get("timing_valid", False)),
-                    "outcome": iteration.get("outcome"),
-                    "pass": bool(iteration.get("pass")),
-                    "integrity_ok": iteration.get("integrity_ok"),
-                    "is_final": is_final,
-                    "right_censored": bool(profile.get("right_censored")),
-                    "valid": bool(profile.get("valid")),
-                    "fixture_version": doc.get("fixture_version"),
-                    "prompt_sha256": doc.get("prompt_sha256"),
-                    "total_tokens": c_tok if c_tok is not None else (t_tok if is_final else None), "turns": c_trn if c_trn is not None else (t_trn if is_final else None),
-                    "energy_wh": p_wh, "cost_usd": p_usd, "cost": p_cost, "cost_currency": p_curr,
-                    "evidence": str(path),
-                }
-            )
-    existing_prefixes = {gkey[:5] for gkey in groups}
-    for planned_key, planned_count_value in sorted((planned or {}).items()):
-        if len(planned_key) == _PLANNED_LEN_6:
-            gkey = (
-                planned_key[0],
-                planned_key[1],
-                planned_key[2],
-                planned_key[3],
-                planned_key[4],
-                planned_key[5],
-            )
-            groups.setdefault(gkey, [])
-            continue
-        if len(planned_key) == 5:
-            prefix = (
-                planned_key[0],
-                planned_key[1],
-                planned_key[2],
-                planned_key[3],
-                planned_key[4],
-            )
-        elif len(planned_key) == 4:
-            prefix = (
-                planned_key[0],
-                planned_key[1],
-                planned_key[2],
-                planned_key[3],
-                "unrecorded",
-            )
-        elif len(planned_key) == 3:
-            prefix = (
-                planned_key[0],
-                planned_key[1],
-                planned_key[2],
-                "unrecorded",
-                "unrecorded",
-            )
-        else:
-            continue
-        if prefix not in existing_prefixes:
-            groups.setdefault((*prefix, "unrecorded"), [])
+        _append_iteration_points(
+            points,
+            path=path,
+            doc=doc,
+            profile=profile,
+            key=key,
+            workflow=workflow,
+            iters=iters,
+            imetas=imetas,
+            t_tok=t_tok,
+            t_trn=t_trn,
+            t_usd=t_usd,
+            t_wh=t_wh,
+            kwh_price=kwh_price,
+            currency=currency,
+        )
+    _seed_planned_groups(groups, planned)
     output = []
     for (model, mode, suite, host, execution_mode, server_version), profiles in sorted(groups.items()):
         planned_count = None
@@ -560,7 +643,7 @@ def summarize(
                         "energy_wh": profile.get("energy_wh"), "cost_usd": profile.get("cost_usd"), "cost": profile.get("cost"), "cost_currency": profile.get("cost_currency"),
                         "delivered_acceptance": profile.get("delivered_acceptance"),
                         "best_partial_acceptance": profile.get(
-                            "best_partial_acceptance"
+                            "best_partial_acceptance",
                         ),
                         "acceptance_at_1": profile.get("acceptance_at_1"),
                         "pass_at_1": profile.get("pass_at_1"),
@@ -575,10 +658,10 @@ def summarize(
                         "evidence": profile.get("evidence"),
                     }
                     for profile in sorted(
-                        profiles, key=lambda item: str(item.get("task") or "")
+                        profiles, key=lambda item: str(item.get("task") or ""),
                     )
                 ],
-            }
+            },
         )
     return {"groups": output, "points": points}
 
@@ -624,7 +707,7 @@ def main(argv: list[str] | None = None) -> int:
             f"flat_score={group['flat_score']} "
             f"strict_pass_rate={group['strict_pass_rate']} "
             f"valid={aggregate['valid_tasks']}/{aggregate['planned_tasks']} "
-            f"coverage={aggregate['coverage']}"
+            f"coverage={aggregate['coverage']}",
         )
         for task in group["tasks"]:
             print(
@@ -633,7 +716,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"best={task['best_partial_acceptance']} "
                 f"pass@N={task['pass_at_n']} "
                 f"repair_cycles={task['repair_cycles']} "
-                f"wall={task['delivery_time_s']}s valid={task['valid']}"
+                f"wall={task['delivery_time_s']}s valid={task['valid']}",
             )
     print(f"scatter_points={len(summary['points'])}")
     if not summary["groups"]:

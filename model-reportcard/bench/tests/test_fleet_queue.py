@@ -1,15 +1,24 @@
 """Tests for the fail-closed fleet queue safety checks."""
 
+import contextlib
+import http.client
+import http.server
 import json
 import socket
+import sys
 import tempfile
 import threading
 import time
 import unittest
+from collections.abc import Callable
+from http import HTTPStatus
 from pathlib import Path
 from unittest.mock import patch
+from urllib import parse
 
 import fleet_queue
+
+SECOND_THREAD_CALL = 2
 
 
 def fleet_doc(*models: tuple[str, str, int, int, bool]) -> dict:
@@ -29,14 +38,15 @@ def fleet_doc(*models: tuple[str, str, int, int, bool]) -> dict:
 
 
 class FakeClient:
-    def __init__(self, docs: list[dict]):
+    def __init__(self, docs: list[dict[str, object]]) -> None:
         self.docs = list(docs)
         self.posts: list[str] = []
 
-    def fleet(self) -> dict:
+    def fleet(self) -> dict[str, object]:
         return self.docs[min(len(self.posts), len(self.docs) - 1)]
 
-    def request(self, method: str, path: str, timeout: int | None = None):
+    def request(self, method: str, path: str, timeout: int | None = None) -> tuple[int, str]:
+        del method, timeout
         self.posts.append(path)
         if path.endswith("/load"):
             return 200, "{}"
@@ -155,9 +165,9 @@ class SafetyTests(unittest.TestCase):
             ):
                 (root / "sandbox").mkdir()
                 report = fleet_queue.check_disk(
-                    [root / "out"], min_free_gb=1, min_tmp_mb=1
+                    [root / "out"], min_free_gb=1, min_tmp_mb=1,
                 )
-                self.assertIn("/tmp", report)
+                self.assertIn(str(Path("/", "tmp")), report)
                 (root / "sandbox" / "leftover").mkdir()
                 with self.assertRaises(fleet_queue.QueueError):
                     fleet_queue.check_disk([root / "out"], min_free_gb=1, min_tmp_mb=1)
@@ -171,9 +181,10 @@ class SafetyTests(unittest.TestCase):
                     fleet_doc(("m", "cold", 0, 0, False)),
                     fleet_doc(("m", "resident", 0, 0, False)),
                     fleet_doc(("m", "cold", 0, 0, False)),
-                ]
+                ],
             )
-            commands = lambda model, out: [("suite", ["true"])]
+            def commands(_model: str, _out: Path) -> list[tuple[str, list[str]]]:
+                return [("suite", ["true"])]
             with (
                 patch.object(fleet_queue, "check_disk", return_value={}),
                 patch.object(fleet_queue, "process_leftovers", return_value=[]),
@@ -226,7 +237,8 @@ class SafetyTests(unittest.TestCase):
         fleet_queue.assert_fleet_idle(doc)
 
         class OomClient(FakeClient):
-            def request(self, method: str, path: str, timeout: int | None = None):
+            def request(self, method: str, path: str, timeout: int | None = None) -> tuple[int, str]:
+                del method, timeout
                 self.posts.append(path)
                 return 503, '{"error":{"code":"insufficient_memory"}}'
 
@@ -242,7 +254,7 @@ class SafetyTests(unittest.TestCase):
                     fleet_doc(("m", "cold", 0, 0, False)),
                     fleet_doc(("m", "resident", 0, 0, False)),
                     fleet_doc(("m", "cold", 0, 0, False)),
-                ]
+                ],
             )
             with (
                 patch.object(fleet_queue, "check_disk", return_value={}),
@@ -256,7 +268,7 @@ class SafetyTests(unittest.TestCase):
                         client=client,
                         models=["m"],
                         out_dir=root / "out",
-                        commands_for_model=lambda model, out: [("suite", ["false"])],
+                        commands_for_model=lambda _model, _out: [("suite", ["false"])],
                         checkpoint_path=checkpoint,
                         env_base={},
                         scratch_root=root / "scratch",
@@ -409,7 +421,7 @@ class SafetyTests(unittest.TestCase):
             )
 
 
-def packed_manifest():
+def packed_manifest() -> dict[str, object]:
     return {
         "version": 1,
         "run_id": "pack-test-1",
@@ -497,7 +509,8 @@ class ScriptedPackedClient:
             ],
         }
 
-    def request(self, method: str, path: str, timeout: int | None = None):
+    def request(self, method: str, path: str, timeout: int | None = None) -> tuple[int, str]:
+        del method, timeout
         self.posts.append(path)
         mid = path.split("/")[-2]
         if path.endswith("/load"):
@@ -523,20 +536,27 @@ class ScriptedPackedClient:
 
 class PackedQueueTests(unittest.TestCase):
     def _run(
-        self, client, root, commands=None, *, run_command=None, timeout=10, manifest=None
-    ):
+        self,
+        client: ScriptedPackedClient,
+        root: Path,
+        commands: object = None,
+        *,
+        run_command: object = None,
+        timeout: int = 10,
+        manifest: dict[str, object] | None = None,
+    ) -> int:
         manifest = manifest or packed_manifest()
         checkpoint = root / "checkpoint.json"
         out = root / "out"
         out.mkdir(parents=True, exist_ok=True)
         (root / "sandbox").mkdir(exist_ok=True)
-        commands = commands or (lambda model, path: [("suite", ["true"])])
+        commands = commands or (lambda _model, _path: [("suite", ["true"])])
         patches = [
             patch.object(fleet_queue, "check_disk", return_value={}),
             patch.object(fleet_queue, "process_leftovers", return_value=[]),
             patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
         ]
-        runner = run_command or (lambda argv, env, *, timeout_s, **kwargs: 0)
+        runner = run_command or (lambda *_args, **_kwargs: 0)
         patches.append(patch.object(fleet_queue, "run_command", side_effect=runner))
         for item in patches:
             item.start()
@@ -581,7 +601,14 @@ class PackedQueueTests(unittest.TestCase):
             barrier = threading.Barrier(3, timeout=5)
             envs: list[dict[str, str]] = []
 
-            def fake_command(argv, env, *, timeout_s, **kwargs):
+            def fake_command(
+                argv: list[str],
+                env: dict[str, str],
+                *,
+                timeout_s: int,
+                **kwargs: object,
+            ) -> int:
+                del argv, timeout_s, kwargs
                 envs.append(dict(env))
                 barrier.wait()
                 started.append(env["BENCH_REAL_ISSUES_SCRATCH"])
@@ -762,7 +789,6 @@ class PackedQueueTests(unittest.TestCase):
             self.assertEqual(client.models["m2"]["state"], "cold")
 
     def test_per_model_headroom_override_validation_and_boundary(self) -> None:
-        import math
 
         manifest = packed_manifest()
         manifest["models"][0]["min_headroom_gb"] = 0.25
@@ -776,18 +802,18 @@ class PackedQueueTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             client = ScriptedPackedClient(
-                card_free_gb={0: 0.309, 1: 0.309, 2: 8.0, 3: 8.0}
+                card_free_gb={0: 0.309, 1: 0.309, 2: 8.0, 3: 8.0},
             )
             rc = self._run(client, root, manifest=manifest)
             self.assertEqual(rc, 0)
             self.assertEqual(
-                json.loads((root / "checkpoint.json").read_text())["owned_models"], []
+                json.loads((root / "checkpoint.json").read_text())["owned_models"], [],
             )
         # A lower Mistral reading still aborts and rolls back in reverse order.
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             client = ScriptedPackedClient(
-                card_free_gb={0: 0.24, 1: 0.24, 2: 8.0, 3: 8.0}
+                card_free_gb={0: 0.24, 1: 0.24, 2: 8.0, 3: 8.0},
             )
             with self.assertRaises(fleet_queue.QueueError) as ctx:
                 self._run(client, root, manifest=manifest)
@@ -795,7 +821,7 @@ class PackedQueueTests(unittest.TestCase):
             self.assertEqual(client.posts[-1], "/admin/models/m1/unload")
             saved = json.loads((root / "checkpoint.json").read_text())
             self.assertIn(
-                "failed_residency_snapshot", saved["models"]["m1"]
+                "failed_residency_snapshot", saved["models"]["m1"],
             )
             self.assertIn(
                 "cards_free_bytes",
@@ -805,7 +831,7 @@ class PackedQueueTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             client = ScriptedPackedClient(
-                card_free_gb={0: 0.309, 1: 0.309, 2: 0.40, 3: 8.0}
+                card_free_gb={0: 0.309, 1: 0.309, 2: 0.40, 3: 8.0},
             )
             with self.assertRaises(fleet_queue.QueueError) as ctx:
                 self._run(client, root, manifest=manifest)
@@ -900,7 +926,14 @@ class PackedQueueTests(unittest.TestCase):
             root = Path(temp)
             client = ScriptedPackedClient()
 
-            def fake_command(argv, env, *, timeout_s, **kwargs):
+            def fake_command(
+                argv: list[str],
+                env: dict[str, str],
+                *,
+                timeout_s: int,
+                **kwargs: object,
+            ) -> int:
+                del argv, env, timeout_s, kwargs
                 client.models["m1"]["loads"] += 1
                 return 0
 
@@ -929,8 +962,6 @@ class PackedQueueTests(unittest.TestCase):
 
 
     def test_run_command_timeout_returns_queue_error(self) -> None:
-        import sys
-
         with self.assertRaises(fleet_queue.QueueError) as ctx:
             fleet_queue.run_command(
                 [sys.executable, "-c", "import time; time.sleep(30)"],
@@ -940,9 +971,6 @@ class PackedQueueTests(unittest.TestCase):
         self.assertIn("timeout", str(ctx.exception))
 
     def test_sibling_failure_kills_running_sibling_command(self) -> None:
-        import sys
-        import time
-
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             client = ScriptedPackedClient()
@@ -950,7 +978,7 @@ class PackedQueueTests(unittest.TestCase):
             out.mkdir()
             (root / "sandbox").mkdir()
 
-            def commands(model, model_out):
+            def commands(model: str, _model_out: Path) -> list[tuple[str, list[str]]]:
                 if model == "m1":
                     code = "import time; time.sleep(0.5); raise SystemExit(1)"
                 else:
@@ -962,9 +990,9 @@ class PackedQueueTests(unittest.TestCase):
                 patch.object(fleet_queue, "check_disk", return_value={}),
                 patch.object(fleet_queue, "process_leftovers", return_value=[]),
                 patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+                self.assertRaises(fleet_queue.QueueError),
             ):
-                with self.assertRaises(fleet_queue.QueueError):
-                    fleet_queue.packed_queue(
+                fleet_queue.packed_queue(
                         client=client,
                         manifest=packed_manifest(),
                         out_dir=out,
@@ -980,20 +1008,18 @@ class PackedQueueTests(unittest.TestCase):
             elapsed = time.monotonic() - started
             self.assertLess(elapsed, 10.0)
             self.assertTrue(
-                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3"))
+                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3")),
             )
             saved = json.loads((root / "checkpoint.json").read_text())
             self.assertIn("failure", saved["models"]["m1"])
 
     def test_result_validation_gates_model_completion(self) -> None:
-        import json
-
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             client = ScriptedPackedClient()
             invalid_mode = {"invalid": False}
 
-            def commands(model, model_out):
+            def commands(_model: str, model_out: Path) -> list[tuple[str, list[str]]]:
                 return [
                     (
                         "real_issues",
@@ -1004,10 +1030,17 @@ class PackedQueueTests(unittest.TestCase):
                             "--out",
                             str(model_out / "real_issues"),
                         ],
-                    )
+                    ),
                 ]
 
-            def fake_command(argv, env, *, timeout_s, **kwargs):
+            def fake_command(
+                argv: list[str],
+                env: dict[str, str],
+                *,
+                timeout_s: int,
+                **kwargs: object,
+            ) -> int:
+                del env, timeout_s, kwargs
                 out = Path(argv[argv.index("--out") + 1])
                 path = out / "csharp-utils-sql-cache" / "eval.json"
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -1021,7 +1054,7 @@ class PackedQueueTests(unittest.TestCase):
                     "delivered_acceptance": None if invalid_mode["invalid"] else 50.0,
                 }
                 path.write_text(
-                    json.dumps({"task": "csharp-utils-sql-cache", "score_profile": profile})
+                    json.dumps({"task": "csharp-utils-sql-cache", "score_profile": profile}),
                 )
                 return 0
 
@@ -1030,7 +1063,7 @@ class PackedQueueTests(unittest.TestCase):
             saved = json.loads((root / "checkpoint.json").read_text())
             self.assertTrue(saved["models"]["m1"]["completed"])
             self.assertTrue(
-                saved["models"]["m1"]["commands"]["00:real_issues"]["validation"]["ok"]
+                saved["models"]["m1"]["commands"]["00:real_issues"]["validation"]["ok"],
             )
 
         with tempfile.TemporaryDirectory() as temp:
@@ -1043,57 +1076,92 @@ class PackedQueueTests(unittest.TestCase):
             saved = json.loads((root / "checkpoint.json").read_text())
             self.assertFalse(saved["models"]["m1"].get("completed", False))
             self.assertTrue(
-                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3"))
+                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3")),
             )
 
 
 class ResumeValidationTests(unittest.TestCase):
     """Resume trusts only currently requested, revalidated records."""
 
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup); self.root = Path(tmp.name)
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
 
-    def _checkpoint(self, root, models, version=1, **extra):
+    def _checkpoint(
+        self,
+        root: Path,
+        models: dict[str, object],
+        version: int = 1,
+        **extra: object,
+    ) -> Path:
         path = root / "cp.json"
         path.write_text(json.dumps({"version": version, "models": models, **extra}))
         return path
 
-    def _run_solo(self, root, commands, client, validation, runner=None):
-        with (patch.object(fleet_queue, "check_disk", return_value={}),
-              patch.object(fleet_queue, "process_leftovers", return_value=[]),
-              patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
-              patch.object(fleet_queue.validate_results, "validate_command_results",
-                           side_effect=validation),
-              patch.object(fleet_queue, "run_command",
-                           side_effect=runner or (lambda *a, **k: 0))):
+    def _run_solo(
+        self,
+        root: Path,
+        commands: object,
+        client: FakeClient,
+        validation: object,
+        runner: object = None,
+    ) -> int:
+        with (
+            patch.object(fleet_queue, "check_disk", return_value={}),
+            patch.object(fleet_queue, "process_leftovers", return_value=[]),
+            patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+            patch.object(
+                fleet_queue.validate_results,
+                "validate_command_results",
+                side_effect=validation,
+            ),
+            patch.object(
+                fleet_queue,
+                "run_command",
+                side_effect=runner or (lambda *_a, **_k: 0),
+            ),
+        ):
             (root / "sandbox").mkdir(exist_ok=True)
             return fleet_queue.queue(
                 client=client, models=["m"], out_dir=root / "out", commands_for_model=commands,
                 checkpoint_path=root / "cp.json", env_base={}, scratch_root=root / "scratch",
                 min_free_gb=1, min_tmp_mb=1, command_timeout_s=10)
 
-    def test_solo_completed_model_revalidates_before_load(self):
+    def test_solo_completed_model_revalidates_before_load(self) -> None:
         root = self.root
         self._checkpoint(root, {"m": {"completed": True, "commands": {"00:role_chain": {"state": "completed"}}}})
         client = FakeClient([fleet_doc(("m", "cold", 0, 0, False))])
         with self.assertRaises(fleet_queue.QueueError) as ctx:
-            self._run_solo(root, lambda m, o: [("role_chain", ["cmd", "--new"])], client,
-                           lambda s, a: {"ok": False, "errors": ["stale approval"]})
-        self.assertIn("stale approval", str(ctx.exception)); self.assertEqual(client.posts, [])
+            self._run_solo(
+                root,
+                lambda _m, _o: [("role_chain", ["cmd", "--new"])],
+                client,
+                lambda _s, _a: {"ok": False, "errors": ["stale approval"]},
+            )
+        self.assertIn("stale approval", str(ctx.exception))
+        self.assertEqual(client.posts, [])
 
-    def test_solo_partial_resume_reruns_only_missing_command(self):
+    def test_solo_partial_resume_reruns_only_missing_command(self) -> None:
         root = self.root
         self._checkpoint(root, {"m": {"commands": {"00:role_chain": {"state": "completed"}}}})
         client = FakeClient([fleet_doc(("m", state, 0, 0, False)) for state in ("cold", "resident", "cold")])
         ran, checked = [], []
-        commands = lambda m, o: [("role_chain", ["cmd", "1"]), ("role_chain", ["cmd", "2"])]
-        rc = self._run_solo(root, commands, client,
-                            lambda s, a: checked.append(a) or {"ok": True, "errors": []},
-                            runner=lambda argv, e, **kw: ran.append(argv) or 0)
+
+        def commands(_m: str, _o: Path) -> list[tuple[str, list[str]]]:
+            return [("role_chain", ["cmd", "1"]), ("role_chain", ["cmd", "2"])]
+
+        rc = self._run_solo(
+            root,
+            commands,
+            client,
+            lambda _s, a: checked.append(a) or {"ok": True, "errors": []},
+            runner=lambda argv, _e, **_kw: ran.append(argv) or 0,
+        )
         self.assertEqual((rc, ran, ["cmd", "1"] in checked), (0, [["cmd", "2"]], True))
         self.assertTrue(json.loads((root / "cp.json").read_text())["models"]["m"]["completed"])
 
-    def test_packed_resume_rejects_invalid_completed_model_before_load(self):
+    def test_packed_resume_rejects_invalid_completed_model_before_load(self) -> None:
         root = self.root
         manifest = packed_manifest()
         cp = self._checkpoint(root, {
@@ -1105,34 +1173,41 @@ class ResumeValidationTests(unittest.TestCase):
         with (patch.object(fleet_queue.validate_results, "validate_command_results",
                            return_value={"ok": False, "errors": ["bad proof"]}),
               self.assertRaises(fleet_queue.QueueError) as ctx):
-            fleet_queue.packed_queue(client=client, manifest=manifest, out_dir=root / "out",
-                commands_for_model=lambda m, o: [("role_chain", ["cmd", "--current"])],
-                checkpoint_path=cp, env_base={}, scratch_root=root / "scratch", min_free_gb=1,
-                min_tmp_mb=1, command_timeout_s=10)
-        self.assertIn("m1 00:role_chain", str(ctx.exception)); self.assertEqual(client.posts, [])
+            fleet_queue.packed_queue(
+                client=client,
+                manifest=manifest,
+                out_dir=root / "out",
+                commands_for_model=lambda _m, _o: [("role_chain", ["cmd", "--current"])],
+                checkpoint_path=cp,
+                env_base={},
+                scratch_root=root / "scratch",
+                min_free_gb=1,
+                min_tmp_mb=1,
+                command_timeout_s=10,
+            )
+        self.assertIn("m1 00:role_chain", str(ctx.exception))
+        self.assertEqual(client.posts, [])
         self.assertTrue(all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3")))
 
 
 class RadianceClientLoopbackTests(unittest.TestCase):
     """Real loopback socket tests for RadianceClient bounds and isolation."""
 
-    def _serve_once(self, handler):
+    def _serve_once(self, handler: Callable[[socket.socket], None]) -> tuple[str, threading.Event]:
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.bind(("127.0.0.1", 0))
         srv.listen(4)
         port = srv.getsockname()[1]
         done = threading.Event()
 
-        def run():
+        def run() -> None:
             try:
                 srv.settimeout(5.0)
                 conn, _ = srv.accept()
                 with conn:
                     conn.settimeout(5.0)
-                    try:
+                    with contextlib.suppress(OSError):
                         conn.recv(4096)
-                    except OSError:
-                        pass
                     handler(conn)
             except OSError:
                 pass
@@ -1145,7 +1220,7 @@ class RadianceClientLoopbackTests(unittest.TestCase):
         return f"http://127.0.0.1:{port}", done
 
     def test_slow_headers_and_slow_body_timeout_and_reap(self) -> None:
-        def slow_headers(conn):
+        def slow_headers(conn: socket.socket) -> None:
             conn.sendall(b"HTTP/1.1 200 ")
             for _ in range(20):
                 try:
@@ -1164,7 +1239,7 @@ class RadianceClientLoopbackTests(unittest.TestCase):
         self.assertIsNone(ctx.exception.__cause__)
         self.assertNotIn("secret-tok-123", str(ctx.exception))
 
-        def slow_body(conn):
+        def slow_body(conn: socket.socket) -> None:
             conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhi")
             for _ in range(20):
                 try:
@@ -1178,7 +1253,7 @@ class RadianceClientLoopbackTests(unittest.TestCase):
         client2.deadline = time.monotonic() + 0.35
         errors: list[fleet_queue.QueueError] = []
 
-        def worker():
+        def worker() -> None:
             try:
                 client2.request("GET", "/admin/fleet")
             except fleet_queue.QueueError as exc:
@@ -1194,7 +1269,7 @@ class RadianceClientLoopbackTests(unittest.TestCase):
         self.assertNotIn("secret-tok-456", str(errors[0]))
 
     def test_premature_eof_and_non_finite_bounds(self) -> None:
-        def short_body(conn):
+        def short_body(conn: socket.socket) -> None:
             conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\nshort")
 
         url, _ = self._serve_once(short_body)
@@ -1211,15 +1286,13 @@ class RadianceClientLoopbackTests(unittest.TestCase):
     def test_overflow_on_200_and_500_without_body_disclosure(self) -> None:
         oversize = b"X" * (1024 * 1024 + 64)
         for status_line in (b"HTTP/1.1 200 OK", b"HTTP/1.1 500 Internal Server Error"):
-            def send_big(conn, sl=status_line):
+            def send_big(conn: socket.socket, sl: bytes = status_line) -> None:
                 hdr = (
                     sl
                     + f"\r\nContent-Length: {len(oversize)}\r\nConnection: close\r\n\r\n".encode()
                 )
-                try:
+                with contextlib.suppress(OSError):
                     conn.sendall(hdr + oversize)
-                except OSError:
-                    pass
 
             url, _ = self._serve_once(send_big)
             client = fleet_queue.RadianceClient(url, "secret-tok", timeout=5)
@@ -1230,13 +1303,13 @@ class RadianceClientLoopbackTests(unittest.TestCase):
             self.assertNotIn("secret-tok", str(ctx.exception))
 
     def test_503_oom_and_no_redirect(self) -> None:
-        def send_503(conn):
+        def send_503(conn: socket.socket) -> None:
             body = b'{"error":{"code":"insufficient_memory"}}'
             conn.sendall(
                 b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: "
                 + str(len(body)).encode()
                 + b"\r\nConnection: close\r\n\r\n"
-                + body
+                + body,
             )
 
         url, _ = self._serve_once(send_503)
@@ -1252,17 +1325,16 @@ class RadianceClientLoopbackTests(unittest.TestCase):
                         "in_flight": 0,
                         "waiting": 0,
                         "pinned": False,
-                    }
-                ]
+                    },
+                ],
             },
-        ):
-            with self.assertRaises(fleet_queue.ModelUnavailable):
-                fleet_queue.load_model(client, "m")
+        ), self.assertRaises(fleet_queue.ModelUnavailable):
+            fleet_queue.load_model(client, "m")
 
-        def send_redirect(conn):
+        def send_redirect(conn: socket.socket) -> None:
             conn.sendall(
                 b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:9/evil\r\n"
-                b"Content-Length: 0\r\nConnection: close\r\n\r\n"
+                b"Content-Length: 0\r\nConnection: close\r\n\r\n",
             )
 
         url_redir, _ = self._serve_once(send_redirect)
@@ -1276,10 +1348,11 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
 
     def test_lost_load_ack_marks_ambiguous_without_retry_or_force_unload(self) -> None:
         class LostAckClient(ScriptedPackedClient):
-            def request(self, method: str, path: str, timeout: int | None = None):
+            def request(self, method: str, path: str, timeout: int | None = None) -> tuple[int, str]:
                 if path == "/admin/models/m2/load":
                     self.posts.append(path)
-                    raise fleet_queue.QueueError("fleet request timed out")
+                    msg = "fleet request timed out"
+                    raise fleet_queue.QueueError(msg)
                 return super().request(method, path, timeout=timeout)
 
         with tempfile.TemporaryDirectory() as temp:
@@ -1292,21 +1365,21 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
                 patch.object(fleet_queue, "check_disk", return_value={}),
                 patch.object(fleet_queue, "process_leftovers", return_value=[]),
                 patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+                self.assertRaises(fleet_queue.QueueError) as ctx,
             ):
-                with self.assertRaises(fleet_queue.QueueError) as ctx:
-                    fleet_queue.packed_queue(
-                        client=client,
-                        manifest=packed_manifest(),
-                        out_dir=out,
-                        commands_for_model=lambda m, p: [("suite", ["true"])],
-                        checkpoint_path=root / "checkpoint.json",
-                        env_base={},
-                        scratch_root=root / "scratch",
-                        min_free_gb=1,
-                        min_tmp_mb=1,
-                        command_timeout_s=10,
-                        drain_timeout_s=2,
-                    )
+                fleet_queue.packed_queue(
+                    client=client,
+                    manifest=packed_manifest(),
+                    out_dir=out,
+                    commands_for_model=lambda _m, _p: [("suite", ["true"])],
+                    checkpoint_path=root / "checkpoint.json",
+                    env_base={},
+                    scratch_root=root / "scratch",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    drain_timeout_s=2,
+                )
             self.assertIn("outcome uncertain", str(ctx.exception))
             self.assertEqual(
                 client.posts,
@@ -1347,7 +1420,7 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
                 doc.update(bad_patch)
                 cp.write_text(json.dumps(doc))
                 with self.assertRaises(fleet_queue.QueueError) as ctx:
-                    fleet_queue._load_pack_checkpoint(cp, manifest, fp)
+                    vars(fleet_queue)["_load_pack_checkpoint"](cp, manifest, fp)
                 self.assertIn("refusing unsafe resume", str(ctx.exception))
 
     def test_phase_deadlines_swap_and_restore_client_deadline_and_join_threads(self) -> None:
@@ -1357,7 +1430,7 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
                 self.deadline: float | None = time.monotonic() + 120.0
                 self.seen_deadlines: list[tuple[str, float | None]] = []
 
-            def request(self, method: str, path: str, timeout: int | None = None):
+            def request(self, method: str, path: str, timeout: int | None = None) -> tuple[int, str]:
                 self.seen_deadlines.append((path, self.deadline))
                 return super().request(method, path, timeout=timeout)
 
@@ -1372,7 +1445,14 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
             queue_end = time.monotonic() + 40.0
             reserve = 10.0
 
-            def fake_cmd(argv, env, *, timeout_s, **kwargs):
+            def fake_cmd(
+                argv: list[str],
+                env: dict[str, str],
+                *,
+                timeout_s: int,
+                **kwargs: object,
+            ) -> int:
+                del argv, env, timeout_s, kwargs
                 active_workers.append(threading.current_thread().name)
                 return 0
 
@@ -1386,7 +1466,7 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
                     client=client,
                     manifest=packed_manifest(),
                     out_dir=out,
-                    commands_for_model=lambda m, p: [("suite", ["true"])],
+                    commands_for_model=lambda _m, _p: [("suite", ["true"])],
                     checkpoint_path=root / "checkpoint.json",
                     env_base={},
                     scratch_root=root / "scratch",
@@ -1405,7 +1485,7 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
             self.assertTrue(all(d == queue_end for d in unload_deadlines))
             self.assertEqual(len(active_workers), 3)
             self.assertFalse(
-                any(t.name.startswith("pack-") for t in threading.enumerate())
+                any(t.name.startswith("pack-") for t in threading.enumerate()),
             )
 
         # Restores prior client.deadline even when work budget is already exhausted.
@@ -1418,7 +1498,7 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
                     client=client,
                     manifest=packed_manifest(),
                     out_dir=root / "out",
-                    commands_for_model=lambda m, p: [("suite", ["true"])],
+                    commands_for_model=lambda _m, _p: [("suite", ["true"])],
                     checkpoint_path=root / "checkpoint.json",
                     env_base={},
                     scratch_root=root / "scratch",
@@ -1430,7 +1510,12 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
                 )
             self.assertEqual(client.deadline, prior)
 
-    def _run_packed(self, client, root: Path, **extra):
+    def _run_packed(
+        self,
+        client: ScriptedPackedClient,
+        root: Path,
+        **extra: object,
+    ) -> int:
         out = root / "out"
         out.mkdir(exist_ok=True)
         (root / "sandbox").mkdir(exist_ok=True)
@@ -1444,7 +1529,7 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
                 client=client,
                 manifest=packed_manifest(),
                 out_dir=out,
-                commands_for_model=lambda m, p: [("suite", ["true"])],
+                commands_for_model=lambda _m, _p: [("suite", ["true"])],
                 checkpoint_path=root / "checkpoint.json",
                 env_base={},
                 scratch_root=root / "scratch",
@@ -1464,7 +1549,7 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
         self.assertEqual(client.posts, [])
 
         class NoLoadsClient(ScriptedPackedClient):
-            def request(self, method: str, path: str, timeout: int | None = None):
+            def request(self, method: str, path: str, timeout: int | None = None) -> tuple[int, str]:
                 rc, body = super().request(method, path, timeout=timeout)
                 if path == "/admin/models/m1/load":
                     self.models["m1"]["loads"] = None
@@ -1486,7 +1571,7 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
                 self.deadline = time.monotonic() + 15.0
                 self.seen: list[float | None] = []
 
-            def request(self, method: str, path: str, timeout: int | None = None):
+            def request(self, method: str, path: str, timeout: int | None = None) -> tuple[int, str]:
                 self.seen.append(self.deadline)
                 return super().request(method, path, timeout=timeout)
 
@@ -1494,7 +1579,7 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
             e_client = EarlyClient()
             prior = e_client.deadline
             rc = self._run_packed(
-                e_client, Path(temp), deadline=prior + 100.0, restore_reserve_s=10.0
+                e_client, Path(temp), deadline=prior + 100.0, restore_reserve_s=10.0,
             )
             self.assertEqual(rc, 0)
             self.assertEqual(e_client.deadline, prior)
@@ -1506,10 +1591,11 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
             real_thread = threading.Thread
             count = {"n": 0}
 
-            def flaky_thread(*args, **kwargs):
+            def flaky_thread(*args: object, **kwargs: object) -> threading.Thread:
                 count["n"] += 1
-                if count["n"] == 2:
-                    raise RuntimeError("thread start failed")
+                if count["n"] == SECOND_THREAD_CALL:
+                    msg = "thread start failed"
+                    raise RuntimeError(msg)
                 return real_thread(*args, **kwargs)
 
             with (
@@ -1518,18 +1604,19 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
             ):
                 self._run_packed(client, Path(temp))
             self.assertTrue(
-                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3"))
+                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3")),
             )
             self.assertFalse(
-                any(t.name.startswith("pack-") for t in threading.enumerate())
+                any(t.name.startswith("pack-") for t in threading.enumerate()),
             )
 
     def test_shortlist_samplers_solo_host_and_relay_wiring(self) -> None:
         cfg = Path(__file__).resolve().parents[1] / "matrix.toml"
-        self.assertEqual(("glm5.3-flash" in fleet_queue.load_default_models(cfg), fleet_queue.load_default_models(cfg, host="strata"), ("reasoning_effort", "low") in fleet_queue.load_samplers(cfg)["glm5.3-flash"], fleet_queue.main(["--host", "strata", "--batch-manifest", "x.json", "--out-dir", "/tmp/o"])), (True, ["Qwen4-35B-A3B"], True, 2))
-        url, _ = RadianceClientLoopbackTests._serve_once(self, lambda c: c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 33\r\nConnection: close\r\n\r\n{"data":[{"id":"Qwen4-35B-A3B"}]}'))
+        self.assertEqual(("glm5.3-flash" in fleet_queue.load_default_models(cfg), fleet_queue.load_default_models(cfg, host="strata"), ("reasoning_effort", "low") in fleet_queue.load_samplers(cfg)["glm5.3-flash"], fleet_queue.main(["--host", "strata", "--batch-manifest", "x.json", "--out-dir", str(Path("/", "tmp", "o"))])), (True, ["Qwen4-35B-A3B"], True, 2))
+        serve_once = vars(RadianceClientLoopbackTests)["_serve_once"]
+        url, _ = serve_once(self, lambda c: c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 33\r\nConnection: close\r\n\r\n{"data":[{"id":"Qwen4-35B-A3B"}]}'))
         fleet_queue.verify_solo_endpoint(url + "/v1", "Qwen4-35B-A3B")
-        url2, _ = RadianceClientLoopbackTests._serve_once(self, lambda c: c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{"data":[]}'))
+        url2, _ = serve_once(self, lambda c: c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{"data":[]}'))
         self.assertRaises(fleet_queue.QueueError, fleet_queue.verify_solo_endpoint, url2 + "/v1", "Qwen4-35B-A3B")
         seen_env, seen_argv, closed = {}, [], []
         fake_relay = type("R", (), {"base_url": "http://127.0.0.1:9999/v1", "config": type("C", (), {"worker_token": "ephem-tok"})(), "close": lambda _s: closed.append(True)})()
@@ -1537,12 +1624,12 @@ class PackedSafetyAndDeadlineTests(unittest.TestCase):
             root = Path(temp)
             (root / "sb").mkdir()
             with patch.object(fleet_queue, "check_disk", return_value={}), patch.object(fleet_queue, "process_leftovers", return_value=[]), patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"), patch.object(fleet_queue, "verify_solo_endpoint"), patch.object(fleet_queue, "run_command", side_effect=lambda a, e, **_k: (seen_argv.extend(a), seen_env.update(e), 0)[2]):
-                rc = fleet_queue.queue(client=None, models=["Qwen4-35B-A3B"], out_dir=root / "out", commands_for_model=lambda m, o: [("suite", ["cmd", "--base-url", url])], checkpoint_path=root / "cp.json", env_base={"BENCH_FLEET_GUARD": "radiance"}, scratch_root=root / "sc", min_free_gb=1, min_tmp_mb=1, command_timeout_s=10, relay_factory=lambda _m: fake_relay, host="strata", solo_base_url=url)
+                rc = fleet_queue.queue(client=None, models=["Qwen4-35B-A3B"], out_dir=root / "out", commands_for_model=lambda _m, _o: [("suite", ["cmd", "--base-url", url])], checkpoint_path=root / "cp.json", env_base={"BENCH_FLEET_GUARD": "radiance"}, scratch_root=root / "sc", min_free_gb=1, min_tmp_mb=1, command_timeout_s=10, relay_factory=lambda _m: fake_relay, host="strata", solo_base_url=url)
                 p_closed, p_seen, c1, c2 = [], [], ScriptedPackedClient(), ScriptedPackedClient()
                 p_relay = type("R", (), {"base_url": "http://127.0.0.1:8888/v1", "config": type("C", (), {"worker_token": "pk-tok"})(), "close": lambda _s: p_closed.append(True)})()
                 with patch.object(fleet_queue, "run_command", side_effect=lambda a, e, **_k: (p_seen.append((a[-1], e["PI_API_KEY"])), 0)[1]):
-                    rc_p = fleet_queue.packed_queue(client=c1, manifest=packed_manifest(), out_dir=root / "p1", commands_for_model=lambda m, o: [("suite", ["cmd", "--base-url", url])], checkpoint_path=root / "p1.json", env_base={}, scratch_root=root / "sc1", min_free_gb=1, min_tmp_mb=1, command_timeout_s=10, drain_timeout_s=2, relay_factory=lambda _m: p_relay)
-                    self.assertRaises(fleet_queue.QueueError, fleet_queue.packed_queue, client=c2, manifest=packed_manifest(), out_dir=root / "p2", commands_for_model=lambda m, o: [("suite", ["cmd", "--base-url", url])], checkpoint_path=root / "p2.json", env_base={}, scratch_root=root / "sc2", min_free_gb=1, min_tmp_mb=1, command_timeout_s=10, drain_timeout_s=2, relay_factory=lambda m: (_ for _ in ()).throw(RuntimeError("bind")) if m == "m2" else p_relay)
+                    rc_p = fleet_queue.packed_queue(client=c1, manifest=packed_manifest(), out_dir=root / "p1", commands_for_model=lambda _m, _o: [("suite", ["cmd", "--base-url", url])], checkpoint_path=root / "p1.json", env_base={}, scratch_root=root / "sc1", min_free_gb=1, min_tmp_mb=1, command_timeout_s=10, drain_timeout_s=2, relay_factory=lambda _m: p_relay)
+                    self.assertRaises(fleet_queue.QueueError, fleet_queue.packed_queue, client=c2, manifest=packed_manifest(), out_dir=root / "p2", commands_for_model=lambda _m, _o: [("suite", ["cmd", "--base-url", url])], checkpoint_path=root / "p2.json", env_base={}, scratch_root=root / "sc2", min_free_gb=1, min_tmp_mb=1, command_timeout_s=10, drain_timeout_s=2, relay_factory=lambda m: (_ for _ in ()).throw(RuntimeError("bind")) if m == "m2" else p_relay)
         self.assertEqual((rc, seen_argv[-1], seen_env["PI_API_KEY"], seen_env["BENCH_HOST"], "BENCH_FLEET_GUARD" in seen_env, closed, rc_p, len(p_closed), set(p_seen), all(c2.models[m]["state"] == "cold" for m in ("m1", "m2", "m3"))), (0, "http://127.0.0.1:9999/v1", "ephem-tok", "strata", False, [True], 0, 5, {("http://127.0.0.1:8888/v1", "pk-tok")}, True))
 
 
@@ -1714,8 +1801,16 @@ class AllowResidentModelsTests(unittest.TestCase):
 
         # End-to-end sequential queue with disjoint [2, 3] succeeds, and post-load overlap fails closed.
         class SeqClient:
-            def __init__(self, target_cards: list[int]) -> None:
+            def __init__(
+                self,
+                target_cards: list[int],
+                *,
+                initial_loads: int | None = 0,
+                post_load_patch: dict[str, object] | None = None,
+            ) -> None:
                 self.target_cards = target_cards
+                self.post_load_patch = dict(post_load_patch or {})
+                self.unloads: list[str] = []
                 self.models: dict[str, dict[str, object]] = {
                     "nemochonk-nano-95b-a7b": {
                         "state": "resident",
@@ -1734,6 +1829,9 @@ class AllowResidentModelsTests(unittest.TestCase):
                         "in_flight": 0,
                         "waiting": 0,
                         "pinned": False,
+                        "loads": initial_loads,
+                        "unloads": 0,
+                        "parks": 0,
                     },
                 }
 
@@ -1751,10 +1849,18 @@ class AllowResidentModelsTests(unittest.TestCase):
                 if path == "/admin/models/bench-tp2/load":
                     self.models["bench-tp2"]["state"] = "resident"
                     self.models["bench-tp2"]["cards"] = list(self.target_cards)
+                    cur_loads = self.models["bench-tp2"].get("loads")
+                    if isinstance(cur_loads, int) and not isinstance(cur_loads, bool):
+                        self.models["bench-tp2"]["loads"] = cur_loads + 1
+                    self.models["bench-tp2"].update(self.post_load_patch)
                     return 200, "{}"
                 if path == "/admin/models/bench-tp2/unload":
+                    self.unloads.append(path)
                     self.models["bench-tp2"]["state"] = "cold"
                     self.models["bench-tp2"]["cards"] = []
+                    self.models["bench-tp2"]["unloads"] = (
+                        int(self.models["bench-tp2"]["unloads"]) + 1
+                    )
                     return 200, "{}"
                 return 404, "{}"
 
@@ -1815,11 +1921,12 @@ class AllowResidentModelsTests(unittest.TestCase):
             )
         self.assertIn("refusing to unload allowed resident model", str(ctx.exception))
 
-        # Post-load card overlap inside load_model rolls back unload and fails closed.
+        # Post-load card overlap inside load_model rolls back unload when ownership matches.
         bad_client = SeqClient([1, 2])
         with self.assertRaises(fleet_queue.QueueError) as ctx:
             fleet_queue.load_model(bad_client, "bench-tp2", allow_resident=allow)
         self.assertIn("card overlap on card 1", str(ctx.exception))
+        self.assertEqual(bad_client.unloads, ["/admin/models/bench-tp2/unload"])
         self.assertEqual(bad_client.models["bench-tp2"]["state"], "cold")
         self.assertEqual(
             bad_client.models["nemochonk-nano-95b-a7b"]["state"], "resident",
@@ -1830,7 +1937,22 @@ class AllowResidentModelsTests(unittest.TestCase):
         with self.assertRaises(fleet_queue.QueueError) as ctx:
             fleet_queue.load_model(empty_post_client, "bench-tp2", allow_resident=allow)
         self.assertIn("reported no cards", str(ctx.exception))
+        self.assertEqual(empty_post_client.unloads, ["/admin/models/bench-tp2/unload"])
         self.assertEqual(empty_post_client.models["bench-tp2"]["state"], "cold")
+
+        # Guarded rollback refuses to unload when post-load target is busy, pinned, or generation mismatches/missing.
+        for label, client_case in (
+            ("busy", SeqClient([1, 2], post_load_patch={"waiting": 1})),
+            ("pinned", SeqClient([1, 2], post_load_patch={"pinned": True})),
+            ("gen_mismatch", SeqClient([1, 2], post_load_patch={"loads": 2})),
+            ("gen_missing", SeqClient([1, 2], initial_loads=None)),
+        ):
+            with self.subTest(rollback_refusal=label):
+                with self.assertRaises(fleet_queue.QueueError) as ctx:
+                    fleet_queue.load_model(client_case, "bench-tp2", allow_resident=allow)
+                self.assertIn("rollback refused:", str(ctx.exception))
+                self.assertEqual(client_case.unloads, [])
+                self.assertEqual(client_case.models["bench-tp2"]["state"], "resident")
 
     def test_packed_allow_resident_disjoint_and_fail_closed(self) -> None:
         allow = frozenset({"nemochonk-nano-95b-a7b"})
@@ -2117,6 +2239,190 @@ class AllowResidentModelsTests(unittest.TestCase):
                 ],
             )
             self.assertEqual(rc_overlap_pack, 2)
+
+    def test_partial_packed_resume_uses_active_expected_models_in_real_relay(self) -> None:
+        manifest = {
+            "version": 1,
+            "run_id": "pack-resume-relay-1",
+            "host": "radiance",
+            "execution_mode": "packed",
+            "min_headroom_gb": 10.0,
+            "models": [
+                {"id": "p2", "tp": 1, "cards": [2], "min_headroom_gb": 10.0},
+                {"id": "p3", "tp": 1, "cards": [3], "min_headroom_gb": 10.0},
+            ],
+        }
+        state_lock = threading.Lock()
+        models_state: dict[str, dict[str, object]] = {
+            "p2": {
+                "state": "cold",
+                "tp": 1,
+                "file": "p2.rad",
+                "cards": [],
+                "in_flight": 0,
+                "waiting": 0,
+                "pinned": False,
+                "loads": 0,
+                "unloads": 0,
+                "parks": 0,
+            },
+            "p3": {
+                "state": "cold",
+                "tp": 1,
+                "file": "p3.rad",
+                "cards": [],
+                "in_flight": 0,
+                "waiting": 0,
+                "pinned": False,
+                "loads": 0,
+                "unloads": 0,
+                "parks": 0,
+            },
+        }
+        card_map = {"p2": [2], "p3": [3]}
+
+        class _Up(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_a: object) -> None:
+                return
+
+            def _send_json(self, doc: dict[str, object], status: int = HTTPStatus.OK) -> None:
+                body = json.dumps(doc).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self) -> None:
+                with state_lock:
+                    snap = {
+                        "version": "2.14.0",
+                        "cards": [
+                            {"card": i, "free_bytes": 32 * 1024**3, "queues": 0}
+                            for i in range(4)
+                        ],
+                        "models": {k: dict(v) for k, v in models_state.items()},
+                    }
+                self._send_json(snap)
+
+            def do_POST(self) -> None:
+                parts = self.path.strip("/").split("/")
+                mid, action = parts[2], parts[3]
+                with state_lock:
+                    if action == "load":
+                        models_state[mid]["state"] = "resident"
+                        models_state[mid]["cards"] = list(card_map[mid])
+                        models_state[mid]["loads"] = int(models_state[mid]["loads"]) + 1
+                        self._send_json({"ok": True})
+                        return
+                    if action == "unload":
+                        models_state[mid]["state"] = "cold"
+                        models_state[mid]["cards"] = []
+                        models_state[mid]["unloads"] = int(models_state[mid]["unloads"]) + 1
+                        self._send_json({"ok": True})
+                        return
+                self._send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), _Up)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), t.join(timeout=2)))
+        root_url = f"http://127.0.0.1:{srv.server_address[1]}"
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            out_dir = root / "out"
+            out_dir.mkdir()
+            (root / "sb").mkdir()
+            manifest_path = root / "pack.json"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            cp_path = root / "checkpoint.json"
+            cp_path.write_text(
+                json.dumps(
+                    {
+                        "version": 2,
+                        "run_id": manifest["run_id"],
+                        "execution_mode": "packed",
+                        "host": "radiance",
+                        "manifest": manifest,
+                        "manifest_sha256": fleet_queue.manifest_fingerprint(manifest),
+                        "owned_models": [],
+                        "models": {
+                            "p2": {
+                                "completed": True,
+                                "commands": {"00:polyglot": {"state": "completed"}},
+                            },
+                            "p3": {"commands": {}},
+                        },
+                    },
+                ),
+                encoding="utf-8",
+            )
+
+            relay_checks: list[tuple[int, dict[str, object]]] = []
+
+            def fake_run_command(
+                argv: list[str],
+                env: dict[str, str],
+                **_kwargs: object,
+            ) -> int:
+                base_idx = argv.index("--base-url") + 1
+                relay_root = argv[base_idx].removesuffix("/v1")
+                parsed = parse.urlsplit(relay_root)
+                with contextlib.closing(
+                    http.client.HTTPConnection(
+                        parsed.hostname or "127.0.0.1",
+                        parsed.port,
+                        timeout=5,
+                    ),
+                ) as conn:
+                    conn.request(
+                        "GET",
+                        "/admin/fleet",
+                        headers={"X-Api-Key": env["PI_API_KEY"]},
+                    )
+                    resp = conn.getresponse()
+                    relay_checks.append((resp.status, json.loads(resp.read().decode("utf-8"))))
+                return 0
+
+            with (
+                patch.object(
+                    fleet_queue,
+                    "load_radiance_endpoint",
+                    return_value=(root_url, "up-tok"),
+                ),
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                patch.object(fleet_queue, "run_command", side_effect=fake_run_command),
+                patch.object(
+                    fleet_queue.validate_results,
+                    "validate_command_results",
+                    return_value={"ok": True, "errors": []},
+                ),
+            ):
+                rc = fleet_queue.main(
+                    [
+                        "--batch-manifest",
+                        str(manifest_path),
+                        "--out-dir",
+                        str(out_dir),
+                        "--checkpoint",
+                        str(cp_path),
+                        "--bank",
+                        "b",
+                        "--suites",
+                        "polyglot",
+                    ],
+                )
+            self.assertEqual(rc, 0)
+            self.assertEqual(len(relay_checks), 1)
+            status, fleet_body = relay_checks[0]
+            self.assertEqual(status, HTTPStatus.OK)
+            self.assertEqual([m["id"] for m in fleet_body["models"]], ["p3"])
+            self.assertEqual(models_state["p2"]["loads"], 0)
+            self.assertEqual(models_state["p3"]["loads"], 1)
+            self.assertEqual(models_state["p3"]["state"], "cold")
 
 
 if __name__ == "__main__":

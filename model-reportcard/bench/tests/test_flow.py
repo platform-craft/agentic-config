@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -17,25 +18,42 @@ from suites import flow, real_issues
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.check_output(
-        ["git", "-C", str(repo), *args], text=True, errors="replace"
+        ["git", "-C", str(repo), *args], text=True, errors="replace",
     ).strip()
 
 
 def synthetic_scenario(root: Path, name: str) -> dict[str, Any]:
     """Create one synthetic task and return its flow scenario."""
     repo, over = root / "repo", root / "overlay"
-    repo.mkdir(); over.mkdir()
+    repo.mkdir()
+    over.mkdir()
     git(repo, "init", "-q")
-    git(repo, "config", "user.email", "bench@example.invalid"); git(repo, "config", "user.name", "bench")
-    files = {"app.py": ("VALUE = 1\n", "VALUE = 2\n"),
-             "test_app.py": ("from app import VALUE\nassert VALUE == 1\n", "from app import VALUE\nassert VALUE == 2\n")}
+    git(repo, "config", "user.email", "bench@example.invalid")
+    git(repo, "config", "user.name", "bench")
+    files = {
+        "app.py": ("VALUE = 1\n", "VALUE = 2\n"),
+        "test_app.py": (
+            "from app import VALUE\nassert VALUE == 1\n",
+            "from app import VALUE\nassert VALUE == 2\n",
+        ),
+    }
     for path, (before, after) in files.items():
-        (repo / path).write_text(before); (over / path).write_text(after)
-    git(repo, "add", "-A"); git(repo, "commit", "-qm", "base")
-    task = {"source_repo": str(repo), "base_ref": git(repo, "rev-parse", "HEAD"), "truth_overlay": str(over),
-            "hidden_paths": ["test_app.py"], "eval_cmd": "python3 test_app.py", "tools": "read,write,edit,bash", "max_turns": 0,
-            "prompt": "Set VALUE to two."}
-    cfg = root / "real.json"; cfg.write_text(json.dumps({"tasks": {"synthetic": task}}))
+        (repo / path).write_text(before)
+        (over / path).write_text(after)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    task = {
+        "source_repo": str(repo),
+        "base_ref": git(repo, "rev-parse", "HEAD"),
+        "truth_overlay": str(over),
+        "hidden_paths": ["test_app.py"],
+        "eval_cmd": "python3 test_app.py",
+        "tools": "read,write,edit,bash",
+        "max_turns": 0,
+        "prompt": "Set VALUE to two.",
+    }
+    cfg = root / "real.json"
+    cfg.write_text(json.dumps({"tasks": {"synthetic": task}}))
     return {"name": name, "real_config": str(cfg), "_real_config": str(cfg), "task": "synthetic"}
 
 
@@ -46,7 +64,13 @@ def flow_args(root: Path, *, iters: int = 3) -> SimpleNamespace:
                            max_iters=iters, iter_timeout=900, dry_run=False)
 
 
-def run_launch(root, scenario, variant, launch, name="full"):
+def run_launch(
+    root: Path,
+    scenario: dict[str, Any],
+    variant: dict[str, Any],
+    launch: Callable[..., Any],
+    name: str = "full",
+) -> dict[str, Any]:
     with patch.dict(os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}), patch.object(flow, "launch_stage", launch):
         return flow.run_flow(scenario, name, variant, flow_args(root))
 
@@ -72,7 +96,7 @@ class FlowTests(unittest.TestCase):
             git(repo, "config", "user.name", "bench")
             (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
             (repo / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8",
             )
             git(repo, "add", "-A")
             git(repo, "commit", "-qm", "base")
@@ -81,7 +105,7 @@ class FlowTests(unittest.TestCase):
             overlay.mkdir()
             (overlay / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
             (overlay / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8",
             )
             real_config = root / "real.json"
             real_config.write_text(
@@ -97,9 +121,9 @@ class FlowTests(unittest.TestCase):
                                 "tools": "read,write,edit,bash",
                                 "max_turns": 0,
                                 "prompt": "Set VALUE to two.",
-                            }
-                        }
-                    }
+                            },
+                        },
+                    },
                 ),
                 encoding="utf-8",
             )
@@ -112,8 +136,17 @@ class FlowTests(unittest.TestCase):
             variant = {"max_iters": 3, "review_stages": [], "max_review_cycles": 0}
 
             def fake_launch(
-                name, model, url, key, prompt, tools, ws, out, timeout, max_turns=0
-            ):
+                _name: str,
+                _model: str,
+                _url: str,
+                _key: str | None,
+                _prompt: str,
+                _tools: str,
+                ws: Path,
+                _out: Path,
+                _timeout: int,
+                _max_turns: int = 0,
+            ) -> tuple[int, str, dict[str, Any]]:
                 (ws / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
                 return (
                     0,
@@ -140,7 +173,7 @@ class FlowTests(unittest.TestCase):
             )
             with (
                 patch.dict(
-                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}
+                    os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")},
                 ),
                 patch.object(flow, "launch_stage", fake_launch),
             ):
@@ -164,7 +197,7 @@ class FlowTests(unittest.TestCase):
             git(repo, "config", "user.name", "bench")
             (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
             (repo / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8",
             )
             git(repo, "add", "-A")
             git(repo, "commit", "-qm", "base")
@@ -173,7 +206,7 @@ class FlowTests(unittest.TestCase):
             overlay.mkdir()
             (overlay / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
             (overlay / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8",
             )
             real_config = root / "real.json"
             real_config.write_text(
@@ -189,9 +222,9 @@ class FlowTests(unittest.TestCase):
                                 "tools": "read,write,edit,bash",
                                 "max_turns": 0,
                                 "prompt": "Set VALUE to two.",
-                            }
-                        }
-                    }
+                            },
+                        },
+                    },
                 ),
                 encoding="utf-8",
             )
@@ -228,7 +261,18 @@ class FlowTests(unittest.TestCase):
             calls = []
             implementer_prompts = []
 
-            def fake_launch(name, model, url, key, prompt, tools, ws, out, timeout, max_turns=0):
+            def fake_launch(
+                name: str,
+                _model: str,
+                _url: str,
+                _key: str | None,
+                prompt: str,
+                _tools: str,
+                ws: Path,
+                out: Path,
+                _timeout: int,
+                _max_turns: int = 0,
+            ) -> tuple[int, str, dict[str, Any]]:
                 calls.append(name)
                 if name.startswith("implementer"):
                     implementer_prompts.append(prompt)
@@ -281,7 +325,7 @@ class FlowTests(unittest.TestCase):
             git(repo, "config", "user.name", "bench")
             (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
             (repo / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8",
             )
             git(repo, "add", "-A")
             git(repo, "commit", "-qm", "base")
@@ -290,7 +334,7 @@ class FlowTests(unittest.TestCase):
             overlay.mkdir()
             (overlay / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
             (overlay / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8",
             )
             real_config = root / "real.json"
             real_config.write_text(
@@ -306,9 +350,9 @@ class FlowTests(unittest.TestCase):
                                 "tools": "read,write,edit,bash",
                                 "max_turns": 0,
                                 "prompt": "Set VALUE to two.",
-                            }
-                        }
-                    }
+                            },
+                        },
+                    },
                 ),
                 encoding="utf-8",
             )
@@ -326,12 +370,23 @@ class FlowTests(unittest.TestCase):
                         "prompt_template": "Review {diff}",
                         "tools": "read,grep,find,ls",
                         "slot": "cloud",
-                    }
+                    },
                 ],
                 "max_review_cycles": 1,
             }
 
-            def fake_launch(name, model, url, key, prompt, tools, ws, out, timeout, max_turns=0):
+            def fake_launch(
+                name: str,
+                _model: str,
+                _url: str,
+                _key: str | None,
+                _prompt: str,
+                _tools: str,
+                ws: Path,
+                _out: Path,
+                _timeout: int,
+                _max_turns: int = 0,
+            ) -> tuple[int, str, dict[str, Any]]:
                 if name.startswith("implementer"):
                     (ws / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
                     return 0, "done", {"status": "completed"}
@@ -368,7 +423,7 @@ class FlowTests(unittest.TestCase):
             git(repo, "config", "user.name", "bench")
             (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
             (repo / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 1\n", encoding="utf-8",
             )
             git(repo, "add", "-A")
             git(repo, "commit", "-qm", "base")
@@ -377,7 +432,7 @@ class FlowTests(unittest.TestCase):
             overlay.mkdir()
             (overlay / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
             (overlay / "test_app.py").write_text(
-                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8"
+                "from app import VALUE\nassert VALUE == 2\n", encoding="utf-8",
             )
             real_config = root / "real.json"
             real_config.write_text(
@@ -393,9 +448,9 @@ class FlowTests(unittest.TestCase):
                                 "tools": "read,write,edit,bash",
                                 "max_turns": 0,
                                 "prompt": "Set VALUE to two.",
-                            }
-                        }
-                    }
+                            },
+                        },
+                    },
                 ),
                 encoding="utf-8",
             )
@@ -413,14 +468,25 @@ class FlowTests(unittest.TestCase):
                         "prompt_template": "Document {diff}",
                         "tools": "read,write,edit,grep,find,ls",
                         "slot": "cloud",
-                    }
+                    },
                 ],
                 "max_review_cycles": 2,
             }
             calls = []
             implementer_prompts = []
 
-            def fake_launch(name, model, url, key, prompt, tools, ws, out, timeout, max_turns=0):
+            def fake_launch(
+                name: str,
+                _model: str,
+                _url: str,
+                _key: str | None,
+                prompt: str,
+                _tools: str,
+                ws: Path,
+                _out: Path,
+                _timeout: int,
+                _max_turns: int = 0,
+            ) -> tuple[int, str, dict[str, Any]]:
                 calls.append(name)
                 if name.startswith("implementer"):
                     implementer_prompts.append(prompt)
@@ -463,7 +529,18 @@ class FlowTests(unittest.TestCase):
             variant = {"max_iters": 3, "max_review_cycles": 2, "review_stages": [
                 {"name": "documenter", "prompt_template": "Document {diff}", "tools": "read,write,edit", "slot": "local"}]}
             calls = []
-            def fake(name, model, url, key, prompt, tools, ws, out, timeout, max_turns=0):
+            def fake(
+                name: str,
+                _model: str,
+                _url: str,
+                _key: str | None,
+                _prompt: str,
+                _tools: str,
+                ws: Path,
+                _out: Path,
+                _timeout: int,
+                _max_turns: int = 0,
+            ) -> tuple[int, str, dict[str, Any]]:
                 calls.append(name)
                 target = "app.py" if name.startswith("implementer") else "test_app.py"
                 (ws / target).write_text("VALUE = 2\n" if target == "app.py" else "assert True\n")
@@ -478,24 +555,28 @@ class FlowTests(unittest.TestCase):
             root = Path(temp)
             scenario = synthetic_scenario(root, "synthetic-nonconv")
             variant = {"max_iters": 3, "review_stages": [], "max_review_cycles": 0}
-            def fake(*a, **k): return 124, "", {"status": "launch-timeout"}
+            def fake(*_a: object, **_k: object) -> tuple[int, str, dict[str, Any]]:
+                return 124, "", {"status": "launch-timeout"}
             result = run_launch(root, scenario, variant, fake, "lean")
         self.assertEqual((result["outcome"], result["score_profile"]["outcome"], result["accepted"], result["valid"],
                           result["iters"], result["infrastructure_failures"]), ("non_convergence", "non_convergence", False, True, 1, []))
 
     def test_direct_cli_help_reports_options(self) -> None:
         script = Path(flow.__file__).resolve()
-        result = subprocess.run([sys.executable, str(script), "--help"], cwd=script.parents[3], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([sys.executable, str(script), "--help"], check=False, cwd=script.parents[3], capture_output=True, text=True, timeout=30)
         self.assertEqual((result.returncode, "--scenario" in result.stdout), (0, True), result.stderr)
 
-    def test_missing_review_stages_fails_closed(self):
+    def test_missing_review_stages_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temp, patch.object(flow, "launch_stage", side_effect=AssertionError):
             root = Path(temp)
-            with self.assertRaises(ValueError): flow.run_flow(synthetic_scenario(root, "x"), "full", {"max_iters": 1}, flow_args(root))
+            with self.assertRaises(ValueError):
+                flow.run_flow(synthetic_scenario(root, "x"), "full", {"max_iters": 1}, flow_args(root))
 
-    def test_dry_run_preview_never_launches_or_accepts(self):
+    def test_dry_run_preview_never_launches_or_accepts(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp); args = flow_args(root, iters=1); args.dry_run = True
+            root = Path(temp)
+            args = flow_args(root, iters=1)
+            args.dry_run = True
             env = {real_issues.SCRATCH_ENV: str(root / "scratch")}
             with patch.dict(os.environ, env), patch.object(flow, "launch_stage", side_effect=AssertionError):
                 result = flow.run_flow(synthetic_scenario(root, "dry"), "lean", {"review_stages": []}, args)
@@ -505,7 +586,16 @@ class FlowTests(unittest.TestCase):
 class GateDecisionTests(unittest.TestCase):
     """Fail-closed review gates keep delivery truthful."""
 
-    def _run(self, verdicts, *, cycles=2, iters=3, impl_events=None, reuse=False, gate_cases=None):
+    def _run(
+        self,
+        verdicts: Iterable[str],
+        *,
+        cycles: int = 2,
+        iters: int = 3,
+        impl_events: Iterable[tuple[int, str, dict[str, Any], bool]] | None = None,
+        reuse: bool = False,
+        gate_cases: Iterable[tuple[str | None, str, str, str | None]] | None = None,
+    ) -> tuple[dict[str, Any], list[str], Path, Path, dict[str, Any] | None]:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -517,11 +607,24 @@ class GateDecisionTests(unittest.TestCase):
         args, seq, prompts = flow_args(root, iters=iters), iter(verdicts), []
         events = iter(impl_events) if impl_events is not None else None
         cases = iter(gate_cases) if gate_cases is not None else None
-        def fake(name, model, url, key, prompt, tools, ws, out, timeout, max_turns=0):
+
+        def fake(
+            name: str,
+            _model: str,
+            _url: str,
+            _key: str | None,
+            prompt: str,
+            _tools: str,
+            ws: Path,
+            out: Path,
+            _timeout: int,
+            _max_turns: int = 0,
+        ) -> tuple[int, str, dict[str, Any]]:
             if not name.startswith("implementer"):
                 text, fallback = next(seq, ""), (None, "stop", "", "stop")
                 override, reason, prior, md_reason = next(cases, fallback) if cases else fallback
-                if override is not None: text = override
+                if override is not None:
+                    text = override
                 md = {"status": "completed"} | ({} if md_reason is None else {"stop_reason": md_reason})
                 gate_evidence(out, text, reason, prior)
                 return 0, text, md
@@ -530,6 +633,7 @@ class GateDecisionTests(unittest.TestCase):
             rc, text, md, truth = next(events, default) if events else default
             (ws / "app.py").write_text("VALUE = 2\n" if truth else "VALUE = 1\n")
             return rc, text, md
+
         cached = None
         with patch.dict(os.environ, {real_issues.SCRATCH_ENV: str(root / "scratch")}), patch.object(flow, "launch_stage", fake):
             result = flow.run_flow(scenario, "full", variant, args)
@@ -540,11 +644,12 @@ class GateDecisionTests(unittest.TestCase):
                 original, broken = cache.read_text(), json.loads(cache.read_text())
                 broken.pop("iteration_history")
                 cache.write_text(json.dumps(broken))
-                with self.assertRaises(ValueError): flow.run_flow(scenario, "full", variant, args)
+                with self.assertRaises(ValueError):
+                    flow.run_flow(scenario, "full", variant, args)
                 cache.write_text(original)
         return result, prompts, root, config, cached
 
-    def test_verdict_parser_is_exact(self):
+    def test_verdict_parser_is_exact(self) -> None:
         parse = flow.parse_review_decision
         cases = {"text\nVERDICT: APPROVE": "approve", "VERDICT: RETURN because x": "return", 'He wrote "VERDICT: APPROVE"': "unclear",
                  "VERDICT: APPROVE\nVERDICT: RETURN x": "unclear", "VERDICT: APPROVE\nprose after verdict": "unclear", "```\nVERDICT: APPROVE\n```": "unclear",
@@ -552,7 +657,7 @@ class GateDecisionTests(unittest.TestCase):
         for text, expected in cases.items():
             self.assertEqual(parse(text), expected)
 
-    def test_gate_requires_terminal_turn_and_metadata(self):
+    def test_gate_requires_terminal_turn_and_metadata(self) -> None:
         cases = [("model failed", "error", "VERDICT: APPROVE", "error"), ("", "stop", "", "stop"), ("    VERDICT: APPROVE", "stop", "", "stop"),
                  ("VERDICT: APPROVE", "length", "", "stop"), ("VERDICT: APPROVE", "stop", "", None)]
         for case in cases:
@@ -560,26 +665,26 @@ class GateDecisionTests(unittest.TestCase):
             stage = next(s for s in result["stages"] if s.get("phase") == "review" and s.get("name") == "reviewer")
             self.assertEqual((result["accepted"], stage["decision"]), (False, "unclear"))
 
-    def test_two_gates_need_both_approvals(self):
+    def test_two_gates_need_both_approvals(self) -> None:
         result, *_ = self._run(["VERDICT: APPROVE"] * 2)
         decisions = [s["decision"] for s in result["stages"] if s.get("phase") == "review"]
         self.assertEqual((result["accepted"], result["correction_requests"], result["review_cycles"], decisions), (True, 0, 1, ["approve", "approve"]))
 
-    def test_missing_approval_blocks_and_keeps_functional_progress(self):
+    def test_missing_approval_blocks_and_keeps_functional_progress(self) -> None:
         result, prompts, *_ = self._run(["VERDICT: APPROVE", "no verdict on this gate"], cycles=1)
         self.assertEqual((result["accepted"], result["correction_requests"], len(prompts), result["hidden_passed"],
                           result["hidden_total"], result["hidden_passed"] > 0, result["outcome"], result["valid"]),
                          (False, 1, 1, result["hidden_total"], result["hidden_total"], True, "non_convergence", True))
         self.assertFalse(result["pass_at_1"] or result["pass_at_n"] or result["score_profile"]["pass_at_n"])
 
-    def test_return_then_approve_delivers_feedback(self):
+    def test_return_then_approve_delivers_feedback(self) -> None:
         result, prompts, *_ = self._run(
             ["VERDICT: RETURN contract violation"] + ["VERDICT: APPROVE"] * 3)
         self.assertEqual((result["accepted"], result["correction_requests"], result["review_cycles"], result["pass_at_1"],
                           result["pass_at_n"], len(prompts)), (True, 1, 2, False, True, 2))
         self.assertTrue(all(text in prompts[1] for text in ("contract violation", "REVIEW GATE RETURNED")))
 
-    def test_final_stop_results_are_not_retried(self):
+    def test_final_stop_results_are_not_retried(self) -> None:
         good = {"pass": True, "integrity_ok": True, "evaluation_invalid": False, "checks": [], "hidden_passed": 1, "hidden_total": 1, "requirements": {}, "requirement_progress": {}, "symptom_tail": ""}
         for bad, outcome in (({"pass": False, "evaluation_invalid": True}, "infrastructure_failure"), ({"pass": False, "integrity_ok": False}, "integrity_violation")):
             with patch.object(flow.real_issues, "evaluate", side_effect=[good, good | bad]):
@@ -587,11 +692,11 @@ class GateDecisionTests(unittest.TestCase):
             self.assertEqual((len(prompts), result["accepted"], result["outcome"]),
                              (1, False, outcome))
 
-    def test_veto_is_a_valid_unsuccessful_run(self):
+    def test_veto_is_a_valid_unsuccessful_run(self) -> None:
         result, *_ = self._run(["VERDICT: RETURN contract violation", "VERDICT: APPROVE"], cycles=1)
         self.assertEqual((result["accepted"], result["valid"], result["infrastructure_failures"], result["outcome"]), (False, True, [], "non_convergence"))
 
-    def test_producer_record_reuses_cache_and_rejects_stale_proof(self):
+    def test_producer_record_reuses_cache_and_rejects_stale_proof(self) -> None:
         events = [(0, "first failure", {"status": "completed"}, False),
                   (0, "done", {"status": "completed"}, True)]
         result, _, root, config, cached = self._run(
@@ -603,7 +708,8 @@ class GateDecisionTests(unittest.TestCase):
         argv = ["cmd", "--config", str(config), "--scenario", "synthetic-gate", "--variant", "full", "--out", str(out)]
         doc = json.loads(cache.read_text())
         self.assertTrue(validate_results.validate_command_results("flow", argv)["ok"])
-        gated = lambda r: [s for s in r["stages"] if s["name"] in ("reviewer", "architect-review")]
+        def gated(r: dict[str, Any]) -> list[dict[str, Any]]:
+            return [s for s in r["stages"] if s["name"] in ("reviewer", "architect-review")]
         mutations = (lambda r: r.update(stages=[s for s in r["stages"] if s["name"] != "architect-review"]),
                      lambda r: [s.update(round=0) for s in gated(r)], lambda r: [s.pop("terminal_reason") for s in gated(r)])
         for mutate in mutations:

@@ -7,20 +7,25 @@ measuring streaming TTFT, inter-token decode tok/s, wall time, and exact UTC win
 
 import argparse
 import concurrent.futures
+import contextlib
+import http.client
 import json
 import os
 import subprocess
 import time
-import urllib.error
-import urllib.request
-from datetime import datetime, timezone
+import urllib.parse
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+_TURN_WALL_TIMEOUT_S = 180.0
+_MIN_ELAPSED_S = 0.01
+_ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def resolve_aa_src() -> Path:
@@ -43,7 +48,7 @@ def resolve_aa_src() -> Path:
 
 
 def load_traces(
-    aa_src: Path, replay_name: str = "agentperf-default-v1"
+    aa_src: Path, replay_name: str = "agentperf-default-v1",
 ) -> list[tuple[str, list[dict]]]:
     rdir = aa_src / "agentperf_local" / "data" / "replays" / replay_name
     manifest = json.loads((rdir / "manifest-x86_64.json").read_text(encoding="utf-8"))
@@ -61,8 +66,79 @@ def load_traces(
     return out
 
 
+def _parse_sse_event(raw_line: bytes) -> tuple[bool, dict | None]:
+    line = raw_line.decode("utf-8", errors="replace").strip()
+    if not line.startswith("data:"):
+        return False, None
+    body = line[5:].strip()
+    if body == "[DONE]":
+        return True, None
+    try:
+        ev = json.loads(body)
+    except ValueError:
+        return False, None
+    return False, ev if isinstance(ev, dict) else None
+
+
+def _stream_sse_response(
+    resp: Iterable[bytes],
+    t0: float,
+) -> tuple[float | None, int, dict, str | None]:
+    first_tok_t: float | None = None
+    chunks = 0
+    usage: dict = {}
+    err: str | None = None
+    for raw_line in resp:
+        if (time.monotonic() - t0) > _TURN_WALL_TIMEOUT_S:
+            err = "turn_wall_timeout_180s"
+            break
+        done, ev = _parse_sse_event(raw_line)
+        if done:
+            break
+        if ev is None:
+            continue
+        if ev.get("usage"):
+            usage = ev["usage"]
+        choices = ev.get("choices") or []
+        delta = (choices[0].get("delta") or {}) if choices else {}
+        if delta.get("content") or delta.get("reasoning_content") or delta.get("tool_calls"):
+            if first_tok_t is None:
+                first_tok_t = time.monotonic()
+            chunks += 1
+    return first_tok_t, chunks, usage, err
+
+
+def _open_http_post(
+    url: str,
+    data: bytes,
+    headers: dict[str, str],
+    timeout: float,
+) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in _ALLOWED_URL_SCHEMES or not parsed.netloc:
+        msg = f"unsupported URL {url!r}"
+        raise ValueError(msg)
+    conn_cls = (
+        http.client.HTTPSConnection
+        if parsed.scheme == "https"
+        else http.client.HTTPConnection
+    )
+    conn = conn_cls(parsed.netloc, timeout=timeout)
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    conn.request("POST", path, body=data, headers=headers)
+    resp = conn.getresponse()
+    if resp.status >= http.client.BAD_REQUEST:
+        body = resp.read(240).decode("utf-8", errors="replace")
+        conn.close()
+        msg = f"HTTP {resp.status}: {body}"
+        raise http.client.HTTPException(msg)
+    return conn, resp
+
+
 def replay_turn(
-    base_url: str, cred: str, model: str, turn: dict, timeout_s: int = 300
+    base_url: str, cred: str, model: str, turn: dict, timeout_s: int = 300,
 ) -> dict:
     url = base_url.rstrip("/") + "/chat/completions"
     max_tok = max(
@@ -70,7 +146,7 @@ def replay_turn(
         int(
             turn.get("target_output_tokens")
             or turn.get("recorded_completion_tokens")
-            or 256
+            or 256,
         ),
     )
     payload = {
@@ -88,42 +164,16 @@ def replay_turn(
         "Content-Type": "application/json",
         "Authorization": "Bearer " + cred,
     }
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     t0 = time.monotonic()
     first_tok_t = None
     chunks = 0
-    usage = {}
+    usage: dict = {}
     err = None
     try:
-        with urllib.request.urlopen(req, timeout=min(60, timeout_s)) as resp:
-            for raw_line in resp:
-                if (time.monotonic() - t0) > 180.0:
-                    err = "turn_wall_timeout_180s"
-                    break
-                line = raw_line.decode("utf-8", errors="replace").strip()
-                if not line.startswith("data:"):
-                    continue
-                body = line[5:].strip()
-                if body == "[DONE]":
-                    break
-                try:
-                    ev = json.loads(body)
-                except Exception:
-                    continue
-                if ev.get("usage"):
-                    usage = ev["usage"]
-                choices = ev.get("choices") or []
-                if choices:
-                    delta = choices[0].get("delta") or {}
-                    if (
-                        delta.get("content")
-                        or delta.get("reasoning_content")
-                        or delta.get("tool_calls")
-                    ):
-                        if first_tok_t is None:
-                            first_tok_t = time.monotonic()
-                        chunks += 1
-    except Exception as exc:
+        conn, resp = _open_http_post(url, data, headers, timeout=min(60, timeout_s))
+        with contextlib.closing(conn), resp:
+            first_tok_t, chunks, usage, err = _stream_sse_response(resp, t0)
+    except (http.client.HTTPException, OSError, TimeoutError, ValueError) as exc:
         err = str(exc)[:240]
     t1 = time.monotonic()
     elapsed_ms = (t1 - t0) * 1000.0
@@ -142,18 +192,16 @@ def replay_turn(
         "prompt_tokens": in_tok,
         "completion_tokens": out_tok,
         "decode_tps": round(out_tok / gen_s, 2)
-        if gen_s > 0.01 and out_tok > 0
+        if gen_s > _MIN_ELAPSED_S and out_tok > 0
         else None,
     }
 
 
 def replay_task(
-    base_url: str, cred: str, model: str, task_id: str, turns: list[dict]
+    base_url: str, cred: str, model: str, task_id: str, turns: list[dict],
 ) -> dict:
     t0 = time.monotonic()
-    results = []
-    for turn in turns:
-        results.append(replay_turn(base_url, cred, model, turn))
+    results = [replay_turn(base_url, cred, model, turn) for turn in turns]
     wall_s = time.monotonic() - t0
     ok_turns = [r for r in results if r["ok"]]
     ttfts = sorted(r["ttft_ms"] for r in ok_turns if r["ttft_ms"] is not None)
@@ -169,7 +217,7 @@ def replay_task(
         "completion_tokens": out_toks,
         "median_ttft_ms": round(ttfts[len(ttfts) // 2], 1) if ttfts else None,
         "p95_ttft_ms": round(ttfts[int(len(ttfts) * 0.95)], 1) if ttfts else None,
-        "avg_decode_tps": round(out_toks / gen_s, 2) if gen_s > 0.01 else None,
+        "avg_decode_tps": round(out_toks / gen_s, 2) if gen_s > _MIN_ELAPSED_S else None,
         "turns": results,
     }
 
@@ -193,7 +241,7 @@ def main() -> int:
                 int(
                     t.get("target_output_tokens")
                     or t.get("recorded_completion_tokens")
-                    or 0
+                    or 0,
                 )
                 for t in turns
             )
@@ -201,13 +249,15 @@ def main() -> int:
             tot_in += in_t
             tot_out += out_t
             print(
-                f"  {tid:32s} turns={len(turns):3d} prompt_tok={in_t:8,d} target_out_tok={out_t:6,d}"
+                f"  {tid:32s} turns={len(turns):3d} prompt_tok={in_t:8,d} target_out_tok={out_t:6,d}",
             )
         print(
-            f"TOTAL ({args.replay}): {len(traces)} tasks, {tot_turns} turns, {tot_in:,} prompt tok, {tot_out:,} target out tok"
+            f"TOTAL ({args.replay}): {len(traces)} tasks, {tot_turns} turns, {tot_in:,} prompt tok, {tot_out:,} target out tok",
         )
         return 0
-    assert args.base_url and args.model and args.out
+    if not (args.base_url and args.model and args.out):
+        msg = "--base-url, --model, and --out are required unless --list is set"
+        raise SystemExit(msg)
     cred = os.environ.get("PI_" + "API_KEY") or ("unused-" + "placeholder")
     args.out.mkdir(parents=True, exist_ok=True)
     w_start = utc_now()
@@ -254,8 +304,8 @@ def main() -> int:
         else f"incomplete_turns_{tot_ok}_of_{tot_turns}",
         "prompt_tokens": tot_in,
         "completion_tokens": tot_out,
-        "aggregate_output_tps": round(tot_out / wall_s, 2) if wall_s > 0.01 else None,
-        "aggregate_prompt_tps": round(tot_in / wall_s, 2) if wall_s > 0.01 else None,
+        "aggregate_output_tps": round(tot_out / wall_s, 2) if wall_s > _MIN_ELAPSED_S else None,
+        "aggregate_prompt_tps": round(tot_in / wall_s, 2) if wall_s > _MIN_ELAPSED_S else None,
         "median_ttft_ms": round(all_ttft[len(all_ttft) // 2], 1) if all_ttft else None,
         "p95_ttft_ms": round(all_ttft[int(len(all_ttft) * 0.95)], 1)
         if all_ttft

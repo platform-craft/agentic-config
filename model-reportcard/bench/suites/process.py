@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import subprocess
 from typing import Any
 
 
-def _text(value: Any) -> str:
+def _text(value: str | bytes | None) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
     return value or ""
@@ -17,10 +18,10 @@ def _text(value: Any) -> str:
 def run_with_timeout(
     argv: list[str],
     *,
-    cwd: Any = None,
+    cwd: str | os.PathLike[str] | None = None,
     env: dict[str, str] | None = None,
     timeout: float = 0,
-    **kwargs: Any,
+    **kwargs: object,
 ) -> subprocess.CompletedProcess[str]:
     """Run a child in its own session and kill its group on timeout."""
     options: dict[str, Any] = {
@@ -38,25 +39,21 @@ def run_with_timeout(
     proc = subprocess.Popen(argv, **options)
     try:
         out, err = proc.communicate(
-            timeout=timeout if timeout and timeout > 0 else None
+            timeout=timeout if timeout and timeout > 0 else None,
         )
     except subprocess.TimeoutExpired as exc:
         partial_out = _text(exc.stdout)
         partial_err = _text(exc.stderr)
-        try:
+        with contextlib.suppress(OSError):
             os.killpg(proc.pid, signal.SIGTERM)
-        except OSError:
-            pass
         try:
             out, err = proc.communicate(timeout=5)
         except subprocess.TimeoutExpired:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except OSError:
-                try:
+                with contextlib.suppress(OSError):
                     proc.kill()
-                except OSError:
-                    pass
             out, err = proc.communicate()
         out = partial_out + (out or "")
         err = partial_err + (err or "")

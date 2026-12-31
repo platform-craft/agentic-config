@@ -7,7 +7,10 @@ can be tested separately from the formulas.
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 SCHEMA_VERSION = 2
 QUALITY_OUTCOMES = {"solved", "failed_checks", "non_convergence"}
@@ -59,8 +62,8 @@ def requirement_acceptance(
         return 0.0
     if not requirements:
         return 0.0
-    credits = [requirement_credit(value) for value in requirements.values()]
-    return round(100.0 * sum(credits) / len(credits), 2)
+    credit_values = [requirement_credit(value) for value in requirements.values()]
+    return round(100.0 * sum(credit_values) / len(credit_values), 2)
 
 
 def repair_efficiency(
@@ -104,6 +107,61 @@ def review_efficiency(
     cycles = max(0, int(review_cycles or 0))
     budget = int(max_review_cycles) + 1
     return round(max(0.0, 100.0 * (1.0 - cycles / budget)), 2)
+
+
+def _build_iteration_record(
+    item: dict[str, Any],
+    cumulative_ms: int | None,
+) -> tuple[dict[str, Any], float | None, int | None]:
+    requirement_data = item.get("requirement_progress") or item.get("requirements")
+    acceptance = requirement_acceptance(
+        requirement_data,
+        integrity_ok=bool(item.get("integrity_ok", True)),
+        outcome=str(item.get("outcome", "failed_checks")),
+    )
+    elapsed_seen = item.get("elapsed_ms") is not None
+    cumulative_seen = item.get("cumulative_elapsed_ms") is not None
+    if cumulative_seen:
+        cumulative_ms = int(item["cumulative_elapsed_ms"])
+    elif elapsed_seen:
+        cumulative_ms = (cumulative_ms or 0) + int(item["elapsed_ms"])
+    iteration_cumulative_ms = (
+        cumulative_ms if (cumulative_seen or elapsed_seen) else None
+    )
+    iteration_elapsed_ms = int(item["elapsed_ms"]) if elapsed_seen else None
+    requirement_values = requirement_data or {}
+    full_passed = sum(
+        1
+        for value in requirement_values.values()
+        if requirement_credit(value) >= 1.0 - 1e-9
+    )
+    record = {
+        "iter": int(item.get("iter", 0)),
+        "acceptance": acceptance,
+        "pass": bool(item.get("pass", False)),
+        "outcome": item.get("outcome", "failed_checks"),
+        "integrity_ok": bool(item.get("integrity_ok", True)),
+        "requirements_passed": full_passed,
+        "requirements_total": len(requirement_values),
+        "requirement_progress": requirement_data,
+        "tests_passed": item.get("tests_passed"),
+        "tests_total": item.get("tests_total"),
+        "tests_skipped": item.get("tests_skipped"),
+        "expected_tests": item.get("expected_tests"),
+        "elapsed_s": (
+            round(iteration_elapsed_ms / 1000.0, 3)
+            if iteration_elapsed_ms is not None
+            else None
+        ),
+        "cumulative_elapsed_s": (
+            round(iteration_cumulative_ms / 1000.0, 3)
+            if iteration_cumulative_ms is not None
+            else None
+        ),
+        "timing_valid": elapsed_seen or cumulative_seen,
+        "is_final": False,
+    }
+    return record, acceptance, cumulative_ms
 
 
 def summarize_run(
@@ -158,57 +216,9 @@ def summarize_run(
     scores: list[float | None] = []
     cumulative_ms: int | None = None
     for item in ordered:
-        requirement_data = item.get("requirement_progress") or item.get("requirements")
-        acceptance = requirement_acceptance(
-            requirement_data,
-            integrity_ok=bool(item.get("integrity_ok", True)),
-            outcome=str(item.get("outcome", "failed_checks")),
-        )
+        record, acceptance, cumulative_ms = _build_iteration_record(item, cumulative_ms)
         scores.append(acceptance)
-        elapsed_seen = item.get("elapsed_ms") is not None
-        cumulative_seen = item.get("cumulative_elapsed_ms") is not None
-        if cumulative_seen:
-            cumulative_ms = int(item["cumulative_elapsed_ms"])
-        elif elapsed_seen:
-            cumulative_ms = (cumulative_ms or 0) + int(item["elapsed_ms"])
-        iteration_cumulative_ms = (
-            cumulative_ms if (cumulative_seen or elapsed_seen) else None
-        )
-        iteration_elapsed_ms = int(item["elapsed_ms"]) if elapsed_seen else None
-        requirement_values = requirement_data or {}
-        full_passed = sum(
-            1
-            for value in requirement_values.values()
-            if requirement_credit(value) >= 1.0 - 1e-9
-        )
-        profile["iterations"].append(
-            {
-                "iter": int(item.get("iter", 0)),
-                "acceptance": acceptance,
-                "pass": bool(item.get("pass", False)),
-                "outcome": item.get("outcome", "failed_checks"),
-                "integrity_ok": bool(item.get("integrity_ok", True)),
-                "requirements_passed": full_passed,
-                "requirements_total": len(requirement_values),
-                "requirement_progress": requirement_data,
-                "tests_passed": item.get("tests_passed"),
-                "tests_total": item.get("tests_total"),
-                "tests_skipped": item.get("tests_skipped"),
-                "expected_tests": item.get("expected_tests"),
-                "elapsed_s": (
-                    round(iteration_elapsed_ms / 1000.0, 3)
-                    if iteration_elapsed_ms is not None
-                    else None
-                ),
-                "cumulative_elapsed_s": (
-                    round(iteration_cumulative_ms / 1000.0, 3)
-                    if iteration_cumulative_ms is not None
-                    else None
-                ),
-                "timing_valid": elapsed_seen or cumulative_seen,
-                "is_final": False,
-            }
-        )
+        profile["iterations"].append(record)
     if profile["iterations"]:
         profile["iterations"][-1]["is_final"] = True
         profile["attempt_count"] = len(profile["iterations"])
@@ -311,7 +321,7 @@ def profile_from_checks(
 
 
 def add_profile_fields(
-    record: dict[str, Any], profile: dict[str, Any]
+    record: dict[str, Any], profile: dict[str, Any],
 ) -> dict[str, Any]:
     """Attach a component profile and its top-level aliases to a record."""
     record["score_profile"] = profile
@@ -395,7 +405,7 @@ def aggregate_profiles(
         "best_partial_acceptance": mean_field("best_partial_acceptance"),
         "acceptance_at_1": mean_field("acceptance_at_1"),
         "first_pass_rate": round(
-            100.0 * sum(1 for p in valid if p.get("pass_at_1")) / len(valid), 2
+            100.0 * sum(1 for p in valid if p.get("pass_at_1")) / len(valid), 2,
         )
         if valid
         else None,
@@ -406,6 +416,6 @@ def aggregate_profiles(
         "repair_efficiency": mean_field("repair_efficiency"),
         "review_efficiency": mean_field("review_efficiency"),
         "delivery_time_s_total": round(
-            sum(float(p.get("delivery_time_s") or 0.0) for p in valid), 3
+            sum(float(p.get("delivery_time_s") or 0.0) for p in valid), 3,
         ),
     }

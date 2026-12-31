@@ -8,27 +8,28 @@ oracle, while required approvals gate final delivery.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
 try:
     from . import real_issues, role_chain, scoring
 except ImportError:
-    import real_issues  # type: ignore
-    import role_chain  # type: ignore
-    import scoring  # type: ignore
-try:
-    from .. import validate_results
-except ImportError:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    import validate_results
+    import real_issues
+    import role_chain
+    import scoring
+
+_BENCH_DIR = str(Path(__file__).resolve().parents[1])
+if _BENCH_DIR not in sys.path:
+    sys.path.insert(0, _BENCH_DIR)
+validate_results = importlib.import_module("validate_results")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LAUNCH_SCRIPT = REPO_ROOT / "model-reportcard" / "harness" / "pi" / "launch.py"
@@ -61,7 +62,7 @@ def brief_reason(text: str) -> str:
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def load_flow_config(path: Path) -> dict[str, Any]:
@@ -73,7 +74,7 @@ def load_flow_config(path: Path) -> dict[str, Any]:
             if scenario.get(key):
                 p = Path(scenario[key])
                 scenario["_" + key] = str(
-                    p if p.is_absolute() else (base / p).resolve()
+                    p if p.is_absolute() else (base / p).resolve(),
                 )
     return doc
 
@@ -126,7 +127,7 @@ def launch_stage(
         "32768",
     ]
     rc = subprocess.run(
-        argv, cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL, check=False
+        argv, cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL, check=False,
     ).returncode
     md_path = out / "metadata.json"
     md = json.loads(md_path.read_text(encoding="utf-8")) if md_path.exists() else {}
@@ -136,16 +137,18 @@ def launch_stage(
 
 def role_prompt(role_config: dict[str, Any], task_name: str) -> str:
     if task_name not in role_config:
-        raise ValueError(f"unknown role task: {task_name}")
+        msg = f"unknown role task: {task_name}"
+        raise ValueError(msg)
     return str(role_config[task_name]["prompt"])
 
 
 def stage_target(
-    stage: dict[str, Any], args: argparse.Namespace
+    stage: dict[str, Any], args: argparse.Namespace,
 ) -> tuple[str, str, str | None]:
     if stage.get("slot") == "cloud":
         if not args.cloud_model or not args.cloud_base_url:
-            raise ValueError("cloud stage requires --cloud-model and --cloud-base-url")
+            msg = "cloud stage requires --cloud-model and --cloud-base-url"
+            raise ValueError(msg)
         key = args.cloud_api_key_file or args.api_key_file
         return args.cloud_model, args.cloud_base_url, str(key) if key else None
     return (
@@ -176,8 +179,10 @@ def diff_text(ws: Path, base_sha: str, limit: int = 12000) -> str:
 
 def evaluation_failure(rec: dict[str, Any]) -> str | None:
     """Return the stop outcome for unusable evaluation evidence."""
-    if not rec.get("integrity_ok", True): return "integrity_violation"
-    if rec.get("evaluation_invalid"): return "infrastructure_failure"
+    if not rec.get("integrity_ok", True):
+        return "integrity_violation"
+    if rec.get("evaluation_invalid"):
+        return "infrastructure_failure"
     return None
 
 
@@ -210,6 +215,462 @@ def stage_record(
     }
 
 
+def _load_cached_flow(
+    cache: Path,
+    scenario_name: str,
+    variant_name: str,
+    gates: list[str],
+) -> dict[str, Any] | None:
+    if not cache.exists():
+        return None
+    try:
+        cached = json.loads(cache.read_text(encoding="utf-8"))
+        errors = validate_results.flow_eval_errors(
+            cached, scenario=scenario_name, variant=variant_name, gates=gates,
+        )
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        errors = ["unreadable flow cache"]
+    if errors:
+        msg = f"invalid flow cache: {'; '.join(errors)}"
+        raise ValueError(msg)
+    return cached
+
+
+def _run_brief_stage(
+    brief_stage: dict[str, Any],
+    role_tasks: dict[str, Any],
+    args: argparse.Namespace,
+    *,
+    ws: Path,
+    run_out: Path,
+    timeout: int,
+    artifacts: dict[str, str],
+    stage_history: list[dict[str, Any]],
+    infra_failures: list[dict[str, Any]],
+) -> bool:
+    if args.dry_run:
+        stage_history.append(
+            {
+                "stage": brief_stage.get("name", "architect"),
+                "phase": "brief",
+                "dry_run": True,
+            },
+        )
+        return True
+    prompt = (
+        role_prompt(role_tasks, brief_stage["role_task"])
+        if brief_stage.get("role_task")
+        else brief_stage["prompt"]
+    )
+    b_model, b_url, b_key = stage_target(brief_stage, args)
+    slot = str(brief_stage.get("slot", "local"))
+    stage_dir = run_out / "stages" / "brief"
+    rc, text, md = launch_stage(
+        brief_stage.get("name", "brief"),
+        b_model,
+        b_url,
+        b_key,
+        prompt,
+        brief_stage.get("tools", "read,grep,find,ls"),
+        ws,
+        stage_dir,
+        timeout,
+        int(brief_stage.get("max_turns", 0)),
+    )
+    artifacts["brief"] = text
+    record = stage_record(
+        brief_stage.get("name", "brief"),
+        "architect",
+        "brief",
+        slot,
+        b_model,
+        rc,
+        md,
+        text,
+    )
+    stage_history.append(record)
+    if rc != 0 or record["status"] != "completed":
+        infra_failures.append(
+            {
+                "stage": str(brief_stage.get("name", "brief")),
+                "phase": "brief",
+                "launch_rc": rc,
+                "status": record["status"],
+            },
+        )
+        return False
+    return True
+
+
+def _run_implementer_step(
+    task: dict[str, Any],
+    args: argparse.Namespace,
+    *,
+    iteration: int,
+    max_iters: int,
+    ws: Path,
+    base_sha: str,
+    run_out: Path,
+    timeout: int,
+    artifacts: dict[str, str],
+    feedback: str,
+    implementer_history: list[dict[str, Any]],
+    infra_failures: list[dict[str, Any]],
+) -> tuple[dict[str, Any], bool]:
+    prompt = task["prompt"]
+    if artifacts.get("brief"):
+        prompt += "\n\n## Architect Brief\n" + artifacts["brief"]
+    if feedback:
+        prompt += (
+            f"\n\n## Repair Iteration {iteration}/{max_iters}\n"
+            "Fix the root cause of the failed checks. Do not weaken tests or add "
+            "workarounds. Previous failure feedback:\n\n"
+            f"```\n{feedback[-4000:]}\n```\n"
+        )
+    impl_dir = run_out / "stages" / f"implementer-{iteration}"
+    rc, _text, md = launch_stage(
+        f"implementer-{iteration}",
+        args.model,
+        args.base_url,
+        str(args.api_key_file) if args.api_key_file else None,
+        prompt,
+        task.get("tools", "read,write,edit,bash"),
+        ws,
+        impl_dir,
+        timeout,
+        int(task.get("max_turns", 0)),
+    )
+    rec = real_issues.evaluate(task, ws, base_sha, impl_dir)
+    launch_status = md.get("status")
+    launch_ok = real_issues.launch_completed(rc, launch_status, md.get("stop_reason"))
+    stop_outcome = evaluation_failure(rec)
+    bad_state = not launch_ok or stop_outcome is not None
+    if bad_state:
+        rec["pass"] = False
+    rec["launch_completed"] = launch_ok
+    rec["outcome"] = stop_outcome or real_issues.classify_outcome(
+        rc, launch_status, bool(rec["pass"]),
+    )
+    if rec["outcome"] == "infrastructure_failure":
+        infra_failures.append(
+            {
+                "stage": f"implementer-{iteration}",
+                "phase": "implementer",
+                "launch_rc": rc,
+                "status": launch_status or "launch-timeout",
+            },
+        )
+    implementer_history.append(
+        {
+            "iter": iteration,
+            "pass": rec["pass"],
+            "attempt_accepted": False,
+            "outcome": rec["outcome"],
+            "launch_completed": launch_ok,
+            "integrity_ok": rec.get("integrity_ok", True),
+            "requirements": rec.get("requirements"),
+            "requirement_progress": rec.get("requirement_progress"),
+            "hidden_passed": rec["hidden_passed"],
+            "hidden_total": rec["hidden_total"],
+            "checks": rec["checks"],
+            "launch_rc": rc,
+            "launch_status": launch_status,
+            "elapsed_ms": int(md.get("elapsed_ms") or 0),
+            "turns": int(md.get("turns") or 0),
+            "cost_usd": float(md.get("cost_usd") or 0.0),
+        },
+    )
+    return rec, bad_state
+
+
+def _run_review_stage(
+    stage: dict[str, Any],
+    task: dict[str, Any],
+    args: argparse.Namespace,
+    *,
+    iteration: int,
+    review_cycles: int,
+    gates: list[str],
+    context: dict[str, str],
+    review_outputs: list[str],
+    artifacts: dict[str, str],
+    ws: Path,
+    base_sha: str,
+    run_out: Path,
+    timeout: int,
+    stage_history: list[dict[str, Any]],
+    infra_failures: list[dict[str, Any]],
+    gated_decisions: list[ReviewDecision],
+    blocking_reasons: list[str],
+) -> tuple[bool, bool, bool, dict[str, Any] | None]:
+    is_gate = str(stage["name"]) in gates
+    values = dict(context)
+    values["previous_review"] = "\n\n".join(review_outputs)
+    stage_prompt = format_prompt(stage["prompt_template"], values)
+    if is_gate:
+        stage_prompt += VERDICT_CONTRACT
+    r_model, r_url, r_key = stage_target(stage, args)
+    slot = str(stage.get("slot", "local"))
+    call_name = f"{stage['name']}-{iteration}"
+    stage_dir = run_out / "stages" / call_name
+    src, st, sm = launch_stage(
+        call_name,
+        r_model,
+        r_url,
+        r_key,
+        stage_prompt,
+        stage.get("tools", "read,grep,find,ls"),
+        ws,
+        stage_dir,
+        timeout,
+        int(stage.get("max_turns", 0)),
+    )
+    terminal = None
+    if is_gate:
+        turn = role_chain.terminal_turn(stage_dir / "evidence.jsonl")
+        st, terminal = (turn.text, turn.reason) if turn else ("", None)
+    artifacts[str(stage["name"])] = st
+    review_outputs.append(f"## {stage['name']}\n{st}")
+    record = stage_record(
+        str(stage["name"]),
+        str(stage["name"]),
+        "review",
+        slot,
+        r_model,
+        src,
+        sm,
+        st,
+    )
+    record["round"] = review_cycles
+    record["attempt"] = iteration
+    record["call"] = call_name
+    if is_gate:
+        record["terminal_reason"] = terminal
+        gate_terminal_ok = (
+            src == 0
+            and record["status"] == "completed"
+            and sm.get("stop_reason") == "stop"
+            and terminal == "stop"
+        )
+        decision = parse_review_decision(st) if gate_terminal_ok else "unclear"
+        record.update(decision=decision, name=str(stage["name"]))
+        gated_decisions.append(decision)
+        if decision != "approve":
+            reason = st.split("RETURN", 1)[-1].strip() if decision == "return" else "unclear decision"
+            blocking_reasons.append(f"{stage['name']}: {brief_reason(reason)}")
+    stage_history.append(record)
+    round_had_cloud = slot == "cloud"
+    if src != 0 or record["status"] != "completed":
+        infra_failures.append(
+            {
+                "stage": str(stage["name"]),
+                "round": iteration,
+                "launch_rc": src,
+                "status": record["status"],
+            },
+        )
+        return False, False, round_had_cloud, None
+    if any(flag in str(stage.get("tools", "")) for flag in ("write", "edit")):
+        gate_rec = real_issues.evaluate(task, ws, base_sha, stage_dir)
+        record["post_stage_pass"] = bool(gate_rec["pass"])
+        stop_outcome = evaluation_failure(gate_rec)
+        if not gate_rec["pass"] or stop_outcome:
+            integrity_stop = stop_outcome == "integrity_violation"
+            if integrity_stop:
+                record["post_stage_outcome"] = "integrity_violation"
+            if stop_outcome == "infrastructure_failure":
+                infra_failures.append(
+                    {
+                        "stage": str(stage["name"]),
+                        "phase": "review",
+                        "launch_rc": 0,
+                        "status": "evaluation-invalid",
+                    },
+                )
+            reason = brief_reason(gate_rec.get("symptom_tail", ""))
+            blocking_reasons.append(f"{stage['name']}: post-stage check failed; {reason}")
+            return False, integrity_stop, round_had_cloud, gate_rec
+        return True, False, round_had_cloud, gate_rec
+    return True, False, round_had_cloud, None
+
+
+def _run_review_round(
+    post_stages: list[dict[str, Any]],
+    task: dict[str, Any],
+    args: argparse.Namespace,
+    *,
+    iteration: int,
+    review_cycles: int,
+    gates: list[str],
+    artifacts: dict[str, str],
+    ws: Path,
+    base_sha: str,
+    run_out: Path,
+    timeout: int,
+    stage_history: list[dict[str, Any]],
+    infra_failures: list[dict[str, Any]],
+    implementer_history: list[dict[str, Any]],
+) -> tuple[bool, bool, bool, str, dict[str, Any] | None]:
+    context = {
+        "task_prompt": task["prompt"],
+        "brief": artifacts.get("brief", ""),
+        "diff": diff_text(ws, base_sha),
+        "failure_tail": "",
+    }
+    review_outputs: list[str] = []
+    gated_decisions: list[ReviewDecision] = []
+    blocking_reasons: list[str] = []
+    gate_ok = True
+    integrity_stop = False
+    round_had_cloud = False
+    final_eval: dict[str, Any] | None = None
+    for stage in post_stages:
+        stage_ok, stage_integrity_stop, stage_cloud, gate_rec = _run_review_stage(
+            stage,
+            task,
+            args,
+            iteration=iteration,
+            review_cycles=review_cycles,
+            gates=gates,
+            context=context,
+            review_outputs=review_outputs,
+            artifacts=artifacts,
+            ws=ws,
+            base_sha=base_sha,
+            run_out=run_out,
+            timeout=timeout,
+            stage_history=stage_history,
+            infra_failures=infra_failures,
+            gated_decisions=gated_decisions,
+            blocking_reasons=blocking_reasons,
+        )
+        round_had_cloud = round_had_cloud or stage_cloud
+        if gate_rec is not None:
+            final_eval = gate_rec
+        if stage_integrity_stop:
+            integrity_stop = True
+        if not stage_ok:
+            gate_ok = False
+            break
+    if integrity_stop or infra_failures:
+        return False, True, round_had_cloud, "", final_eval
+    if gate_ok and all(item == "approve" for item in gated_decisions):
+        final_eval = real_issues.evaluate(task, ws, base_sha, run_out / "stages")
+        stop_outcome = evaluation_failure(final_eval)
+        accepted = not stop_outcome and bool(final_eval["pass"])
+        implementer_history[-1]["attempt_accepted"] = accepted
+        if stop_outcome == "infrastructure_failure":
+            infra_failures.append({"stage": "final", "phase": "flow", "launch_rc": 0, "status": "evaluation-invalid"})
+        if stop_outcome or accepted:
+            return accepted, True, round_had_cloud, "", final_eval
+        blocking_reasons.append(f"final check failed: {brief_reason(final_eval.get('symptom_tail', ''))}")
+    gate_reason = "; ".join(blocking_reasons) or "stage check failed"
+    feedback = "\n\n".join(review_outputs) + "\n\nREVIEW GATE RETURNED: " + gate_reason
+    return False, False, round_had_cloud, feedback, final_eval
+
+
+def _run_flow_loop(
+    task: dict[str, Any],
+    variant: dict[str, Any],
+    args: argparse.Namespace,
+    *,
+    post_stages: list[dict[str, Any]] | None,
+    gates: list[str],
+    max_iters: int,
+    timeout: int,
+    ws: Path,
+    base_sha: str,
+    run_out: Path,
+    artifacts: dict[str, str],
+    brief_ok: bool,
+    stage_history: list[dict[str, Any]],
+    implementer_history: list[dict[str, Any]],
+    infra_failures: list[dict[str, Any]],
+) -> tuple[bool, int, int, int, dict[str, Any]]:
+    accepted = False
+    review_cycles = 0
+    correction_requests = 0
+    cloud_review_rounds = 0
+    final_eval: dict[str, Any] = {}
+    max_review_cycles = int(variant.get("max_review_cycles", 1 if post_stages else 0))
+    feedback = ""
+    iteration = 0
+    while brief_ok and not accepted and iteration < max_iters and not infra_failures:
+        iteration += 1
+        if args.dry_run:
+            implementer_history.append({"iter": iteration, "dry_run": True})
+            continue
+        rec, bad_state = _run_implementer_step(
+            task,
+            args,
+            iteration=iteration,
+            max_iters=max_iters,
+            ws=ws,
+            base_sha=base_sha,
+            run_out=run_out,
+            timeout=timeout,
+            artifacts=artifacts,
+            feedback=feedback,
+            implementer_history=implementer_history,
+            infra_failures=infra_failures,
+        )
+        final_eval = rec
+        if bad_state:
+            break
+        if not rec["pass"]:
+            feedback = rec.get("symptom_tail", "")
+            continue
+        if not post_stages or review_cycles >= max_review_cycles:
+            accepted = not post_stages
+            if accepted:
+                implementer_history[-1]["attempt_accepted"] = True
+            break
+        review_cycles += 1
+        accepted, should_stop, round_had_cloud, feedback, review_eval = _run_review_round(
+            post_stages,
+            task,
+            args,
+            iteration=iteration,
+            review_cycles=review_cycles,
+            gates=gates,
+            artifacts=artifacts,
+            ws=ws,
+            base_sha=base_sha,
+            run_out=run_out,
+            timeout=timeout,
+            stage_history=stage_history,
+            infra_failures=infra_failures,
+            implementer_history=implementer_history,
+        )
+        final_eval = review_eval if review_eval is not None else final_eval
+        cloud_review_rounds += int(round_had_cloud)
+        correction_requests += int(not accepted and not should_stop)
+        if should_stop or review_cycles >= max_review_cycles:
+            break
+    return accepted, review_cycles, correction_requests, cloud_review_rounds, final_eval
+
+
+def _finalize_implementer_history(
+    implementer_history: list[dict[str, Any]],
+    final_eval: dict[str, Any],
+    infra_failures: list[dict[str, Any]],
+    *,
+    dry_run: bool,
+) -> None:
+    for item in implementer_history:
+        if item.get("pass") and not item.get("attempt_accepted"):
+            item["outcome"] = "non_convergence"
+        item["pass"] = item.get("attempt_accepted", False)
+    if final_eval and implementer_history and not dry_run:
+        last = implementer_history[-1]
+        for key in ("requirements", "requirement_progress", "integrity_ok"):
+            last[key] = final_eval.get(key, last[key])
+        if not last["integrity_ok"]:
+            last.update({"outcome": "integrity_violation", "pass": False})
+    if infra_failures and implementer_history:
+        implementer_history[-1]["outcome"] = "infrastructure_failure"
+
+
 def run_flow(
     scenario: dict[str, Any],
     variant_name: str,
@@ -219,7 +680,8 @@ def run_flow(
     real_tasks = real_issues.load_config(Path(scenario["_real_config"]))
     task_name = scenario["task"]
     if task_name not in real_tasks:
-        raise ValueError(f"unknown real-issue task: {task_name}")
+        msg = f"unknown real-issue task: {task_name}"
+        raise ValueError(msg)
     task = real_tasks[task_name]
     role_tasks = (
         role_chain.load_config(Path(scenario["_role_config"]))
@@ -229,13 +691,7 @@ def run_flow(
     run_out = (args.out / scenario["name"] / variant_name).resolve()
     post_stages = variant.get("review_stages")
     gates = validate_results.stage_names(post_stages)
-    cache = run_out / "eval.json"
-    if cache.exists():
-        try:
-            cached = json.loads(cache.read_text(encoding="utf-8"))
-            errors = validate_results.flow_eval_errors(cached, scenario=scenario["name"], variant=variant_name, gates=gates)
-        except (OSError, ValueError, TypeError, json.JSONDecodeError): errors = ["unreadable flow cache"]
-        if errors: raise ValueError(f"invalid flow cache: {'; '.join(errors)}")
+    if (cached := _load_cached_flow(run_out / "eval.json", scenario["name"], variant_name, gates)) is not None:
         return cached
     run_out.mkdir(parents=True, exist_ok=True, mode=0o700)
     scratch = real_issues.scratch_root()
@@ -246,282 +702,50 @@ def run_flow(
     implementer_history: list[dict[str, Any]] = []
     infra_failures: list[dict[str, Any]] = []
     started = utc_now()
-    accepted = False
-    review_cycles = 0
-    correction_requests = 0
-    cloud_review_rounds = 0
     files_modified: list[str] = []
-    final_eval: dict[str, Any] = {}
     with tempfile.TemporaryDirectory(
-        dir=scratch, prefix=f"flow-{scenario['name']}-"
+        dir=scratch, prefix=f"flow-{scenario['name']}-",
     ) as tmp:
-        root = Path(tmp)
-        ws = root / "ws"
+        ws = Path(tmp) / "ws"
         base_sha = real_issues.prepare_workspace(task, ws, truth=False)
         artifacts: dict[str, str] = {}
         brief_stage = variant.get("brief")
-        brief_ok = True
-        integrity_stop = False
-        if brief_stage:
-            if args.dry_run:
-                stage_history.append(
-                    {
-                        "stage": brief_stage.get("name", "architect"),
-                        "phase": "brief",
-                        "dry_run": True,
-                    }
-                )
-            else:
-                prompt = (
-                    role_prompt(role_tasks, brief_stage["role_task"])
-                    if brief_stage.get("role_task")
-                    else brief_stage["prompt"]
-                )
-                b_model, b_url, b_key = stage_target(brief_stage, args)
-                slot = str(brief_stage.get("slot", "local"))
-                stage_dir = run_out / "stages" / "brief"
-                rc, text, md = launch_stage(
-                    brief_stage.get("name", "brief"),
-                    b_model,
-                    b_url,
-                    b_key,
-                    prompt,
-                    brief_stage.get("tools", "read,grep,find,ls"),
-                    ws,
-                    stage_dir,
-                    timeout,
-                    int(brief_stage.get("max_turns", 0)),
-                )
-                artifacts["brief"] = text
-                record = stage_record(
-                    brief_stage.get("name", "brief"),
-                    "architect",
-                    "brief",
-                    slot,
-                    b_model,
-                    rc,
-                    md,
-                    text,
-                )
-                stage_history.append(record)
-                if rc != 0 or record["status"] != "completed":
-                    infra_failures.append(
-                        {
-                            "stage": str(brief_stage.get("name", "brief")),
-                            "phase": "brief",
-                            "launch_rc": rc,
-                            "status": record["status"],
-                        }
-                    )
-                    brief_ok = False
+        brief_ok = (
+            _run_brief_stage(
+                brief_stage,
+                role_tasks,
+                args,
+                ws=ws,
+                run_out=run_out,
+                timeout=timeout,
+                artifacts=artifacts,
+                stage_history=stage_history,
+                infra_failures=infra_failures,
+            )
+            if brief_stage
+            else True
+        )
         max_review_cycles = int(
-            variant.get("max_review_cycles", 1 if post_stages else 0)
+            variant.get("max_review_cycles", 1 if post_stages else 0),
         )
-        feedback = ""
-        iteration = 0
-        while (
-            brief_ok and not accepted and iteration < max_iters and not infra_failures
-        ):
-            iteration += 1
-            prompt = task["prompt"]
-            if artifacts.get("brief"):
-                prompt += "\n\n## Architect Brief\n" + artifacts["brief"]
-            if feedback:
-                prompt += (
-                    f"\n\n## Repair Iteration {iteration}/{max_iters}\n"
-                    "Fix the root cause of the failed checks. Do not weaken tests or add "
-                    "workarounds. Previous failure feedback:\n\n"
-                    f"```\n{feedback[-4000:]}\n```\n"
-                )
-            impl_dir = run_out / "stages" / f"implementer-{iteration}"
-            if args.dry_run:
-                implementer_history.append({"iter": iteration, "dry_run": True})
-                continue
-            rc, _text, md = launch_stage(
-                f"implementer-{iteration}",
-                args.model,
-                args.base_url,
-                str(args.api_key_file) if args.api_key_file else None,
-                prompt,
-                task.get("tools", "read,write,edit,bash"),
-                ws,
-                impl_dir,
-                timeout,
-                int(task.get("max_turns", 0)),
-            )
-            rec = real_issues.evaluate(task, ws, base_sha, impl_dir)
-            launch_status = md.get("status")
-            launch_ok = real_issues.launch_completed(
-                rc, launch_status, md.get("stop_reason")
-            )
-            stop_outcome = evaluation_failure(rec)
-            bad_state = not launch_ok or stop_outcome is not None
-            if bad_state:
-                rec["pass"] = False
-            rec["launch_completed"] = launch_ok
-            rec["outcome"] = stop_outcome or real_issues.classify_outcome(
-                rc, launch_status, bool(rec["pass"]))
-            if rec["outcome"] == "infrastructure_failure":
-                infra_failures.append({"stage": f"implementer-{iteration}", "phase": "implementer",
-                                       "launch_rc": rc, "status": launch_status or "launch-timeout"})
-            final_eval = rec
-            implementer_history.append(
-                {
-                    "iter": iteration,
-                    "pass": rec["pass"],
-                    "attempt_accepted": False,
-                    "outcome": rec["outcome"],
-                    "launch_completed": launch_ok,
-                    "integrity_ok": rec.get("integrity_ok", True),
-                    "requirements": rec.get("requirements"),
-                    "requirement_progress": rec.get("requirement_progress"),
-                    "hidden_passed": rec["hidden_passed"],
-                    "hidden_total": rec["hidden_total"],
-                    "checks": rec["checks"],
-                    "launch_rc": rc,
-                    "launch_status": launch_status,
-                    "elapsed_ms": int(md.get("elapsed_ms") or 0),
-                    "turns": int(md.get("turns") or 0),
-                    "cost_usd": float(md.get("cost_usd") or 0.0),
-                }
-            )
-            if bad_state:
-                break
-            if not rec["pass"]:
-                feedback = rec.get("symptom_tail", "")
-                continue
-            if not post_stages:
-                accepted = True
-                implementer_history[-1]["attempt_accepted"] = True
-                break
-            if review_cycles >= max_review_cycles:
-                accepted = False
-                break
-            review_cycles += 1
-            round_had_cloud = False
-            round_has_cloud_review = False
-            context = {
-                "task_prompt": task["prompt"],
-                "brief": artifacts.get("brief", ""),
-                "diff": diff_text(ws, base_sha),
-                "failure_tail": "",
-            }
-            review_outputs: list[str] = []
-            gated_decisions: list[ReviewDecision] = []
-            blocking_reasons: list[str] = []
-            gate_ok = True
-            for stage in post_stages:
-                is_gate = str(stage["name"]) in gates
-                values = dict(context)
-                values["previous_review"] = "\n\n".join(review_outputs)
-                stage_prompt = format_prompt(stage["prompt_template"], values)
-                if is_gate:
-                    stage_prompt += VERDICT_CONTRACT
-                r_model, r_url, r_key = stage_target(stage, args)
-                slot = str(stage.get("slot", "local"))
-                call_name = f"{stage['name']}-{iteration}"
-                stage_dir = run_out / "stages" / call_name
-                src, st, sm = launch_stage(
-                    call_name,
-                    r_model,
-                    r_url,
-                    r_key,
-                    stage_prompt,
-                    stage.get("tools", "read,grep,find,ls"),
-                    ws,
-                    stage_dir,
-                    timeout,
-                    int(stage.get("max_turns", 0)),
-                )
-                if is_gate:
-                    turn = role_chain.terminal_turn(stage_dir / "evidence.jsonl")
-                    st, terminal = (turn.text, turn.reason) if turn else ("", None)
-                artifacts[str(stage["name"])] = st
-                review_outputs.append(f"## {stage['name']}\n{st}")
-                record = stage_record(
-                    str(stage["name"]),
-                    str(stage["name"]),
-                    "review",
-                    slot,
-                    r_model,
-                    src,
-                    sm,
-                    st,
-                )
-                record["round"] = review_cycles
-                record["attempt"] = iteration
-                record["call"] = call_name
-                if is_gate:
-                    record["terminal_reason"] = terminal
-                    gate_terminal_ok = (src == 0 and record["status"] == "completed"
-                                        and sm.get("stop_reason") == "stop" and terminal == "stop")
-                    decision = parse_review_decision(st) if gate_terminal_ok else "unclear"
-                    record.update(decision=decision, name=str(stage["name"]))
-                    gated_decisions.append(decision)
-                    if decision != "approve":
-                        reason = st.split("RETURN", 1)[-1].strip() if decision == "return" else "unclear decision"
-                        blocking_reasons.append(f"{stage['name']}: {brief_reason(reason)}")
-                stage_history.append(record)
-                if slot == "cloud":
-                    round_had_cloud = True
-                    round_has_cloud_review = True
-                if src != 0 or record["status"] != "completed":
-                    infra_failures.append(
-                        {
-                            "stage": str(stage["name"]),
-                            "round": iteration,
-                            "launch_rc": src,
-                            "status": record["status"],
-                        }
-                    )
-                    gate_ok = False
-                    break
-                if any(
-                    flag in str(stage.get("tools", "")) for flag in ("write", "edit")
-                ):
-                    gate_rec = real_issues.evaluate(task, ws, base_sha, stage_dir)
-                    final_eval = gate_rec
-                    record["post_stage_pass"] = bool(gate_rec["pass"])
-                    stop_outcome = evaluation_failure(gate_rec)
-                    if not gate_rec["pass"] or stop_outcome:
-                        if stop_outcome == "integrity_violation":
-                            record["post_stage_outcome"] = "integrity_violation"
-                            integrity_stop = True
-                        if stop_outcome == "infrastructure_failure":
-                            infra_failures.append({
-                                "stage": str(stage["name"]), "phase": "review",
-                                "launch_rc": 0, "status": "evaluation-invalid"})
-                        reason = brief_reason(gate_rec.get("symptom_tail", ""))
-                        blocking_reasons.append(
-                            f"{stage['name']}: post-stage check failed; {reason}")
-                        gate_ok = False
-                        break
-            if round_had_cloud:
-                cloud_review_rounds += 1
-            if integrity_stop or infra_failures:
-                accepted = False
-                break
-            if gate_ok and all(item == "approve" for item in gated_decisions):
-                final_eval = real_issues.evaluate(task, ws, base_sha, run_out / "stages")
-                stop_outcome = evaluation_failure(final_eval)
-                accepted = not stop_outcome and bool(final_eval["pass"])
-                implementer_history[-1]["attempt_accepted"] = accepted
-                if stop_outcome == "infrastructure_failure":
-                    infra_failures.append({"stage": "final", "phase": "flow", "launch_rc": 0, "status": "evaluation-invalid"})
-                if stop_outcome or accepted:
-                    break
-                blocking_reasons.append(f"final check failed: {brief_reason(final_eval.get('symptom_tail', ''))}")
-            else:
-                accepted = False
-                correction_requests += 1
-            gate_reason = "; ".join(blocking_reasons) or "stage check failed"
-            feedback = ("\n\n".join(review_outputs)
-                        + "\n\nREVIEW GATE RETURNED: " + gate_reason)
-            if review_cycles >= max_review_cycles:
-                break
-        files_modified = (
-            real_issues.modified_files(ws, base_sha) if not args.dry_run else []
+        accepted, review_cycles, correction_requests, cloud_review_rounds, final_eval = _run_flow_loop(
+            task,
+            variant,
+            args,
+            post_stages=post_stages,
+            gates=gates,
+            max_iters=max_iters,
+            timeout=timeout,
+            ws=ws,
+            base_sha=base_sha,
+            run_out=run_out,
+            artifacts=artifacts,
+            brief_ok=brief_ok,
+            stage_history=stage_history,
+            implementer_history=implementer_history,
+            infra_failures=infra_failures,
         )
+        files_modified = real_issues.modified_files(ws, base_sha) if not args.dry_run else []
     final = implementer_history[-1] if implementer_history and not args.dry_run else {}
     cloud_stages = [item for item in stage_history if item.get("slot") == "cloud"]
     cloud_review_stages = [
@@ -533,17 +757,9 @@ def run_flow(
         int(item.get("elapsed_ms") or 0)
         for item in [*implementer_history, *stage_history]
     )
-    for item in implementer_history:
-        if item.get("pass") and not item.get("attempt_accepted"):
-            item["outcome"] = "non_convergence"
-        item["pass"] = item.get("attempt_accepted", False)
-    if final_eval and implementer_history and not args.dry_run:
-        last = implementer_history[-1]
-        for key in ("requirements", "requirement_progress", "integrity_ok"):
-            last[key] = final_eval.get(key, last[key])
-        if not last["integrity_ok"]:
-            last.update({"outcome": "integrity_violation", "pass": False})
-    if infra_failures and implementer_history: implementer_history[-1]["outcome"] = "infrastructure_failure"
+    _finalize_implementer_history(
+        implementer_history, final_eval, infra_failures, dry_run=bool(args.dry_run),
+    )
     score_profile = scoring.summarize_run(
         [
             {
@@ -564,7 +780,7 @@ def run_flow(
         elapsed_ms=total_elapsed_ms,
         telemetry={
             "cloud_cost_usd": round(
-                sum(float(item.get("cost_usd") or 0.0) for item in cloud_stages), 6
+                sum(float(item.get("cost_usd") or 0.0) for item in cloud_stages), 6,
             ),
             "cloud_stage_calls": len(cloud_stages),
         },
@@ -602,7 +818,7 @@ def run_flow(
         "cloud_review_stage_calls": len(cloud_review_stages),
         "cloud_stage_calls": len(cloud_stages),
         "cloud_cost_usd": round(
-            sum(float(item.get("cost_usd") or 0.0) for item in cloud_stages), 6
+            sum(float(item.get("cost_usd") or 0.0) for item in cloud_stages), 6,
         ),
         "cloud_input_tokens": sum(
             int(item.get("input_tokens") or 0) for item in cloud_stages
@@ -632,12 +848,12 @@ def run_flow(
                 "hidden_passed": final_eval.get("hidden_passed"),
                 "hidden_total": final_eval.get("hidden_total"),
                 "files_modified": files_modified,
-            }
+            },
         )
     if not args.dry_run:
         eval_doc = real_issues.clean_json(eval_doc)
         (run_out / "eval.json").write_text(
-            json.dumps(eval_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            json.dumps(eval_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8",
         )
     return eval_doc
 
@@ -645,7 +861,7 @@ def run_flow(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--config", type=Path, default=Path(os.environ.get("BENCH_FLOW_CONFIG", ""))
+        "--config", type=Path, default=Path(os.environ.get("BENCH_FLOW_CONFIG", "")),
     )
     parser.add_argument("--scenario", required=True)
     parser.add_argument("--variant", default="lean")
@@ -674,7 +890,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if not args.dry_run and (not args.out or not args.base_url or not args.model):
         parser.error(
-            "--out, --base-url and --model are required unless --dry-run is used"
+            "--out, --base-url and --model are required unless --dry-run is used",
         )
     if args.out is None:
         args.out = Path("flow-results")
@@ -684,7 +900,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             f"flow {args.scenario} {args.variant}: accepted={result['accepted']} "
-            f"iters={result['iters']} review_cycles={result['review_cycles']}"
+            f"iters={result['iters']} review_cycles={result['review_cycles']}",
         )
     return 0
 

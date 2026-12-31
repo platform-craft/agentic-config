@@ -5,7 +5,9 @@ import unittest
 from suites import scoring
 
 
-def iteration(iter_no: int, requirements: dict[str, bool], passed: bool, **extra):
+def iteration(
+    iter_no: int, requirements: dict[str, bool], passed: bool, **extra: object,
+) -> dict[str, object]:
     data = {
         "iter": iter_no,
         "requirements": requirements,
@@ -24,7 +26,7 @@ class ComponentFormulaTests(unittest.TestCase):
         requirements = {"a": True, "b": False, "c": True, "d": False}
         self.assertEqual(
             scoring.requirement_acceptance(
-                requirements, integrity_ok=True, outcome="failed_checks"
+                requirements, integrity_ok=True, outcome="failed_checks",
             ),
             50.0,
         )
@@ -35,13 +37,13 @@ class ComponentFormulaTests(unittest.TestCase):
         requirements = {"a": True}
         self.assertEqual(
             scoring.requirement_acceptance(
-                requirements, integrity_ok=False, outcome="solved"
+                requirements, integrity_ok=False, outcome="solved",
             ),
             0.0,
         )
         self.assertEqual(
             scoring.requirement_acceptance(
-                requirements, integrity_ok=True, outcome="non_convergence"
+                requirements, integrity_ok=True, outcome="non_convergence",
             ),
             100.0,
         )
@@ -49,57 +51,57 @@ class ComponentFormulaTests(unittest.TestCase):
     def test_infrastructure_failure_is_not_a_quality_score(self) -> None:
         self.assertIsNone(
             scoring.requirement_acceptance(
-                {"a": True}, integrity_ok=True, outcome="infrastructure_failure"
-            )
+                {"a": True}, integrity_ok=True, outcome="infrastructure_failure",
+            ),
         )
 
     def test_repair_efficiency_budget_and_single_pass(self) -> None:
         self.assertIsNone(
-            scoring.repair_efficiency(solved=True, repair_cycles=0, max_iters=1)
+            scoring.repair_efficiency(solved=True, repair_cycles=0, max_iters=1),
         )
         self.assertIsNone(
-            scoring.repair_efficiency(solved=False, repair_cycles=0, max_iters=1)
+            scoring.repair_efficiency(solved=False, repair_cycles=0, max_iters=1),
         )
         self.assertEqual(
-            scoring.repair_efficiency(solved=True, repair_cycles=0, max_iters=3), 100.0
+            scoring.repair_efficiency(solved=True, repair_cycles=0, max_iters=3), 100.0,
         )
         self.assertEqual(
-            scoring.repair_efficiency(solved=True, repair_cycles=1, max_iters=3), 66.67
+            scoring.repair_efficiency(solved=True, repair_cycles=1, max_iters=3), 66.67,
         )
         self.assertEqual(
-            scoring.repair_efficiency(solved=True, repair_cycles=2, max_iters=3), 33.33
+            scoring.repair_efficiency(solved=True, repair_cycles=2, max_iters=3), 33.33,
         )
         self.assertEqual(
-            scoring.repair_efficiency(solved=False, repair_cycles=2, max_iters=3), 0.0
+            scoring.repair_efficiency(solved=False, repair_cycles=2, max_iters=3), 0.0,
         )
 
     def test_review_efficiency_budget_avoids_zeroing_final_round(self) -> None:
         self.assertIsNone(
             scoring.review_efficiency(
-                accepted=True, review_cycles=0, max_review_cycles=0
-            )
+                accepted=True, review_cycles=0, max_review_cycles=0,
+            ),
         )
         self.assertEqual(
             scoring.review_efficiency(
-                accepted=True, review_cycles=0, max_review_cycles=2
+                accepted=True, review_cycles=0, max_review_cycles=2,
             ),
             100.0,
         )
         self.assertEqual(
             scoring.review_efficiency(
-                accepted=True, review_cycles=1, max_review_cycles=2
+                accepted=True, review_cycles=1, max_review_cycles=2,
             ),
             66.67,
         )
         self.assertEqual(
             scoring.review_efficiency(
-                accepted=True, review_cycles=2, max_review_cycles=2
+                accepted=True, review_cycles=2, max_review_cycles=2,
             ),
             33.33,
         )
         self.assertEqual(
             scoring.review_efficiency(
-                accepted=False, review_cycles=2, max_review_cycles=2
+                accepted=False, review_cycles=2, max_review_cycles=2,
             ),
             0.0,
         )
@@ -111,7 +113,7 @@ class ComponentFormulaTests(unittest.TestCase):
         }
         self.assertEqual(
             scoring.requirement_acceptance(
-                progress, integrity_ok=True, outcome="failed_checks"
+                progress, integrity_ok=True, outcome="failed_checks",
             ),
             75.0,
         )
@@ -155,7 +157,7 @@ class ComponentFormulaTests(unittest.TestCase):
                 "integrity_ok": True,
                 "outcome": "failed_checks",
                 "pass": False,
-            }
+            },
         ]
         profile = scoring.summarize_run(iterations, max_iters=1)
         iteration = profile["iterations"][0]
@@ -206,10 +208,10 @@ class ComponentFormulaTests(unittest.TestCase):
     def test_aggregate_uses_task_weights_and_reports_coverage(self) -> None:
         profiles = [
             scoring.summarize_run(
-                [iteration(1, {"a": True, "b": True}, True)], max_iters=3
+                [iteration(1, {"a": True, "b": True}, True)], max_iters=3,
             ),
             scoring.summarize_run(
-                [iteration(1, {"a": True, "b": False}, False)], max_iters=3
+                [iteration(1, {"a": True, "b": False}, False)], max_iters=3,
             ),
             scoring.summarize_run(
                 [iteration(1, {"a": True}, False, outcome="infrastructure_failure")],

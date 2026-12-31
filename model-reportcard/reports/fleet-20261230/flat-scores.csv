@@ -106,8 +106,8 @@ hy4-flash-iqr-tp2,default,specialized,specialized,engineering,1.5,395559,45.9217
 hy4-flash-iqr-tp2,default,workbench,workbench,pm,1.0,336513,18.9726,0.0,0.003415,EUR,radiance,packed,2.14.0,100.0,100.0,4,4,1.0
 hy4-flash-iqr-tp2,raw,approval,approval,engineering,1.0,1069153,26.5335,0.0,0.004776,EUR,radiance,packed,2.14.0,50.0,50.0,2,2,1.0
 hy4-flash-iqr-tp2,raw,coding,coding,engineering,3.0,15380609,258.7872,0.0,0.046582,EUR,radiance,packed,2.14.0,0.0,0.0,1,1,1.0
-hy4-flash-iqr-tp2,raw,csharp,csharp,engineering,2.0,4925421,166.451,0.0,0.029961,EUR,radiance,solo,2.14.0,100.0,100.0,1,1,1.0
-hy4-flash-iqr-tp2,steered,coding,coding,engineering,2.0,14234072,219.1379,0.0,0.039445,EUR,radiance,solo,2.14.0,0.0,0.0,1,1,1.0
+hy4-flash-iqr-tp2,raw,csharp,csharp,engineering,2.0,4925421,166.451,0.0,0.029961,EUR,radiance,packed,2.14.0,100.0,100.0,1,1,1.0
+hy4-flash-iqr-tp2,steered,coding,coding,engineering,2.0,14234072,219.1379,0.0,0.039445,EUR,radiance,packed,2.14.0,0.0,0.0,1,1,1.0
 hy4-flash-iqr-tp2,steered,csharp,csharp,engineering,3.0,5666985,208.4555,0.0,0.037522,EUR,radiance,packed,2.14.0,100.0,100.0,1,1,1.0
 hy4.1-flash-int4,default,ocaml,ocaml,engineering,1.0,1047078,44.9438,0.0,0.00809,EUR,radiance,solo,2.14.0,100.0,100.0,1,1,1.0
 hy4.1-flash-int4,default,polyglot,polyglot,engineering,1.0,907237,71.7143,0.0,0.01291,EUR,radiance,solo,2.14.0,100.0,100.0,8,8,1.0

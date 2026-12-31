@@ -1,6 +1,7 @@
 """Tests for the Pi launch supervisor with subprocess mocked."""
 
 import json
+import os
 import shlex
 import signal
 import stat
@@ -14,12 +15,13 @@ from unittest.mock import patch
 
 from launch import (
     DEFAULT_MAX_TOKENS,
-    SANDBOX_AGENT_DIR,
     DEFAULT_TOOLS,
     NO_TOOLS_FLAGS,
     PI_ENV_NAME,
     PI_FLAGS,
     POLL_SECONDS,
+    SANDBOX_AGENT_DIR,
+    SANDBOX_ROOT,
     SYSTEM_PROMPT,
     TOOL_SYSTEM_PROMPT,
     Completion,
@@ -30,6 +32,7 @@ from launch import (
     dispatch,
     extract_candidate_prompt,
     find_bubblewrap,
+    fleet_guard_error,
     run,
     sandbox_command,
     sandbox_env,
@@ -37,6 +40,8 @@ from launch import (
     select_json_events,
     summarize_events,
 )
+
+MIN_SECRET_REDACTIONS = 3
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "agent"
 SAMPLE_VALUE = "sk-live-abcdefghijklmnop"
@@ -663,7 +668,7 @@ class RunTest(unittest.TestCase):
             with patch.dict("launch.os.environ", {PI_ENV_NAME: tok}), patch("launch.dispatch", return_value=done):
                 code = run(arguments(out, task), TEMPLATE_DIR)
             md, ev = json.loads((out / "metadata.json").read_text(encoding="utf-8")), (out / "evidence.jsonl").read_text(encoding="utf-8")
-            self.assertEqual((secret_in_streams(f"x {esc}", secret_value=tok), code, md["model"], md["secret_redactions"] >= 3, tok in ev, esc in ev), (True, 0, "student-model", True, False, False))
+            self.assertEqual((secret_in_streams(f"x {esc}", secret_value=tok), code, md["model"], md["secret_redactions"] >= MIN_SECRET_REDACTIONS, tok in ev, esc in ev), (True, 0, "student-model", True, False, False))
             with patch("launch.dispatch") as mocked:
                 self.assertEqual((run(arguments(out, task), TEMPLATE_DIR), mocked.called), (2, False))
             with patch.dict("launch.os.environ", {PI_ENV_NAME: tok}), patch("launch.dispatch", return_value=done), patch("launch.secret_in_streams", return_value=True):
@@ -703,8 +708,6 @@ class FleetGuardTest(unittest.TestCase):
             return None
 
     def _guard(self, models: list[dict[str, object]]) -> str | None:
-        from launch import fleet_guard_error
-
         with patch(
             "launch.urllib.request.urlopen",
             return_value=self.Response({"models": models}),
@@ -717,8 +720,8 @@ class FleetGuardTest(unittest.TestCase):
                 [
                     {"id": "target", "state": "resident", "in_flight": 0},
                     {"id": "other", "state": "cold", "in_flight": 0, "waiting": 0},
-                ]
-            )
+                ],
+            ),
         )
 
     def test_cold_target_is_rejected(self) -> None:
@@ -730,13 +733,11 @@ class FleetGuardTest(unittest.TestCase):
             [
                 {"id": "target", "state": "resident", "in_flight": 0},
                 {"id": "other", "state": "resident", "in_flight": 1},
-            ]
+            ],
         )
         self.assertIn("other Radiance models are busy", error or "")
 
     def test_packed_sibling_may_be_busy_but_must_be_resident(self) -> None:
-        import os
-
         with patch.dict(os.environ, {"BENCH_PACK_MODELS": "target,sibling"}):
             self.assertIsNone(
                 self._guard(
@@ -744,14 +745,14 @@ class FleetGuardTest(unittest.TestCase):
                         {"id": "target", "state": "resident", "in_flight": 0},
                         {"id": "sibling", "state": "resident", "in_flight": 2},
                         {"id": "external", "state": "cold", "in_flight": 0},
-                    ]
-                )
+                    ],
+                ),
             )
             error = self._guard(
                 [
                     {"id": "target", "state": "resident", "in_flight": 0},
                     {"id": "sibling", "state": "cold", "in_flight": 0},
-                ]
+                ],
             )
             self.assertIn("allowed pack model sibling is not resident", error or "")
             error = self._guard(
@@ -759,7 +760,7 @@ class FleetGuardTest(unittest.TestCase):
                     {"id": "target", "state": "resident", "in_flight": 0},
                     {"id": "sibling", "state": "resident", "in_flight": 0},
                     {"id": "external", "state": "resident", "in_flight": 1},
-                ]
+                ],
             )
             self.assertIn("other Radiance models are busy", error or "")
 
@@ -775,7 +776,8 @@ class FleetGuardTest(unittest.TestCase):
                     {PI_ENV_NAME: SAMPLE_VALUE, "BENCH_FLEET_GUARD": "radiance"},
                 ),
                 patch(
-                    "launch.fleet_guard_error", return_value="target is cold"
+                    "launch.fleet_guard_error",
+                    return_value="target is cold",
                 ) as guard,
                 patch("launch.dispatch") as mocked,
             ):
@@ -798,14 +800,18 @@ class SandboxTest(unittest.TestCase):
             attempt = create_attempt_dir()
             try:
                 argv = sandbox_command(
-                    ["pi", "--model", "m"], workspace, agent, attempt, "/bin/bwrap"
+                    ["pi", "--model", "m"],
+                    workspace,
+                    agent,
+                    attempt,
+                    "/bin/bwrap",
                 )
                 env = sandbox_env({"PATH": "/bin", "HOME": "/home/alice"})
             finally:
                 attempt.rmdir()
         self.assertIn("--unshare-all", argv)
         self.assertIn("--share-net", argv)
-        destination = f"/tmp/model-reportcard/{attempt.name}"
+        destination = f"{SANDBOX_ROOT}/{attempt.name}"
         binds = [
             (argv[index + 1], argv[index + 2])
             for index, value in enumerate(argv)
@@ -840,6 +846,7 @@ class SandboxTest(unittest.TestCase):
                 timeout: int = 0,
                 max_turns: int = 0,
             ) -> Completion:
+                del timeout, max_turns
                 destinations = [
                     argv[index + 2]
                     for index, value in enumerate(argv)
@@ -850,7 +857,8 @@ class SandboxTest(unittest.TestCase):
                 seen.append(Path(destination))
                 self.assertTrue(Path(destination).exists())
                 self.assertEqual(
-                    Path(destination).parent, Path("/tmp/model-reportcard")
+                    Path(destination).parent,
+                    SANDBOX_ROOT,
                 )
                 return done
 
@@ -881,8 +889,10 @@ class SandboxTest(unittest.TestCase):
                     [
                         "/run/current-system/sw/bin/bash",
                         "-lc",
-                        f"test ! -e {shlex.quote(str(Path.home()))} && test ! -e "
-                        f"{shlex.quote(str(root))} && cat marker.txt",
+                        (
+                            f"test ! -e {shlex.quote(str(Path.home()))} && test ! -e "
+                            f"{shlex.quote(str(root))} && cat marker.txt"
+                        ),
                     ],
                     workspace,
                     agent,
@@ -892,7 +902,7 @@ class SandboxTest(unittest.TestCase):
                 result = subprocess.run(
                     argv,
                     env=sandbox_env(
-                        {"PATH": "/run/current-system/sw/bin", "PI_API_KEY": "x"}
+                        {"PATH": "/run/current-system/sw/bin", "PI_API_KEY": "x"},
                     ),
                     capture_output=True,
                     text=True,

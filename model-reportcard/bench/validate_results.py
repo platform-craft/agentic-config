@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 try:
     from .suites import scoring
 except ImportError:
-    from suites import scoring  # type: ignore
+    from suites import scoring
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 QUALITY_SUITES = {"real_issues", "spec", "polyglot", "pm_meeting"}
 AGENTPERF_PLANNED_TURNS = 168
 AGENTPERF_PLANNED_TASKS = 8
+_MAX_PERCENT = 100
 VALID_PROFILE_OUTCOMES = {
     "solved",
     "failed_checks",
@@ -43,10 +43,7 @@ def _resolve_out(argv: list[str]) -> Path | None:
 
 
 def _task_names(suite: str, argv: list[str]) -> list[str]:
-    if suite == "polyglot":
-        raw = _arg(argv, "--exercises")
-    else:
-        raw = _arg(argv, "--tasks")
+    raw = _arg(argv, "--exercises") if suite == "polyglot" else _arg(argv, "--tasks")
     if raw is None:
         raw = _arg(argv, "--task")
     if not raw:
@@ -54,11 +51,14 @@ def _task_names(suite: str, argv: list[str]) -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
-def stage_names(stages: Any) -> list[str]:
+def stage_names(stages: object) -> list[str]:
     """Return ordered gated stage names from a parsed review_stages value."""
-    if not isinstance(stages, list) or any(not isinstance(s, dict) or not isinstance(s.get("name"), str)
-                                           or not s["name"] for s in stages):
-        raise ValueError("invalid review_stages for flow variant")
+    if not isinstance(stages, list) or any(
+        not isinstance(s, dict) or not isinstance(s.get("name"), str) or not s["name"]
+        for s in stages
+    ):
+        msg = "invalid review_stages for flow variant"
+        raise ValueError(msg)
     return [s["name"] for s in stages if s["name"] != "documenter"]
 
 
@@ -67,26 +67,44 @@ def _positive_int(value: object) -> bool:
 
 
 def _finite_percent(value: object) -> bool:
-    return (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and 0 <= value <= 100)
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and 0 <= value <= _MAX_PERCENT
+    )
 
 
-def _launch_ok(attempt: Any, *, approval: bool = False, flow: bool = False) -> bool:
-    if not isinstance(attempt, dict): return False
+def _launch_ok(attempt: object, *, approval: bool = False, flow: bool = False) -> bool:
+    if not isinstance(attempt, dict):
+        return False
     rc, status, done = (attempt.get(key) for key in ("launch_rc", "launch_status", "launch_completed"))
-    if type(rc) is not int or (approval and done is not True): return False
-    if flow and not isinstance(done, bool): return False
+    if type(rc) is not int or (approval and done is not True):
+        return False
+    if flow and not isinstance(done, bool):
+        return False
     complete = isinstance(status, str) and status == "completed" and rc == 0
-    timeout = (isinstance(status, str) and status in {"launch-timeout", "turn-limit"} and rc != 0
-               and done is False and attempt.get("outcome") == "non_convergence")
-    return complete and (not flow or done is True) or timeout
+    timeout = (
+        isinstance(status, str)
+        and status in {"launch-timeout", "turn-limit"}
+        and rc != 0
+        and done is False
+        and attempt.get("outcome") == "non_convergence"
+    )
+    return (complete and (not flow or done is True)) or timeout
 
 
-def _record_errors(label: str, doc: Any, *, kind: str | None = None,
-                   variant: str | None = None) -> list[str]:
-    if not isinstance(doc, dict): return [f"{label}: eval.json is not an object"]
+def _record_errors(
+    label: str,
+    doc: object,
+    *,
+    kind: str | None = None,
+    variant: str | None = None,
+) -> list[str]:
+    if not isinstance(doc, dict):
+        return [f"{label}: eval.json is not an object"]
     get, profile = doc.get, doc.get("score_profile")
-    if not isinstance(profile, dict): return [f"{label}: missing score_profile"]
+    if not isinstance(profile, dict):
+        return [f"{label}: missing score_profile"]
     pget = profile.get
     outcome, actual = get("outcome"), pget("outcome")
     effective = outcome if isinstance(outcome, str) else actual if isinstance(actual, str) else None
@@ -115,25 +133,36 @@ def _record_errors(label: str, doc: Any, *, kind: str | None = None,
     if kind in {"role_chain", "approval"}:
         history = get("iteration_history")
         evidence = history if isinstance(history, list) and history else []
-        if history is not None and not evidence: errors.append(f"{label}: malformed launch history")
-        for attempt in [doc, *evidence]:
-            if not _launch_ok(attempt, approval=kind == "approval"):
-                errors.append(f"{label}: launch did not complete successfully")
+        if history is not None and not evidence:
+            errors.append(f"{label}: malformed launch history")
+        errors.extend(
+            f"{label}: launch did not complete successfully"
+            for attempt in [doc, *evidence]
+            if not _launch_ok(attempt, approval=kind == "approval")
+        )
     return errors
 
 
 def flow_gates(config_path: Path, scenario: str, variant: str) -> list[str]:
     """Return the ordered gated review stage names for one flow variant."""
-    config: Any = json.loads(config_path.read_text(encoding="utf-8"))
-    record: Any = config.get("scenarios") if isinstance(config, dict) else None
-    for key in (scenario, "variants", variant): record = record.get(key) if isinstance(record, dict) else None
-    if not isinstance(record, dict): raise ValueError(f"unknown flow {scenario!r}/{variant!r}")
+    config: object = json.loads(config_path.read_text(encoding="utf-8"))
+    record: object = config.get("scenarios") if isinstance(config, dict) else None
+    for key in (scenario, "variants", variant):
+        record = record.get(key) if isinstance(record, dict) else None
+    if not isinstance(record, dict):
+        msg = f"unknown flow {scenario!r}/{variant!r}"
+        raise TypeError(msg)
     return stage_names(record.get("review_stages"))
 
 
-def _review_proof_errors(doc: dict[str, Any], gates: list[str], final: int,
-                         review_cycles: int) -> list[str]:
-    if not _positive_int(review_cycles): return ["review_cycles is not a positive integer"]
+def _review_proof_errors(
+    doc: dict[str, object],
+    gates: list[str],
+    final: int,
+    review_cycles: object,
+) -> list[str]:
+    if not _positive_int(review_cycles):
+        return ["review_cycles is not a positive integer"]
     stages = doc.get("stages")
     if not isinstance(stages, list) or any(not isinstance(s, dict) for s in stages):
         return ["accepted flow has malformed review stages"]
@@ -149,34 +178,43 @@ def _review_proof_errors(doc: dict[str, Any], gates: list[str], final: int,
     return errors
 
 
-def flow_eval_errors(doc: Any, *, scenario: str, variant: str,
-                     gates: list[str]) -> list[str]:
+def flow_eval_errors(
+    doc: object,
+    *,
+    scenario: str,
+    variant: str,
+    gates: list[str],
+) -> list[str]:
     """Return errors for one flow record against the requested review gates."""
     errors = _record_errors(scenario, doc, kind="flow", variant=variant)
-    if not isinstance(doc, dict): return errors
-    if doc.get("task") != scenario: errors.append(f"record task {doc.get('task')!r} mismatch")
+    if not isinstance(doc, dict):
+        return errors
+    if doc.get("task") != scenario:
+        errors.append(f"record task {doc.get('task')!r} mismatch")
     accepted, history = doc.get("accepted"), doc.get("iteration_history")
     if not isinstance(accepted, bool) or not isinstance(history, list) or not history:
-        return errors + ["flow has no launch history"]
-    if any(not _launch_ok(item, flow=True) for item in history): errors.append("flow attempt launch evidence is incomplete")
+        return [*errors, "flow has no launch history"]
+    if any(not _launch_ok(item, flow=True) for item in history):
+        errors.append("flow attempt launch evidence is incomplete")
     final = history[-1]
     number = final.get("iter") if isinstance(final, dict) else None
-    if accepted and not _launch_ok(final, flow=True, approval=True): errors.append("accepted flow final launch is not completed")
+    if accepted and not _launch_ok(final, flow=True, approval=True):
+        errors.append("accepted flow final launch is not completed")
     if (not _positive_int(number) or number != len(history)
             or not _positive_int(doc.get("iters")) or doc.get("iters") != len(history)
             or (accepted and final.get("attempt_accepted") is not True)):
-        return errors + ["malformed final flow attempt"]
+        return [*errors, "malformed final flow attempt"]
     if accepted and gates:
         errors.extend(_review_proof_errors(doc, gates, number, doc.get("review_cycles")))
     return errors
 
 
-def _flow_response(out: Path | None, errors: list[str], **extra: Any) -> dict[str, Any]:
+def _flow_response(out: Path | None, errors: list[str], **extra: object) -> dict[str, object]:
     return {"ok": not errors, "suite": "flow", "errors": errors, **extra} | (
         {"out": str(out)} if out is not None else {})
 
 
-def validate_flow(argv: list[str]) -> dict[str, Any]:
+def validate_flow(argv: list[str]) -> dict[str, object]:
     """Validate the flow eval.json at ``<out>/<scenario>/<variant>``."""
     out, scenario, variant, raw = (_resolve_out(argv), *(_arg(argv, key) for key in ("--scenario", "--variant", "--config")))
     if out is None or not scenario or not variant or not raw:
@@ -188,7 +226,8 @@ def validate_flow(argv: list[str]) -> dict[str, Any]:
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
         return _flow_response(out, [f"invalid flow config: {exc}"])
     cache = (out / scenario / variant / "eval.json").resolve()
-    if not cache.is_file(): return _flow_response(out, [f"missing {cache}"])
+    if not cache.is_file():
+        return _flow_response(out, [f"missing {cache}"])
     try:
         doc = json.loads(cache.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -197,7 +236,31 @@ def validate_flow(argv: list[str]) -> dict[str, Any]:
     return _flow_response(out, errors, path=str(cache), required_gates=gates)
 
 
-def validate_agentperf(argv: list[str]) -> dict[str, Any]:
+def _agentperf_doc_errors(doc: object) -> list[str]:
+    if not isinstance(doc, dict):
+        return ["AgentPerf output is not an object"]
+    errors: list[str] = []
+    if doc.get("valid") is not True:
+        errors.append(f"AgentPerf valid={doc.get('valid')!r}")
+    if int(doc.get("turns_total") or 0) != AGENTPERF_PLANNED_TURNS:
+        errors.append(
+            f"AgentPerf turns_total={doc.get('turns_total')} != "
+            f"{AGENTPERF_PLANNED_TURNS}",
+        )
+    if int(doc.get("turns_ok") or 0) != AGENTPERF_PLANNED_TURNS:
+        errors.append(
+            f"AgentPerf turns_ok={doc.get('turns_ok')} != {AGENTPERF_PLANNED_TURNS}",
+        )
+    tasks = doc.get("tasks")
+    if not isinstance(tasks, list) or len(tasks) != AGENTPERF_PLANNED_TASKS:
+        errors.append(
+            f"AgentPerf tasks count={len(tasks) if isinstance(tasks, list) else None} "
+            f"!= {AGENTPERF_PLANNED_TASKS}",
+        )
+    return errors
+
+
+def validate_agentperf(argv: list[str]) -> dict[str, object]:
     out = _resolve_out(argv)
     errors: list[str] = []
     if out is None:
@@ -225,26 +288,7 @@ def validate_agentperf(argv: list[str]) -> dict[str, Any]:
     except (OSError, json.JSONDecodeError) as exc:
         errors.append(f"malformed {path.name}: {exc.__class__.__name__}")
         return {"ok": False, "suite": "agentperf", "out": str(out), "errors": errors}
-    if not isinstance(doc, dict):
-        errors.append("AgentPerf output is not an object")
-    else:
-        if doc.get("valid") is not True:
-            errors.append(f"AgentPerf valid={doc.get('valid')!r}")
-        if int(doc.get("turns_total") or 0) != AGENTPERF_PLANNED_TURNS:
-            errors.append(
-                f"AgentPerf turns_total={doc.get('turns_total')} != "
-                f"{AGENTPERF_PLANNED_TURNS}"
-            )
-        if int(doc.get("turns_ok") or 0) != AGENTPERF_PLANNED_TURNS:
-            errors.append(
-                f"AgentPerf turns_ok={doc.get('turns_ok')} != {AGENTPERF_PLANNED_TURNS}"
-            )
-        tasks = doc.get("tasks")
-        if not isinstance(tasks, list) or len(tasks) != AGENTPERF_PLANNED_TASKS:
-            errors.append(
-                f"AgentPerf tasks count={len(tasks) if isinstance(tasks, list) else None} "
-                f"!= {AGENTPERF_PLANNED_TASKS}"
-            )
+    errors.extend(_agentperf_doc_errors(doc))
     return {
         "ok": not errors,
         "suite": "agentperf",
@@ -254,7 +298,54 @@ def validate_agentperf(argv: list[str]) -> dict[str, Any]:
     }
 
 
-def validate_command_results(suite: str, argv: list[str]) -> dict[str, Any]:
+def _profile_errors(
+    task: str,
+    doc: dict[str, object],
+    profile: dict[str, object],
+) -> list[str]:
+    errors: list[str] = []
+    if profile.get("schema_version") != scoring.SCHEMA_VERSION:
+        errors.append(
+            f"{task}: score_profile schema_version="
+            f"{profile.get('schema_version')!r} != {scoring.SCHEMA_VERSION}",
+        )
+    if profile.get("valid") is not True:
+        errors.append(
+            f"{task}: infrastructure-invalid or incomplete profile "
+            f"(valid={profile.get('valid')!r}, "
+            f"outcome={profile.get('outcome')!r})",
+        )
+    if profile.get("incomplete") is True:
+        errors.append(f"{task}: profile incomplete=true")
+    outcome = str(profile.get("outcome") or doc.get("outcome") or "")
+    if outcome not in VALID_PROFILE_OUTCOMES:
+        errors.append(f"{task}: invalid outcome {outcome!r}")
+    if profile.get("delivered_acceptance") is None and profile.get("valid"):
+        errors.append(f"{task}: valid profile has null delivered_acceptance")
+    return errors
+
+
+def _task_eval_errors(task: str, path: Path, suite: str, *, reviewed: bool) -> list[str]:
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"{task}: malformed eval.json ({exc.__class__.__name__})"]
+    if not isinstance(doc, dict):
+        return [f"{task}: eval.json is not an object"]
+    errors: list[str] = []
+    if reviewed:
+        errors.extend(_record_errors(task, doc, kind=suite))
+    if doc.get("task") != task:
+        errors.append(f"{task}: record task field {doc.get('task')!r} mismatch")
+    if reviewed:
+        return errors
+    profile = doc.get("score_profile")
+    if not isinstance(profile, dict):
+        return [*errors, f"{task}: missing score_profile"]
+    return [*errors, *_profile_errors(task, doc, profile)]
+
+
+def validate_command_results(suite: str, argv: list[str]) -> dict[str, object]:
     """Validate a completed command's output files and schema."""
     if suite == "agentperf":
         return validate_agentperf(argv)
@@ -289,42 +380,8 @@ def validate_command_results(suite: str, argv: list[str]) -> dict[str, Any]:
     if extra:
         errors.append("unexpected/duplicate eval.json: " + ", ".join(extra))
     for task, path in sorted(expected.items()):
-        if not path.is_file():
-            continue
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            errors.append(f"{task}: malformed eval.json ({exc.__class__.__name__})")
-            continue
-        if not isinstance(doc, dict):
-            errors.append(f"{task}: eval.json is not an object")
-            continue
-        if reviewed: errors.extend(_record_errors(task, doc, kind=suite))
-        if doc.get("task") != task:
-            errors.append(f"{task}: record task field {doc.get('task')!r} mismatch")
-        if reviewed: continue
-        profile = doc.get("score_profile")
-        if not isinstance(profile, dict):
-            errors.append(f"{task}: missing score_profile")
-            continue
-        if profile.get("schema_version") != scoring.SCHEMA_VERSION:
-            errors.append(
-                f"{task}: score_profile schema_version="
-                f"{profile.get('schema_version')!r} != {scoring.SCHEMA_VERSION}"
-            )
-        if profile.get("valid") is not True:
-            errors.append(
-                f"{task}: infrastructure-invalid or incomplete profile "
-                f"(valid={profile.get('valid')!r}, "
-                f"outcome={profile.get('outcome')!r})"
-            )
-        if profile.get("incomplete") is True:
-            errors.append(f"{task}: profile incomplete=true")
-        outcome = str(profile.get("outcome") or doc.get("outcome") or "")
-        if outcome not in VALID_PROFILE_OUTCOMES:
-            errors.append(f"{task}: invalid outcome {outcome!r}")
-        if profile.get("delivered_acceptance") is None and profile.get("valid"):
-            errors.append(f"{task}: valid profile has null delivered_acceptance")
+        if path.is_file():
+            errors.extend(_task_eval_errors(task, path, suite, reviewed=reviewed))
     return {
         "ok": not errors,
         "suite": suite,

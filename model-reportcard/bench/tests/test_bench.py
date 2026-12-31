@@ -74,7 +74,7 @@ class ParseChecksTests(unittest.TestCase):
         """An evaluation timeout becomes exit 124 after the subprocess limit."""
         timeout_result = subprocess.CompletedProcess(["nix"], 124, "", "timeout")
         with patch.object(bench, "run_with_timeout", return_value=timeout_result):
-            code, output = bench.run_eval("bench-python", Path("/tmp"), "true")
+            code, output = bench.run_eval("bench-python", Path(tempfile.gettempdir()), "true")
         self.assertEqual((code, output), (124, ""))
 
 
@@ -452,7 +452,13 @@ class RepairLoopTests(unittest.TestCase):
                 max_tokens=100,
             )
             launch_count = [0]
-            def fake_launch(task_spec, _workspace, run_out, _settings, prompt_path=None):
+            def fake_launch(
+                _task_spec: object,
+                _workspace: Path,
+                run_out: Path,
+                _settings: object,
+                _prompt_path: object = None,
+            ) -> int:
                 launch_count[0] += 1
                 metadata = {
                     "started_utc": "start",
@@ -462,7 +468,7 @@ class RepairLoopTests(unittest.TestCase):
                 bench.write_private(run_out / "metadata.json", json.dumps(metadata) + "\n")
                 bench.write_private(run_out / "evidence.jsonl", "{}\n")
                 return 0
-            def fake_eval(_shell, _workspace, command):
+            def fake_eval(_shell: str, _workspace: Path, command: str) -> tuple[int, str]:
                 if command == task.build_cmd:
                     return 0, ""
                 return 124, ""
@@ -558,7 +564,13 @@ class BenchmarkIntegrityTests(unittest.TestCase):
             )
             out = root / "out"
 
-            def fake_launch(task_spec, workspace, run_out, settings, prompt_path=None):
+            def fake_launch(
+                _task_spec: object,
+                workspace: Path,
+                run_out: Path,
+                _settings: object,
+                _prompt_path: object = None,
+            ) -> int:
                 target = workspace / edited_path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text("changed\n")
@@ -570,12 +582,12 @@ class BenchmarkIntegrityTests(unittest.TestCase):
                             "stop_reason": "stop",
                             "turns": 1,
                             "elapsed_ms": 10,
-                        }
-                    )
+                        },
+                    ),
                 )
                 return 0
 
-            def fake_eval(shell, workspace, command):
+            def fake_eval(_shell: str, _workspace: Path, command: str) -> tuple[int, str]:
                 if command == task.hidden_cmd:
                     return 0, "CHECK a PASS\nCHECK b PASS\n"
                 return 0, ""
@@ -603,7 +615,8 @@ class BenchmarkIntegrityTests(unittest.TestCase):
     def test_lean_spec_tokens_and_fail_closed_iter_dir(self) -> None:
         with tempfile.TemporaryDirectory(prefix="bench-lean-") as temp:
             root = Path(temp)
-            task, settings = bench.load_task(make_task(root, "lean-t", shell="bench-lean")), bench.RunSettings("http://x", "m", None, 100)
+            overrides: dict[str, object] = {"shell": "bench-lean"}
+            task, settings = bench.load_task(make_task(root, "lean-t", **overrides)), bench.RunSettings("http://x", "m", None, 100)
             with patch.object(bench.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as m_run, patch.object(bench, "run_with_timeout", return_value=subprocess.CompletedProcess([], 0, "", "")) as m_ev:
                 bench.run_launch(task, root, root / "o", settings)
                 bench.run_eval("bench-lean", root, "true")

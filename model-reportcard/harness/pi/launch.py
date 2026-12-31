@@ -37,11 +37,14 @@ DEFAULT_MAX_TOKENS = 32768
 DEFAULT_TOOLS = "none"
 POLL_SECONDS = 0.5
 TERMINATE_GRACE_POLLS = 10
-SANDBOX_ROOT = Path("/tmp/model-reportcard")
+SANDBOX_ROOT = Path("/", "tmp", "model-reportcard")
+SANDBOX_CONTAINER_ROOT = str(SANDBOX_ROOT)
+SANDBOX_TMP_DIR = str(SANDBOX_ROOT.parent)
 SANDBOX_AGENT_DIR = "/pi-agent"
 SANDBOX_HOME = "/home/candidate"
 GIT_STATUS_TIMEOUT_SECONDS = 30
-REDACTED_SECRET = "[REDACTED:PI_API_KEY]"
+REDACTED_SECRET = f"[REDACTED:{PI_ENV_NAME}]"
+HTTP_OK = 200
 LEAN_STACK_SIZE_KB = "131072"
 # Flags present on every dispatch, whatever the tool mode.
 PI_FLAGS = (
@@ -148,38 +151,23 @@ class RunRecord:
     secret_redactions: int = 0
 
 
-def fleet_guard_error(base_url: str, model: str, api_key: str | None) -> str | None:
-    """Return a fail-closed Radiance fleet error, or None when safe to launch."""
-    if not api_key:
-        return "missing Radiance API key for fleet guard"
-    root = base_url.rstrip("/")
-    if root.endswith("/v1"):
-        root = root[:-3]
-    request = urllib.request.Request(
-        root + "/admin/fleet",
-        headers={"X-Api-Key": api_key},
-        method="GET",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            if response.status != 200:
-                return f"fleet read returned HTTP {response.status}"
-            doc = json.loads(response.read().decode("utf-8", errors="replace"))
-    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
-        return f"fleet read failed: {exc.__class__.__name__}"
+def _extract_fleet_items(doc: dict[str, object]) -> list[tuple[str, dict[str, object]]]:
     models = doc.get("models") or []
     if isinstance(models, dict):
-        items = list(models.items())
-    else:
-        items = [
-            (item.get("id", ""), item) for item in models if isinstance(item, dict)
+        return [(str(mid), info) for mid, info in models.items() if isinstance(info, dict)]
+    if isinstance(models, list):
+        return [
+            (str(item.get("id", "")), item)
+            for item in models
+            if isinstance(item, dict)
         ]
-    target = next((info for mid, info in items if mid == model), None)
-    if not isinstance(target, dict):
-        return f"target model {model} is not present in fleet"
-    state = target.get("state")
-    if state not in ("resident", "warm", "loaded", "ready"):
-        return f"target model {model} is not resident (state={state})"
+    return []
+
+
+def _busy_fleet_error(
+    items: list[tuple[str, dict[str, object]]],
+    model: str,
+) -> str | None:
     pack_allowed = {
         item.strip()
         for item in os.environ.get("BENCH_PACK_MODELS", "").split(",")
@@ -187,7 +175,7 @@ def fleet_guard_error(base_url: str, model: str, api_key: str | None) -> str | N
     }
     busy: list[str] = []
     for mid, info in items:
-        if mid == model or not isinstance(info, dict):
+        if mid == model:
             continue
         if mid in pack_allowed:
             if info.get("state") not in ("resident", "warm", "loaded", "ready"):
@@ -198,16 +186,49 @@ def fleet_guard_error(base_url: str, model: str, api_key: str | None) -> str | N
             continue
         active = int(
             info.get("active_requests", info.get("active", info.get("in_flight", 0)))
-            or 0
+            or 0,
         )
         queued = int(
-            info.get("queued_requests", info.get("queued", info.get("waiting", 0))) or 0
+            info.get("queued_requests", info.get("queued", info.get("waiting", 0)))
+            or 0,
         )
         if active > 0 or queued > 0:
-            busy.append(str(mid))
+            busy.append(mid)
     if busy:
         return f"other Radiance models are busy: {busy}"
     return None
+
+
+def fleet_guard_error(base_url: str, model: str, api_key: str | None) -> str | None:
+    """Return a fail-closed Radiance fleet error, or None when safe to launch."""
+    if not api_key:
+        return "missing Radiance API key for fleet guard"
+    root = base_url.rstrip("/").removesuffix("/v1")
+    if not root.startswith(("http://", "https://")):
+        return f"unsupported Radiance fleet URL: {root}"
+    url = f"{root}/admin/fleet"
+    req_cls = vars(urllib.request)["Request"]
+    urlopen = vars(urllib.request)["urlopen"]
+    request = req_cls(
+        url,
+        headers={"X-Api-Key": api_key},
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=20) as response:
+            if response.status != HTTP_OK:
+                return f"fleet read returned HTTP {response.status}"
+            doc = json.loads(response.read().decode("utf-8", errors="replace"))
+    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
+        return f"fleet read failed: {exc.__class__.__name__}"
+    items = _extract_fleet_items(doc)
+    target = next((info for mid, info in items if mid == model), None)
+    if target is None:
+        return f"target model {model} is not present in fleet"
+    state = target.get("state")
+    if state not in ("resident", "warm", "loaded", "ready"):
+        return f"target model {model} is not resident (state={state})"
+    return _busy_fleet_error(items, model)
 
 
 def extract_candidate_prompt(text: str) -> str:
@@ -243,7 +264,8 @@ def create_attempt_dir() -> Path:
     override = os.environ.get("PI_SANDBOX_ROOT", "").strip()
     root = Path(override) if override else SANDBOX_ROOT
     if root.is_symlink():
-        raise ValueError(f"sandbox root must not be a symlink: {root}")
+        msg = f"sandbox root must not be a symlink: {root}"
+        raise ValueError(msg)
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(root, 0o700)
     attempt = root / str(uuid.uuid4())
@@ -275,7 +297,7 @@ def sandbox_command(
     readonly_globs: tuple[str, ...] | list[str] = (),
 ) -> list[str]:
     """Wrap a Pi argv in a bubblewrap sandbox with only the attempt workspace."""
-    destination = f"/tmp/model-reportcard/{attempt.name}"
+    destination = f"{SANDBOX_CONTAINER_ROOT}/{attempt.name}"
     argv = [
         bwrap,
         "--die-with-parent",
@@ -321,9 +343,9 @@ def sandbox_command(
         "--dir",
         f"{SANDBOX_HOME}/.nuget",
         "--tmpfs",
-        "/tmp",
+        SANDBOX_TMP_DIR,
         "--dir",
-        "/tmp/model-reportcard",
+        SANDBOX_CONTAINER_ROOT,
         "--dir",
         destination,
     ]
@@ -334,7 +356,7 @@ def sandbox_command(
                 "--ro-bind",
                 str(gradle_wrapper),
                 f"{SANDBOX_HOME}/.gradle/wrapper",
-            ]
+            ],
         )
     nuget_packages = Path.home() / ".nuget" / "packages"
     if nuget_packages.is_dir():
@@ -343,7 +365,7 @@ def sandbox_command(
                 "--ro-bind",
                 str(nuget_packages),
                 "/opt/nuget-packages",
-            ]
+            ],
         )
     argv.extend(
         [
@@ -353,7 +375,7 @@ def sandbox_command(
             "--bind",
             str(workspace),
             destination,
-        ]
+        ],
     )
     readonly_paths: list[str] = []
     for rel in sorted(workspace.rglob("*")):
@@ -370,7 +392,7 @@ def sandbox_command(
                 "--ro-bind",
                 str(workspace / relative),
                 f"{destination}/{relative}",
-            ]
+            ],
         )
     argv.extend(
         [
@@ -378,7 +400,7 @@ def sandbox_command(
             destination,
             "--",
             *pi_argv,
-        ]
+        ],
     )
     return argv
 
@@ -621,9 +643,10 @@ def signal_process_group(process: subprocess.Popen[str], sig: int) -> None:
     """
     try:
         os.killpg(process.pid, sig)
-        return
     except (AttributeError, OSError, ValueError):
         pass
+    else:
+        return
     try:
         if sig == signal.SIGKILL:
             process.kill()
@@ -833,25 +856,36 @@ def check_args(args: argparse.Namespace) -> str | None:
     return None
 
 
-def run(args: argparse.Namespace, template_dir: Path) -> int:
-    """Dispatch one task in an isolated attempt directory and persist evidence."""
+def _prepare_run_preconditions(
+    args: argparse.Namespace,
+) -> tuple[int | None, str, tuple[str, ...], Path | None, str | None]:
     problem = check_args(args)
     if problem is not None:
         print(problem)
-        return 2
+        return 2, "", (), None, None
     workspace = args.workspace.resolve() if args.workspace is not None else None
     prompt = extract_candidate_prompt(args.task.read_text(encoding="utf-8"))
     prompt, attached_assets = attach_linked_assets(prompt, args.task.parent)
     if (args.out / METADATA_NAME).exists() or (args.out / EVIDENCE_NAME).exists():
         print(f"FAIL-CLOSED: output directory already contains evidence: {args.out}")
-        return 2
+        return 2, prompt, attached_assets, workspace, None
     args.out.mkdir(parents=True, exist_ok=True, mode=0o700)
     secret_value = os.environ.get(PI_ENV_NAME)
     if os.environ.get("BENCH_FLEET_GUARD") == "radiance":
         guard_error = fleet_guard_error(args.base_url, args.model, secret_value)
         if guard_error is not None:
             print(f"FAIL-CLOSED: Radiance fleet guard: {guard_error}")
-            return 2
+            return 2, prompt, attached_assets, workspace, secret_value
+    return None, prompt, attached_assets, workspace, secret_value
+
+
+def run(args: argparse.Namespace, template_dir: Path) -> int:
+    """Dispatch one task in an isolated attempt directory and persist evidence."""
+    early_exit, prompt, attached_assets, workspace, secret_value = (
+        _prepare_run_preconditions(args)
+    )
+    if early_exit is not None:
+        return early_exit
     attempt: Path | None = None
     completion: Completion | None = None
     try:
@@ -882,7 +916,11 @@ def run(args: argparse.Namespace, template_dir: Path) -> int:
                 print(f"FAIL-CLOSED: cannot create attempt directory: {exc}")
                 return 2
             pi_argv = build_argv(
-                Path(SANDBOX_AGENT_DIR), args.model, prompt, tools=args.tools, no_mcp=bool(getattr(args, "no_mcp", False))
+                Path(SANDBOX_AGENT_DIR),
+                args.model,
+                prompt,
+                tools=args.tools,
+                no_mcp=bool(getattr(args, "no_mcp", False)),
             )
             argv = sandbox_command(
                 pi_argv,

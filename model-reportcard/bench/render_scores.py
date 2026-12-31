@@ -17,7 +17,10 @@ if TYPE_CHECKING:
 try:
     from . import summarize_scores
 except ImportError:
-    import summarize_scores  # type: ignore
+    import summarize_scores
+
+_LOG_SCALE_THRESHOLD_S = 900.0
+_INT_LABEL_THRESHOLD_S = 10.0
 
 COLORS = [
     "#1f77b4",
@@ -52,7 +55,7 @@ def render_scatter(points: list[dict[str, Any]], path: Path) -> None:
         and point.get("valid", True)
     ]
     max_x = max((float(p["x_seconds"]) for p in valid_points), default=1.0)
-    use_log = max_x > 900.0
+    use_log = max_x > _LOG_SCALE_THRESHOLD_S
     x_max = math.log1p(max_x) if use_log else max(max_x, 1.0)
     models = sorted({str(p["model"]) for p in points})
     color_for = {
@@ -67,52 +70,56 @@ def render_scatter(points: list[dict[str, Any]], path: Path) -> None:
         return top + plot_h * (1.0 - max(0.0, min(100.0, y)) / 100.0)
 
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-        f'viewBox="0 0 {width} {height}">',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="0 0 {width} {height}">'
+        ),
         '<rect width="100%" height="100%" fill="#ffffff"/>',
-        "<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#222}"
-        ".tick{font-size:12px}.label{font-size:13px}.title{font-size:18px;font-weight:bold}"
-        "</style>",
+        (
+            "<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#222}"
+            ".tick{font-size:12px}.label{font-size:13px}.title{font-size:18px;font-weight:bold}"
+            "</style>"
+        ),
         f'<text x="{left}" y="28" class="title">Score vs cumulative task time (iterations)</text>',
     ]
     for score in range(0, 101, 20):
         y = sy(float(score))
         parts.append(
             f'<line x1="{left}" y1="{y:.1f}" x2="{left + plot_w}" y2="{y:.1f}" '
-            'stroke="#e5e5e5"/>'
+            'stroke="#e5e5e5"/>',
         )
         parts.append(
-            f'<text x="{left - 10}" y="{y + 4:.1f}" text-anchor="end" class="tick">{score}</text>'
+            f'<text x="{left - 10}" y="{y + 4:.1f}" text-anchor="end" class="tick">{score}</text>',
         )
     ticks = 5
     for index in range(ticks + 1):
         fraction = index / ticks
         x_val = math.expm1(x_max * fraction) if use_log else x_max * fraction
         x = left + plot_w * fraction
-        label = f"{x_val:.0f}s" if x_val >= 10 else f"{x_val:.1f}s"
+        label = f"{x_val:.0f}s" if x_val >= _INT_LABEL_THRESHOLD_S else f"{x_val:.1f}s"
         parts.append(
             f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{top + plot_h}" '
-            'stroke="#f0f0f0"/>'
+            'stroke="#f0f0f0"/>',
         )
         parts.append(
             f'<text x="{x:.1f}" y="{top + plot_h + 22}" text-anchor="middle" '
-            f'class="tick">{label}</text>'
+            f'class="tick">{label}</text>',
         )
     parts.append(
         f'<line x1="{left}" y1="{top + plot_h}" x2="{left + plot_w}" y2="{top + plot_h}" '
-        'stroke="#444"/>'
+        'stroke="#444"/>',
     )
     parts.append(
-        f'<line x1="{left}" y1="{top}" x2="{left}" y2="{top + plot_h}" stroke="#444"/>'
+        f'<line x1="{left}" y1="{top}" x2="{left}" y2="{top + plot_h}" stroke="#444"/>',
     )
     parts.append(
         f'<text x="{left + plot_w / 2:.1f}" y="{height - 24}" text-anchor="middle" '
-        f'class="label">cumulative task seconds{" (log scale)" if use_log else ""}</text>'
+        f'class="label">cumulative task seconds{" (log scale)" if use_log else ""}</text>',
     )
     parts.append(
         f'<text x="22" y="{top + plot_h / 2:.1f}" text-anchor="middle" '
         f'transform="rotate(-90 22 {top + plot_h / 2:.1f})" class="label">'
-        "overall score (0-100 requirement progress)</text>"
+        "overall score (0-100 requirement progress)</text>",
     )
     # Trajectory lines per model/task/mode.
     series: dict[tuple[str, ...], list[dict[str, Any]]] = {}
@@ -139,7 +146,7 @@ def render_scatter(points: list[dict[str, Any]], path: Path) -> None:
             )
             parts.append(
                 f'<polyline points="{coords}" fill="none" '
-                f'stroke="{color_for[key[0]]}" stroke-opacity="0.35" stroke-width="1.5"/>'
+                f'stroke="{color_for[key[0]]}" stroke-opacity="0.35" stroke-width="1.5"/>',
             )
     for point in valid_points:
         x = sx(float(point["x_seconds"]))
@@ -151,7 +158,7 @@ def render_scatter(points: list[dict[str, Any]], path: Path) -> None:
             f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{fill}" stroke="{stroke}" '
             f'stroke-width="2"><title>{point.get("model")} | {point.get("task")} '
             f"iter {point.get('iteration')} | score {point.get('y_score')} | "
-            f"{point.get('x_seconds')}s | {point.get('outcome')}</title></circle>"
+            f"{point.get('x_seconds')}s | {point.get('outcome')}</title></circle>",
         )
     # Legend.
     lx = left + plot_w + 24
@@ -159,18 +166,18 @@ def render_scatter(points: list[dict[str, Any]], path: Path) -> None:
     for index, model in enumerate(models):
         ly = top + 26 + index * 22
         parts.append(
-            f'<circle cx="{lx + 8}" cy="{ly}" r="5" fill="{color_for[model]}"/>'
+            f'<circle cx="{lx + 8}" cy="{ly}" r="5" fill="{color_for[model]}"/>',
         )
         parts.append(f'<text x="{lx + 20}" y="{ly + 4}" class="tick">{model}</text>')
     ly = top + 26 + len(models) * 22 + 16
     parts.append(
-        f'<text x="{lx}" y="{ly}" class="tick">filled = final full pass</text>'
+        f'<text x="{lx}" y="{ly}" class="tick">filled = final full pass</text>',
     )
     parts.append(
-        f'<text x="{lx}" y="{ly + 18}" class="tick">open = partial/final fail</text>'
+        f'<text x="{lx}" y="{ly + 18}" class="tick">open = partial/final fail</text>',
     )
     parts.append(
-        f'<text x="{lx}" y="{ly + 36}" class="tick">red = integrity failure</text>'
+        f'<text x="{lx}" y="{ly + 36}" class="tick">red = integrity failure</text>',
     )
     parts.append("</svg>")
     path.write_text("\n".join(parts) + "\n", encoding="utf-8")
@@ -183,11 +190,15 @@ def render_flat(groups: list[dict[str, Any]], path: Path) -> None:
     left, right = 300, 80
     bar_w = width - left - right
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-        f'viewBox="0 0 {width} {height}">',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="0 0 {width} {height}">'
+        ),
         '<rect width="100%" height="100%" fill="#ffffff"/>',
-        "<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#222}"
-        ".tick{font-size:12px}.title{font-size:18px;font-weight:bold}</style>",
+        (
+            "<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#222}"
+            ".tick{font-size:12px}.title{font-size:18px;font-weight:bold}</style>"
+        ),
         '<text x="30" y="30" class="title">Flat scores (mean delivered requirement progress)</text>',
     ]
     for index, group in enumerate(groups):
@@ -201,18 +212,18 @@ def render_flat(groups: list[dict[str, Any]], path: Path) -> None:
         )
         parts.append(f'<text x="24" y="{y + 14}" class="tick">{label[:46]}</text>')
         parts.append(
-            f'<rect x="{left}" y="{y}" width="{bar_w}" height="18" fill="#efefef"/>'
+            f'<rect x="{left}" y="{y}" width="{bar_w}" height="18" fill="#efefef"/>',
         )
         parts.append(
             f'<rect x="{left}" y="{y}" width="{max(0.0, min(100.0, value)) / 100 * bar_w:.1f}" '
-            'height="18" fill="#2f6fed"/>'
+            'height="18" fill="#2f6fed"/>',
         )
         strict = group.get("strict_pass_rate")
         strict_text = f" strict={strict}" if strict is not None else ""
         score_text = f"{value:.2f}" if isinstance(score, (int, float)) else "N/A"
         parts.append(
             f'<text x="{left + bar_w + 8}" y="{y + 14}" class="tick">'
-            f"{score_text}{strict_text}</text>"
+            f"{score_text}{strict_text}</text>",
         )
     parts.append("</svg>")
     path.write_text("\n".join(parts) + "\n", encoding="utf-8")
@@ -388,6 +399,8 @@ def load_kv_capacity(
 _SENSITIVE_KEYS = frozenset(
     {"source_path", "path", "evidence", "endpoint", "base_url", "url", "local_host", "hostname", "ip", "file"},
 )
+_SAFE_FLEET_KEYS = frozenset({"label", "gpus", "vram_gb", "hw_cost", "paid_off", "notes"})
+_SAFE_MODEL_META_KEYS = frozenset({"family", "params", "quant", "notes", "tags"})
 _PATH_PREFIXES = (
     "/",
     "file://",
@@ -398,6 +411,102 @@ _PATH_PREFIXES = (
     "https://127.",
     "https://localhost",
 )
+_SCRUB_PATTERNS = (
+    re.compile(r"https?://\S+", re.IGNORECASE),
+    re.compile(r"\bBearer\s+\S+", re.IGNORECASE),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{6,}\b"),
+    re.compile(r"\b(?:api[_-]?key|token|secret|password)\s*[:=]\s*\S+", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9._-])/(?:home|Users|tmp|var|etc|opt|mnt|srv)/\S+"),
+    re.compile(r"\b[A-Za-z]:\\\S+"),
+    re.compile(
+        r"\b(?:10(?:\.\d{1,3}){3}|127(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(?::\d+)?\b",
+    ),
+    re.compile(
+        r"\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:lan|local|internal|home\.arpa|animus\.design)(?::\d+)?\b",
+        re.IGNORECASE,
+    ),
+)
+
+
+def _redact_task_pattern(redact_tasks: Mapping[str, str] | None) -> re.Pattern[str] | None:
+    if not redact_tasks:
+        return None
+    ordered = sorted(redact_tasks, key=len, reverse=True)
+    return re.compile("|".join(re.escape(old) for old in ordered))
+
+
+def _scrub_value(
+    val: object,
+    *,
+    scrub_secrets: bool,
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+) -> object:
+    if isinstance(val, str):
+        out = val
+        if scrub_secrets:
+            for pat in _SCRUB_PATTERNS:
+                out = pat.sub("[redacted]", out)
+        if redact_pattern is not None:
+            out = redact_pattern.sub(lambda m: redact_tasks[m.group(0)], out)
+        return out
+    if isinstance(val, list):
+        return [
+            _scrub_value(
+                item,
+                scrub_secrets=scrub_secrets,
+                redact_pattern=redact_pattern,
+                redact_tasks=redact_tasks,
+            )
+            for item in val
+        ]
+    if isinstance(val, dict):
+        return {
+            k: _scrub_value(
+                v,
+                scrub_secrets=scrub_secrets,
+                redact_pattern=redact_pattern,
+                redact_tasks=redact_tasks,
+            )
+            for k, v in val.items()
+        }
+    return val
+
+
+def _sanitize_metadata_in_place(
+    model_metadata: dict[str, Any],
+    *,
+    scrub_secrets: bool,
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+) -> None:
+    if scrub_secrets:
+        for top_key in list(model_metadata):
+            if top_key not in {"fleet", "models"}:
+                model_metadata.pop(top_key, None)
+    for section, allowed in (("fleet", _SAFE_FLEET_KEYS), ("models", _SAFE_MODEL_META_KEYS)):
+        mapping = model_metadata.get(section)
+        if not isinstance(mapping, dict):
+            continue
+        for entry_key in list(mapping):
+            entry_val = mapping.get(entry_key)
+            drop_entry = scrub_secrets and (
+                not isinstance(entry_val, dict)
+                or (section == "fleet" and entry_key in _SENSITIVE_KEYS)
+            )
+            if drop_entry:
+                mapping.pop(entry_key, None)
+            elif isinstance(entry_val, dict):
+                mapping[entry_key] = {
+                    k: _scrub_value(
+                        v,
+                        scrub_secrets=scrub_secrets,
+                        redact_pattern=redact_pattern,
+                        redact_tasks=redact_tasks,
+                    )
+                    for k, v in entry_val.items()
+                    if not scrub_secrets or k in allowed
+                }
 
 
 def load_model_metadata(path: Path) -> dict[str, Any]:
@@ -431,10 +540,9 @@ def load_model_metadata(path: Path) -> dict[str, Any]:
 
 def redact_summary_tasks(summary: dict[str, Any], redact_tasks: Mapping[str, str]) -> None:
     """Rename matching task names and fixture_version slugs across summary rows."""
-    if not redact_tasks:
+    fv_pattern = _redact_task_pattern(redact_tasks)
+    if fv_pattern is None:
         return
-    ordered = sorted(redact_tasks, key=len, reverse=True)
-    fv_pattern = re.compile("|".join(re.escape(old) for old in ordered))
     rows = [
         *summary.get("points", ()),
         *(task_row for group in summary.get("groups", ()) for task_row in group.get("tasks", ())),
@@ -454,8 +562,11 @@ def sanitize_report_data(
     betterbench: list[dict[str, Any]] | None = None,
     kv_capacity: list[dict[str, Any]] | None = None,
     model_metadata: dict[str, Any] | None = None,
+    redact_tasks: Mapping[str, str] | None = None,
 ) -> None:
-    """Strip filesystem evidence paths and sensitive local endpoints in place."""
+    """Strip filesystem evidence paths, secrets, and sensitive local endpoints in place."""
+    rt = dict(redact_tasks or {})
+    redact_pattern = _redact_task_pattern(rt)
     summary_rows = [
         *summary.get("points", ()),
         *(task_row for group in summary.get("groups", ()) for task_row in group.get("tasks", ())),
@@ -465,19 +576,28 @@ def sanitize_report_data(
             row["evidence"] = ""
             for key in _SENSITIVE_KEYS - {"evidence"}:
                 row.pop(key, None)
-    dicts: list[dict[str, Any]] = [
-        *(entry for entry in (betterbench or ()) if isinstance(entry, dict)),
-        *(entry for entry in (kv_capacity or ()) if isinstance(entry, dict)),
-    ]
-    if isinstance(model_metadata, dict) and isinstance(model_metadata.get("fleet"), dict):
-        fleet = model_metadata["fleet"]
-        dicts.append(fleet)
-        dicts.extend(v for v in fleet.values() if isinstance(v, dict))
-    for entry in dicts:
+    for entry in (
+        *(item for item in (betterbench or ()) if isinstance(item, dict)),
+        *(item for item in (kv_capacity or ()) if isinstance(item, dict)),
+    ):
         for key in list(entry):
             val = entry.get(key)
             if key in _SENSITIVE_KEYS or (isinstance(val, str) and val.strip().startswith(_PATH_PREFIXES)):
                 entry.pop(key, None)
+            else:
+                entry[key] = _scrub_value(
+                    val,
+                    scrub_secrets=True,
+                    redact_pattern=redact_pattern,
+                    redact_tasks=rt,
+                )
+    if isinstance(model_metadata, dict):
+        _sanitize_metadata_in_place(
+            model_metadata,
+            scrub_secrets=True,
+            redact_pattern=redact_pattern,
+            redact_tasks=rt,
+        )
 
 
 def _safe_json(data: object) -> str:
@@ -612,7 +732,7 @@ const intelScore=p=>p.pass?Number(p.y_score):(p.outcome==="non_convergence"?Math
 const mRows=fp=>{const grp=new Map();fp.forEach(p=>{const k=[p.model,p.host||"unrecorded",p.execution_mode||"unrecorded",verNorm(p.server_version),p.run_id||"unrecorded",p.workflow||""].join("\\0");(grp.get(k)||grp.set(k,[]).get(k)).push(p);});return[...grp.values()].map(arr=>{const n=arr.length,f=arr[0],num=k=>arr.map(p=>p[k]).filter(v=>typeof v==="number"&&Number.isFinite(v)),sum=k=>{const v=num(k);return v.length?v.reduce((a,b)=>a+b,0):null;},avg=k=>{const v=num(k);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;},solved=arr.filter(p=>p.pass===true).length,meanIntel=arr.reduce((a,p)=>a+intelScore(p),0)/n,suites=[...new Set(arr.map(p=>p.suite).filter(Boolean))].sort(),cVals=num("cost"),cCurrs=[...new Set(arr.map(p=>p.cost_currency).filter(Boolean))],costOk=cVals.length>0&&cCurrs.length<=1;return withBB({model:f.model,mode:"overall",suite:suites.length===1?suites[0]:suites.length?`${suites.length} suites`:"—",workflow:f.workflow,host:f.host,execution_mode:f.execution_mode,server_version:verNorm(f.server_version),run_id:f.run_id,task:`${solved}/${n} solved`,y_score:meanIntel,x_seconds:sum("x_seconds"),total_tokens:sum("total_tokens"),iteration:avg("iteration"),turns:sum("turns"),energy_wh:sum("energy_wh"),cost:costOk?cVals.reduce((a,b)=>a+b,0):null,cost_currency:costOk&&cCurrs.length===1?cCurrs[0]:null,outcome:`strict ${solved}/${n}`,is_final:true,pass:solved===n,integrity_ok:arr.every(p=>p.integrity_ok!==false),valid:true});});};
 const placeTip=e=>{const w=tip.offsetWidth||0,h=tip.offsetHeight||0,x=Math.max(8,Math.min(e.clientX+12,window.innerWidth-w-8)),y=e.clientY+12+h>window.innerHeight-8?Math.max(8,e.clientY-h-12):Math.max(8,Math.min(e.clientY+12,window.innerHeight-h-8));tip.style.left=x+"px";tip.style.top=y+"px";};
 const bindTip=(node,info)=>{node.onmouseenter=e=>{tip.textContent=info;tip.style.display="block";placeTip(e);};node.onmousemove=placeTip;node.onmouseleave=()=>{tip.style.display="none";};};
-const buildRunRollups=(cfg,tCtx)=>{const byRun=new Map();(D.points||[]).filter(p=>p.is_final&&p.valid!==false).forEach(p=>{const k=[p.model,p.host||"unrecorded",verNorm(p.server_version)].join("\\0");(byRun.get(k)||byRun.set(k,[]).get(k)).push(p);});return[...byRun.values()].map(arr=>{const f=arr[0],eng=arr.filter(p=>p.workflow!=="pm"),pm=arr.filter(p=>p.workflow==="pm"),agg=a=>{const n=a.length,sol=a.filter(p=>p.pass===true).length,sc=n?a.reduce((s,p)=>s+intelScore(p),0)/n:null;return{n,sol,sc};},num=k=>arr.map(p=>p[k]).filter(v=>typeof v==="number"&&Number.isFinite(v)),sum=k=>{const v=num(k);return v.length?v.reduce((a,b)=>a+b,0):null;},base=withKV(withBB({model:f.model,host:f.host||"unrecorded",execution_mode:f.execution_mode||"unrecorded",server_version:verNorm(f.server_version),x_seconds:sum("x_seconds"),total_tokens:sum("total_tokens"),energy_wh:sum("energy_wh"),cost:sum("cost"),cost_currency:arr.find(p=>p.cost_currency)?.cost_currency||null}),tCtx),tco=computeTco(base,cfg);return{...base,...tco,all:agg(arr),eng:agg(eng),pm:agg(pm),y_score:agg(arr).sc,kv:kvFor(base),bb:bbFor(base)};});};
+const buildRunRollups=(cfg,tCtx)=>{const byRun=new Map();(D.points||[]).filter(p=>p.is_final&&p.valid!==false).forEach(p=>{const k=[p.model,p.host||"unrecorded",p.execution_mode||"unrecorded",verNorm(p.server_version),p.run_id||"unrecorded"].join("\\0");(byRun.get(k)||byRun.set(k,[]).get(k)).push(p);});return[...byRun.values()].map(arr=>{const f=arr[0],eng=arr.filter(p=>p.workflow!=="pm"),pm=arr.filter(p=>p.workflow==="pm"),agg=a=>{const n=a.length,sol=a.filter(p=>p.pass===true).length,sc=n?a.reduce((s,p)=>s+intelScore(p),0)/n:null;return{n,sol,sc};},num=k=>arr.map(p=>p[k]).filter(v=>typeof v==="number"&&Number.isFinite(v)),sum=k=>{const v=num(k);return v.length?v.reduce((a,b)=>a+b,0):null;},base=withKV(withBB({model:f.model,host:f.host||"unrecorded",execution_mode:f.execution_mode||"unrecorded",run_id:f.run_id||"unrecorded",server_version:verNorm(f.server_version),x_seconds:sum("x_seconds"),total_tokens:sum("total_tokens"),energy_wh:sum("energy_wh"),cost:sum("cost"),cost_currency:arr.find(p=>p.cost_currency)?.cost_currency||null}),tCtx),tco=computeTco(base,cfg);return{...base,...tco,all:agg(arr),eng:agg(eng),pm:agg(pm),y_score:agg(arr).sc,kv:kvFor(base),bb:bbFor(base)};});};
 function renderCostSummary(){
   const c=readCostCfg(),tp4=computeTco({host:"radiance",shape:"tp4"},c),tp2=computeTco({host:"radiance",shape:"tp2"},c),hDay=(24*c.util/100).toFixed(1);
   $("costSummary").replaceChildren(el("span",{},`Radiance TP4: €${Math.round(tp4.allocated_capex)} (€${tp4.monthly_capex.toFixed(0)}/mo, €${tp4.hw_hourly.toFixed(2)}/hr) | TP2: €${Math.round(tp2.allocated_capex)} (€${tp2.hw_hourly.toFixed(2)}/hr)`),el("span",{},`${c.util}% util = ${hDay} h/day (${Math.round(tp4.active_hours).toLocaleString()} active hrs) | €${c.kwh.toFixed(2)}/kWh`));
@@ -860,6 +980,59 @@ def render_interactive_scatter(
     path.write_text(_SCATTER_HTML.replace("__DATA__", _safe_json(payload)), encoding="utf-8")
 
 
+def _parse_key_value_map(
+    parser: argparse.ArgumentParser,
+    specs: list[str] | None,
+    flag_name: str,
+) -> tuple[dict[str, str], str | None]:
+    by_key: dict[str, str] = {}
+    default_val: str | None = None
+    for spec in specs or ():
+        if "=" in spec:
+            key, val = (part.strip() for part in spec.split("=", 1))
+            if not key or not val:
+                parser.error(f"invalid {flag_name} spec: {spec}")
+            if key in by_key:
+                parser.error(f"duplicate {flag_name} key: {key}")
+            by_key[key] = val
+        else:
+            val = spec.strip()
+            if not val:
+                parser.error(f"invalid {flag_name} spec: {spec}")
+            if default_val is not None:
+                parser.error(f"duplicate bare {flag_name} default")
+            default_val = val
+    return by_key, default_val
+
+
+def _apply_record_maps(
+    records: list[tuple[Path, dict[str, Any]]],
+    *,
+    run_id_map: Mapping[str, str],
+    default_run_id: str | None,
+    execution_mode_map: Mapping[str, str],
+    default_execution_mode: str | None,
+) -> None:
+    if not (run_id_map or default_run_id or execution_mode_map or default_execution_mode):
+        return
+    for _path, doc in records:
+        orig_run = str(doc.get("run_id") or "unrecorded")
+        host = str(doc.get("host") or "unrecorded")
+        model = str(doc.get("model") or "unknown")
+        keys = (orig_run, f"{host}/{model}", model, host)
+        if run_id_map or default_run_id is not None:
+            mapped_run = next((run_id_map[k] for k in keys if k in run_id_map), default_run_id)
+            if mapped_run is not None:
+                doc["run_id"] = mapped_run
+        if execution_mode_map or default_execution_mode is not None:
+            mapped_mode = next(
+                (execution_mode_map[k] for k in keys if k in execution_mode_map),
+                default_execution_mode,
+            )
+            if mapped_mode is not None:
+                doc["execution_mode"] = mapped_mode
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
@@ -877,6 +1050,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model-metadata-json", type=Path)
     parser.add_argument("--sanitize", action="store_true")
     parser.add_argument("--redact-task", action="append", default=None)
+    parser.add_argument("--run-id-map", action="append", default=None)
+    parser.add_argument("--execution-mode-map", action="append", default=None)
     summarize_scores.add_vm_cli_args(parser)
     args = parser.parse_args(argv)
     summarize_scores.validate_cli_options(parser, args)
@@ -888,7 +1063,18 @@ def main(argv: list[str] | None = None) -> int:
         if not old_task or not new_task:
             parser.error(f"invalid --redact-task spec: {spec}")
         redact_tasks[old_task] = new_task
+    run_id_map, default_run_id = _parse_key_value_map(parser, args.run_id_map, "--run-id-map")
+    exec_mode_map, default_exec_mode = _parse_key_value_map(
+        parser, args.execution_mode_map, "--execution-mode-map",
+    )
     records = summarize_scores.load_records(args.root)
+    _apply_record_maps(
+        records,
+        run_id_map=run_id_map,
+        default_run_id=default_run_id,
+        execution_mode_map=exec_mode_map,
+        default_execution_mode=default_exec_mode,
+    )
     summary = summarize_scores.summarize(
         records,
         planned=summarize_scores.load_planned(args.planned_manifest),
@@ -953,10 +1139,18 @@ def main(argv: list[str] | None = None) -> int:
             betterbench=betterbench,
             kv_capacity=kv_capacity,
             model_metadata=model_metadata,
+            redact_tasks=redact_tasks,
+        )
+    elif redact_tasks and isinstance(model_metadata, dict):
+        _sanitize_metadata_in_place(
+            model_metadata,
+            scrub_secrets=False,
+            redact_pattern=_redact_task_pattern(redact_tasks),
+            redact_tasks=redact_tasks,
         )
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "scores.json").write_text(
-        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8",
     )
     flat_rows = [
         {

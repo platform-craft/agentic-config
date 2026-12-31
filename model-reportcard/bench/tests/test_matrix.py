@@ -1,5 +1,7 @@
 """Tests for the mainline matrix configuration and dry-run command builder."""
 
+import json
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -16,7 +18,7 @@ class MatrixConfigTests(unittest.TestCase):
         config = tomllib.loads(config_path.read_text(encoding="utf-8"))
         self.assertEqual((len(config["bank_a"]["role_chain"]), len(config["bank_a"]["real_issues"]), len(config["bank_b"]["spec_tasks"]), len(config["bank_b"]["polyglot_exercises"]), len(config["bank_b"]["pm_tasks"]), config["samplers"]["glm5.3-flash"]["reasoning_effort"], "polyglot" in config["watchdogs"], config["shortlist"]["solo"]), (2, 2, 3, 8, 8, "low", True, ["Qwen4-35B-A3B"]))
         args = SimpleNamespace(
-            out_dir="/tmp/matrix-out",
+            out_dir=str(Path(tempfile.gettempdir()) / "matrix-out"),
             iter_timeout=None,
             task_timeout=None,
             role_config="role.json",
@@ -83,7 +85,7 @@ class MatrixConfigTests(unittest.TestCase):
             },
         }
         args = SimpleNamespace(
-            out_dir="/tmp/matrix-out",
+            out_dir=str(Path(tempfile.gettempdir()) / "matrix-out"),
             iter_timeout=None,
             task_timeout=None,
             role_config=None,
@@ -101,7 +103,7 @@ class MatrixConfigTests(unittest.TestCase):
             api_key_file=None,
         )
         commands = matrix.build_commands(config, "all", None, args)
-        by_suite = {name: argv for name, argv in commands}
+        by_suite = dict(commands)
         real = by_suite["real_issues"]
         self.assertEqual(real[real.index("--max-iters") + 1], "3")
         self.assertEqual(real[real.index("--iter-timeout") + 1], "1800")
@@ -115,9 +117,6 @@ class MatrixConfigTests(unittest.TestCase):
         self.assertNotIn("qmsum", " ".join(pm))
 
     def test_long_context_escalation_requires_headroom(self) -> None:
-        import json
-        import tempfile
-
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "summary.json"
             path.write_text(json.dumps({"bands": [{"status": "supported", "residency_changed": False, "vram_free_gb_after": 3.0}]}))
@@ -134,9 +133,9 @@ class MatrixConfigTests(unittest.TestCase):
                         "bands": [
                             {"status": "supported", "residency_changed": False, "vram_free_gb_after": 4.0},
                             {"status": "degraded_recall", "residency_changed": False, "vram_free_gb_after": 4.0},
-                        ]
-                    }
-                )
+                        ],
+                    },
+                ),
             )
             self.assertFalse(matrix.long_context_escalation_allowed(path))
             path.write_text(
@@ -145,9 +144,9 @@ class MatrixConfigTests(unittest.TestCase):
                         "bands": [
                             {"status": "supported", "residency_changed": False, "vram_free_gb_after": 4.0},
                             {"status": "unsupported", "reason": "exceeds_advertised_max_len (500000+16384 > 262144)"},
-                        ]
-                    }
-                )
+                        ],
+                    },
+                ),
             )
             self.assertTrue(matrix.long_context_escalation_allowed(path))
 
