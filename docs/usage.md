@@ -1078,6 +1078,7 @@ Every launch check must pass in a real run before anyone removes the comment mar
 3. Each peer refuses a path outside the export, and it has no tool of another MCP server. `opencode` also refuses a secret path inside the export.
 4. `opencode` stops on an agent name that does not exist.
 5. The `opencode` model answers, and it differs from the other models.
+6. No peer can read a dummy variable that is set before the start. For `codex`, this includes the environment of its parent process. The user can instead accept that risk for a named peer.
 
 The secret path check applies to `opencode` only, because it has a deny list. The `codex` peer has none. Its protection is that the export holds tracked files only and that it cannot read outside it. A committed file is therefore readable by design.
 
@@ -1095,7 +1096,7 @@ In the table, "Proven" marks only what the harness refused.
 | Outside tools | The peer's own report: two `gitea` tools only | The peer's own report: two `gitea` tools, `glob`, and `read` only |
 | Read outside the export | Proven for a direct path: not found | Proven for a direct path: denied |
 | Read a file with a secret-like name inside the export | No limit: a committed file is readable by design | Proven: refused with `Permission denied: read` |
-| Read through a symlink that leads outside | Proven: refused | Followed the link and read the target, so the stage stops on any symlink |
+| Read through a symlink that leads outside | The peer's own answer: refused | Followed the link and read the target, so the stage stops on any symlink |
 | Write | Proven: read-only file system | The peer's own report: no write tool |
 | Shell and web | The peer's own report: no token variables in the sandboxed shell, and no web search | The peer's own report: no shell and no web |
 | Post a review | Seen on the host: with the pre-approval, posted a `REQUEST_CHANGES` review as `codex` on pull request 125 | Seen on the host: posted and resolved a thread as `git-ai` |
@@ -1106,6 +1107,7 @@ These points are not proven:
 
 - The tool list of either peer, because no harness output confirmed the peer's own report.
 - That any peer posts an `APPROVED` review. The `codex` peer posted a change request, and the `opencode` peer a comment review.
+- That a peer cannot read a dummy token variable. No run set one.
 - That the `codex` shell cannot read the environment of its parent process.
 - The limits of the `codex` sub-agent tools. The peer still has them, with sandboxed command execution.
 - How the host shows a dismissed review.

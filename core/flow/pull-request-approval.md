@@ -26,7 +26,7 @@ A peer must also be unable to read local secret files or token variables, becaus
 
 A peer with a deny list also refuses secret paths inside its export. A peer without one relies on the export, which holds tracked files only, and on no read outside it. Such a peer can read every committed file by design.
 
-Every launch check of both limits must pass in a real run before you add the table.
+Every launch check of both limits must pass in a real run before you add the table. One check sets a dummy variable and proves that the peer cannot read it. For a `codex` peer, it also covers the environment of the parent process.
 
 A peer must not inherit command approvals, because an approved command can run outside its sandbox. For `codex`, `--ignore-rules` does that.
 
@@ -38,11 +38,11 @@ An account can count only when `peers` lists it and it is neither the author's n
 
 ### Steps
 
-1. **Post the first review.** The principal posts each confirmed `DEFECT` from this flow's own reviews as an inline comment, under its own account. It resolves each thread after the fix passes its re-check. It never approves and never dismisses a review.
+1. **Post the first review.** The principal posts one `COMMENT` review under its own account. Each confirmed `DEFECT` from this flow's own reviews is an inline comment in it. It resolves each thread after the fix passes its re-check. It never approves, requests changes, or dismisses a review, so resolved threads are enough.
 2. **Prepare the round.** Wait until every gate that **Publication** requires passes on the pushed head commit, CI included.
    - Before every round, also after a pushed fix, check what the branch changes. Look for this section, the `reviewer` role, and each configuration level (**Configuration levels**). Also look for any instruction or configuration file that a peer's harness loads from its export, such as `AGENTS.md`. Stop and ask the user when the branch changes one of them or `.gitattributes`. The answer covers later rounds while those files stay unchanged.
    - Record the head commit of the round in the iteration directory.
-   - Give each peer a fresh export of that commit, for example with `git archive`. An export holds tracked files only, so a local secret file is not in it. Put it in a new directory outside the worktree that only the user can open. A peer never runs in the worktree or in the home directory.
+   - Give each peer a fresh export of that commit, for example with `git archive`. An export holds tracked files only, so a local secret file is not in it. Never copy a local settings file or a secret file into an export. Put it in a new directory outside the worktree that only the user can open. A peer never runs in the worktree or in the home directory.
    - Compare the files of each export with `git ls-tree -r` of the commit, because the branch can leave files out. On a difference, stop and ask the user.
    - Stop and tell the user when an export holds any symlink. A harness can follow a link out of the export.
 3. **Dispatch.** Write `dispatch-<account>.md` in the iteration directory, one for each peer.
@@ -66,7 +66,10 @@ An account can count only when `peers` lists it and it is neither the author's n
 5. **Judge.** The principal judges each peer finding under **Review scale**. It sends a confirmed one where *Fixes inside a round* says. It answers a refuted one in its thread with `file:line` evidence. It never resolves a thread that another account opened.
 6. **Repeat.** Run each peer that has not approved the head commit again, from step 2. One such pass is one round. Push nothing while a peer reviews.
 7. **Stop after three rounds** without approval. List the open threads for the user, who decides. The answer starts a new count.
-8. **Hand over.** Check the approval below on the host. Then mark the pull request ready, assign it to the `handover` account, and request its review. A later push returns it to draft and to step 2.
+8. **Hand over.** Check the approval below on the host.
+   - Then mark the pull request ready. On Gitea, remove `WIP: ` from the title.
+   - Assign it to the `handover` account and request its review.
+   - A later push needs the draft mark again, and a push on Gitea does not restore `WIP: `. Restore the mark and check it on the host before any push. Then return to step 2.
 9. **Close each peer's pane** and delete its export after the handover or the stop.
 
 ### Fixes inside a round
