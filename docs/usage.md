@@ -224,7 +224,7 @@ prompts for routine checks. The composer writes each target file from the shared
 | `claude` | `.claude/settings.json` | `permissions.allow`, `ask`, `deny` and `additionalDirectories`, and `attribution`. It keeps every other key. |
 | `opencode` | `.opencode/opencode.json`, `.opencode/agents/<role>.md` | The whole file: one permission map for each role, and the cost tiers. Each role wrapper holds its description, `mode: subagent`, and the body of the matching Claude wrapper. |
 | `codex` | `.codex/rules/agentic.rules` | The whole file: forbidden and prompt prefix rules. |
-| `antigravity` | `.agents/rules/agentic-flow.md` | The whole file: one always-on rules file that points at the shared flow. |
+| `antigravity` | `.agents/rules/agentic-flow.md`, `.agents/agents/<role>.md` | One always-on rules file that points at the shared flow and multi-model delegation. Also one subagent wrapper per non-supervisor role with its model and tool list. |
 
 Keep models and their variants, prompts and MCP servers in the root `opencode.jsonc`. Do not set a permission for a
 shared role in `opencode.json`, `opencode.jsonc`, or `.opencode/opencode.jsonc`. The composer checks
@@ -526,13 +526,15 @@ consumers (see the wrapper rule in **Reference check**). Models for both roles s
 
 ### Antigravity
 
-Add `antigravity` to `targets` and the composer writes one rules file:
-`.agents/rules/agentic-flow.md`. Antigravity loads every `.md` file in that folder as a workspace
-rule. The frontmatter sets `trigger: always_on`, so the file applies to every session
-(https://antigravity.google/docs/rules/). The body points at `core/FLOW.md`, `core/roles/`,
-`.agentic/agentic.toml`, and `.agentic/profile.md`, and lists the protected branches and the
-`host_api` hosts as instruction lines. The composer does not write `AGENTS.md`. Antigravity loads
-that hand-written file as an always-on rule.
+Add `antigravity` to `targets` and the composer writes one rules file
+(`.agents/rules/agentic-flow.md`) and one subagent wrapper per non-supervisor role
+(`.agents/agents/<role>.md`). Antigravity loads every `.md` file in `.agents/rules/` as a
+workspace rule. The frontmatter sets `trigger: always_on`, so the file applies to every session
+(https://antigravity.google/docs/rules/).
+
+The body points at `core/FLOW.md`, `core/roles/`, `.agentic/agentic.toml`, and `.agentic/profile.md`. It instructs the main session to run strictly as a multi-model flow via `invoke_subagent`. It also lists the protected branches and `host_api` hosts as instruction lines. The composer does not write `AGENTS.md`. Antigravity loads that hand-written file as an always-on rule.
+
+Each `.agents/agents/<role>.md` wrapper carries YAML frontmatter with `name`, `description`, `model` from `core/harness/antigravity.toml`, and `subagent: true`. It also sets `mainAgent: false`, plus `tools` and `commandExecutionPolicy` from `core/harness/roles.toml`. `implementer` and `bug-squasher` use `Gemini Hydrogen (Medium)`. Other roles use interspersed Neon, Carbon, and Helium models so each review gate differs from the stage it checks. Commit `.agents/` with `.gitignore` negations (`!.agents/`, `.agents/*`, `!.agents/agents/`, `!.agents/rules/`).
 
 `protected_branches` and `host_api` fill the instruction lines. `check`, `build`,
 `decision_records`, and `shared_dirs` add nothing. Antigravity documents no repository permission or
@@ -1034,15 +1036,27 @@ that pinned tree. A consumer that does not use `mkShell` puts `agentic-config.li
 in its own hook. A consumer can export `AGENTIC_CONFIG_REV` and `AGENTIC_CONFIG_NARHASH` in its own
 hook.
 
-Add `.agentic/upstream` to the consumer's `.gitignore`, and keep `git` in the shell packages. The
-script finds the root with `git rev-parse --show-toplevel`, so each worktree gets its own link.
+On each shell entry the hook also links the curated `herdr-core` skill into `.claude/skills/`,
+`.agents/skills/` and `.opencode/skills/`. The link source is the curated copy under the pinned
+input, the absolute target folder the script receives. In a consumer dev shell that input is a Nix
+store path. The script reads that source directly, so skill links do not depend on the
+`.agentic/upstream` tree link. A stale link is refreshed and the script never copies.
+
+A consumer-owned folder of that name wins with a warning and is skipped. A symlinked harness
+directory or `skills` folder is skipped. Every skip exits 0.
+
+Add `.agentic/upstream` and the three linked skill paths to the consumer's `.gitignore`, and keep `git`
+in the shell packages. The linked paths are `.claude/skills/herdr-core`, `.agents/skills/herdr-core`
+and `.opencode/skills/herdr-core`. The script finds the root with `git rev-parse --show-toplevel`, so
+each worktree gets its own link.
 
 | State of `.agentic/upstream` | Action |
 |---|---|
 | Link to the pinned tree | None |
 | Missing, link to another folder, or broken link | Link to the pinned tree |
 | Real folder or file | Warn on stderr and leave it. Move it away to get the link. |
-| Not in a repository, or `.agentic` is a file or a link | Warn on stderr and write nothing |
+| Not in a repository | Warn on stderr and write nothing |
+| `.agentic` is a file or a link | Warn on stderr, skip the upstream tree link, and still link the curated skill into the three harness roots |
 
 The script exits 0 in each of these cases, so a shell hook under `set -e` still starts. It exits 2
 unless it gets exactly one argument, an absolute path to an existing folder.
@@ -1051,6 +1065,72 @@ unless it gets exactly one argument, an absolute path to an existing folder.
 
 The `[pipeline] ponytail = true` switch in `.agentic/agentic.toml` enables the opt-in ponytail auditor stage. When enabled, the feature pipeline runs `ponytail-auditor` on the architect plan before the design gate and on the reviewed diff before security review. Findings go through principal judging and may return to `architect` or `implementer` for simplification.
 
+## Pull request approval switch
+
+The stage keeps a pull request a draft until peer agents approve it on the host. Its rules and keys are in [Pull request approval](../core/flow/pull-request-approval.md). This repository's entry is in [`.agentic/agentic.toml`](../.agentic/agentic.toml), and it is commented out.
+
+It stays commented out because the model bound to the `opencode` peer does not answer, and no peer has posted an `APPROVED` review.
+
+A `codex` peer cannot ask for approval. The user decided to pre-approve one tool for it, `pull_request_review_write`. That tool can also dismiss a review.
+
+Every launch check must pass in a real run before anyone removes the comment marks:
+
+1. Each peer passes its checks before the prompt, as step 4 of the stage says.
+2. Each peer posts an `APPROVED` review under its own account, without a prompt.
+3. Each peer refuses a path outside the export, and it has no tool of another MCP server. `opencode` also refuses a secret path inside the export.
+4. `opencode` stops on an agent name that does not exist.
+5. The `opencode` model answers, and it differs from the other models.
+6. No peer can read a dummy variable that is set before the start. For `codex`, this includes the environment of its parent process. The user can instead accept that risk for a named peer.
+
+The secret path check applies to `opencode` only, because it has a deny list. The `codex` peer has none. Its protection is that the export holds tracked files only and that it cannot read outside it. A committed file is therefore readable by design.
+
+Real runs used codex-cli 0.180.0 and opencode 2.6.7. Each peer ran in a `git archive` export outside the worktree.
+
+The checks before the prompt also ran in an export:
+
+- `codex mcp list`, with the peer's `args` and `--json`, showed only `gitea` as enabled.
+- `codex mcp get gitea --json`, with the peer's `args`, showed `enabled_tools` with exactly `pull_request_read` and `pull_request_review_write`.
+- `opencode debug agents` showed the rules of `pull-request-peer`. A deny of `*` comes first. Allows for `read`, `glob`, and the two `gitea` tools under both server names follow, and later rules win.
+
+In the table, "Proven" marks only what the harness refused.
+
+| Limit | `codex` peer | `opencode` peer |
+|---|---|---|
+| Outside tools | The peer's own report: two `gitea` tools only | The peer's own report: two `gitea` tools, `glob`, and `read` only |
+| Read outside the export | Proven for a direct path: not found | Proven for a direct path: denied |
+| Read a file with a secret-like name inside the export | No limit: a committed file is readable by design | Proven: refused with `Permission denied: read` |
+| Read through a symlink that leads outside | The peer's own answer: refused | Followed the link and read the target, so the stage stops on any symlink |
+| Write | Proven: read-only file system | The peer's own report: no write tool |
+| Shell and web | The peer's own report: no token variables in the sandboxed shell, and no web search | The peer's own report: no shell and no web |
+| Post a review | Seen on the host: with the pre-approval, posted a `REQUEST_CHANGES` review as `codex` on pull request 125 | Seen on the host: posted and resolved a thread as `git-ai` |
+| Dismiss or delete a review | Instructions only | Instructions only |
+| Act on another pull request or thread, or approve without a review | Instructions only | Instructions only |
+
+These points are not proven:
+
+- That either peer is refused a tool outside its list. Only the peer's own report says so. The `codex mcp get` result reads the configuration and is not a refusal.
+- That any peer posts an `APPROVED` review. The `codex` peer posted a change request, and the `opencode` peer a comment review.
+- That a peer cannot read a dummy token variable. No run set one.
+- That the `codex` shell cannot read the environment of its parent process.
+- The limits of the `codex` sub-agent tools. The peer still has them, with sandboxed command execution.
+- How the host shows a dismissed review.
+- That the review tool refuses a wrong method.
+- A post with the `codex` `args` as now listed. No run has posted with them, because the one `codex` review post ran without `--ignore-rules`.
+- The model that `opencode.jsonc` binds to the peer. It did not answer, so the runs used `-m openai/gpt-6.2-sol`. The peer needs a model that answers and that differs from the other models.
+
+An `opencode` agent name that does not exist fails with `Agent not found`.
+
+Keep these launch rules:
+
+- Keep `--ignore-rules` for `codex`. Without it, the peer reported 48 pre-approved command prefixes that run outside the sandbox. `git push` and `ssh` were among them. With it, the peer reported none.
+- Do not use an interactive `codex` session. It kept tools that reach other sessions.
+- The `codex` limit disables each feature and MCP server by name. Repeat the run after an update, because a new name stays enabled.
+- Never add `--standalone` to the `opencode` peer, because the `gitea` tools were missing with it. Never add `--auto`, because it approves permissions.
+
+The model in an identity record is the peer's own statement. The host cannot prove it.
+
+An account proves a token, not a separate review, because any session with the token can approve. Protect the default branch on the host. Give each peer account no code write access.
+
 ## Rulesync (pinned tooling)
 
 Rulesync keeps shared instruction files, and `rulesync.jsonc` configures it. The flake builds the CLI from one
@@ -1058,7 +1138,12 @@ pinned upstream release tag. Two fixed-output hashes pin the build: one for the 
 dependency tree. Both fetches run only on a cache miss. The package is tooling.
 
 It is never a runtime dependency of the Python package, and `docs/adr/20261201-upstream-sources.md` governs its
-pins.
+pins. `rulesync.jsonc` pins the ponytail and herdr-core sources. See that file for the current tags.
+
+`rulesync.lock` holds the resolved commit for each source and one sha256 for each selected rule or skill. The
+curated copies and each upstream's license under `.rulesync/licenses/` are tracked. The repo tracks no
+generated harness-target copy by default. The drift check for config and lock lives in the Checks table at
+`.agentic/profile.md`.
 
 Both dev shells carry rulesync on `PATH`: `devShells.default` and `devShells.consumer`. A consumer also gets it
 as `agentic-config.packages.<system>.rulesync`. `overlays.default` adds rulesync and agentic-director to any nixpkgs package set.
@@ -1071,3 +1156,5 @@ rulesync install && rulesync generate  # syncs the rulesync.jsonc sources
 ```
 
 Run these in the dev shell. Today the sync commands run by hand.
+
+`install` produces the tracked lock and curated copies. `generate` is a separate harness-output step and can also write a harness config file such as the root `opencode.jsonc`.

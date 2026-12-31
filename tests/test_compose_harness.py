@@ -2241,7 +2241,48 @@ class AntigravityTest(ComposeCase):
     def test_boundaries_are_instructions_not_grants(self):
         text = self.written()
         self.assertIn("Antigravity does not enforce these lines from this file. They are instructions.", text)
+        self.assertIn("Run Antigravity strictly as a multi-model flow.", text)
         self.assertNotIn("just", text)  # the check and build grants have no repository file to be written to
+
+    def test_writes_subagent_wrappers_with_multimodel_assignments(self):
+        self.assertEqual(self.run_main(harness=ANTIGRAVITY_HARNESS), 0, self.err)
+        agents_dir = self.root / ".agents" / "agents"
+        written = sorted(p.name for p in agents_dir.glob("*.md"))
+        self.assertEqual(len(written), 12)
+        self.assertNotIn("watchdog.md", written)
+        self.assertNotIn("principal.md", written)
+        self.assertNotIn("director.md", written)
+        impl = (agents_dir / "implementer.md").read_text(encoding="utf-8")
+        bug = (agents_dir / "bug-squasher.md").read_text(encoding="utf-8")
+        arch = (agents_dir / "architect.md").read_text(encoding="utf-8")
+        rev = (agents_dir / "reviewer.md").read_text(encoding="utf-8")
+        sec = (agents_dir / "security-reviewer.md").read_text(encoding="utf-8")
+        self.assertIn('model: "Gemini Hydrogen (Medium)"', impl)
+        self.assertIn('model: "Gemini Hydrogen (Medium)"', bug)
+        self.assertIn("  - edit_file", impl)
+        self.assertIn("commandExecutionPolicy: sandbox", impl)
+        self.assertIn('model: "Gemini Neon (High)"', arch)
+        self.assertIn("commandExecutionPolicy: off", arch)
+        self.assertNotIn("  - edit_file", rev)
+        self.assertIn('model: "Gemini Neon (High)"', rev)
+        self.assertIn('model: "Gemini Carbon (High)"', sec)
+        self.assertIn(compose_harness.OPENCODE_MARKER, impl)
+        self.assertIn("`.agentic/upstream/core/roles/implementer.md`", impl)
+
+    def test_unmarked_antigravity_wrapper_is_refused(self):
+        self.assertEqual(self.run_main(harness=ANTIGRAVITY_HARNESS), 0, self.err)
+        target = self.root / ".agents" / "agents" / "implementer.md"
+        target.write_text("---\nname: implementer\n---\n\nhand-edited\n", encoding="utf-8")
+        self.assertEqual(self.run_main(harness=ANTIGRAVITY_HARNESS), 2)
+        self.assertIn("unmarked or non-regular file", self.err)
+
+    def test_antigravity_wrapper_drift_is_reported(self):
+        self.assertEqual(self.run_main(harness=ANTIGRAVITY_HARNESS), 0, self.err)
+        target = self.root / ".agents" / "agents" / "implementer.md"
+        text = target.read_text(encoding="utf-8")
+        target.write_text(text.replace("Gemini Hydrogen (Medium)", "inherit"), encoding="utf-8")
+        self.assertEqual(self.run_main("--check", harness=ANTIGRAVITY_HARNESS), 1)
+        self.assertIn("drift: .agents/agents/implementer.md; run scripts/compose_harness.py", self.err)
 
     def test_other_targets_write_no_agents_folder(self):
         claude_only = HARNESS.replace('"claude", "opencode", "codex"', '"claude"')
@@ -2256,7 +2297,7 @@ class AntigravityTest(ComposeCase):
     def test_missing_shared_template_fails_closed(self):
         self.missing_shared_templates()
         self.assertEqual(self.run_main(harness=ANTIGRAVITY_HARNESS), 2)
-        self.assertIn("core/harness/antigravity.md", self.err)
+        self.assertIn("core/harness/", self.err)
         self.assertFalse((self.root / ".agents").exists())
 
 

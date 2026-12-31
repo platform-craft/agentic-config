@@ -1,0 +1,37 @@
+{
+  "lockfileVersion": 1,
+  "sources": {
+    "dietrichgebert/ponytail": {
+      "requestedRef": "v5.3.3",
+      "resolvedRef": "7801d061243d7b753bad0e0b3c057cd250b11755",
+      "resolvedAt": "2026-12-18T03:17:01.147Z",
+      "skills": {},
+      "rules": {
+        "ponytail": {
+          "integrity": "sha256-bbd1c60ea71dac352cc46f47476a9b8a75793af5a31f9df93c92a944dc7b0bbd"
+        }
+      },
+      "ruleSelection": [
+        "ponytail"
+      ],
+      "rulesPath": ".kiro/steering",
+      "resolvedRuleNames": [
+        "ponytail"
+      ]
+    },
+    "herdrdev/herdr-core": {
+      "requestedRef": "v0.1.23",
+      "resolvedRef": "d21484342a1431b018f41e753b328ad049983649",
+      "resolvedAt": "2026-12-18T03:17:01.151Z",
+      "skills": {
+        "herdr-core": {
+          "integrity": "sha256-55bbc95eb6cbf64d1c81383d347b4e9158ec172f900e4cd0abb586e3a29b3d20"
+        }
+      },
+      "skillSelection": [
+        "herdr-core"
+      ],
+      "skillsPath": "skills"
+    }
+  }
+}

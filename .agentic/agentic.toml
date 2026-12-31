@@ -17,13 +17,49 @@ remotes = ["origin"]
 # security-reviewer as a peer in another harness. Unset: same-harness subagents.
 # cross_harness = "codex"
 
+# Peer approval (FLOW Pull request approval). Off: the model of the opencode peer does not answer, and no
+# peer has posted APPROVED. Every launch check in docs/usage.md "Pull request approval switch" must pass
+# before the table is enabled. The launch checks ran on codex-cli 0.180.0.
+# The user's decision pre-approves one codex tool, pull_request_review_write. It can also dismiss a review.
+# The opencode peer needs a model that answers and that differs from the other models.
+# Each peer uses the host token of its own harness (.agentic/profile.md, Paths). The token must belong to `account`.
+# The flow adds `-C <export>` for codex. The MCP server names and the install path are this machine's.
+# [review.pull_request]
+# handover = "animusnull"
+# peers = [
+#   { kind = "codex", account = "codex", args = [
+#     "exec", "--skip-git-repo-check", "--ignore-rules",
+#     "-c", 'default_permissions="peer"',
+#     # The second path is the install folder of codex.
+#     "-c", 'permissions.peer.filesystem={":minimal"="read","~/.npm-global/lib/node_modules/@openai/codex"="read",":workspace_roots"={"."="read"}}',
+#     "-c", 'shell_environment_policy.inherit="core"',
+#     "-c", 'web_search="disabled"',
+#     "-c", 'mcp_servers.gitea.enabled_tools=["pull_request_read","pull_request_review_write"]',
+#     "-c", 'mcp_servers.gitea.tools.pull_request_review_write.approval_mode="approve"',
+#     "--disable", "apps", "--disable", "plugins", "--disable", "remote_plugin",
+#     "--disable", "browser_use", "--disable", "browser_use_external", "--disable", "browser_use_full_cdp_access",
+#     "--disable", "browser_annotation_api", "--disable", "computer_use", "--disable", "image_generation",
+#     "--disable", "in_app_browser", "--disable", "in_app_local_automation", "--disable", "multi_agent",
+#     "--disable", "guardian_approval", "--disable", "hooks", "--disable", "tool_suggest",
+#     "--disable", "skill_mcp_dependency_install", "--disable", "goals", "--disable", "view_image",
+#     "-c", "mcp_servers.alertmanager.enabled=false",
+#     "-c", "mcp_servers.grafana.enabled=false",
+#     "-c", "mcp_servers.netbird.enabled=false",
+#     "-c", "mcp_servers.victorialogs.enabled=false",
+#     "-c", "mcp_servers.victoriametrics.enabled=false",
+#     "-c", "mcp_servers.windows-mcp.enabled=false",
+#   ] },
+#   # The agent is in opencode.jsonc. Never add --standalone or --auto.
+#   { kind = "opencode", account = "git-ai", args = ["run", "--agent", "pull-request-peer"] },
+# ]
+
 [director]
 # Herdr agent kind -> arguments after `--` in `herdr agent start` (FLOW Opt-in stages).
 # launch = { codex = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"] }
 
 [harness]
 # Harness files that scripts/compose_harness.py writes from core/harness/. Run it after editing this table.
-targets = ["claude", "opencode"]
+targets = ["claude", "opencode", "antigravity"]
 # OpenCode writing roles and the director never prompt (docs/usage.md "Autonomous mode").
 autonomous = true
 # Only declared servers get role-specific MCP grants.

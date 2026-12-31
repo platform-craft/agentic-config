@@ -35,6 +35,7 @@ This repository is both the upstream for `core/` and its first consumer. A chang
 | Agent config references | `python3 scripts/check_references.py` | changes under `core/`, `.agentic/`, `.claude/`, or to `CLAUDE.md`, `AGENTS.md`, `README.md` |
 | Voice | `python3 scripts/check_voice.py` | changes to any file in the FLOW Gate 9 scope |
 | Harness files | `python3 scripts/compose_harness.py --check` | changes under `core/harness/`, to `scripts/compose_harness.py`, or to `[harness]` in `.agentic/agentic.toml` |
+| Rulesync pin and lock drift | `nix develop --command rulesync install --frozen` | changes to `rulesync.jsonc` or `rulesync.lock` |
 
 The reference check reads backticked paths, FLOW section names, wrapper roles, and each role file's FLOW sections line. It does not check Markdown links or files under `docs/` yet.
 
@@ -57,8 +58,8 @@ None.
   - Claude Code: the `GITEA_CLAUDE_ACCESS_TOKEN` variable.
   - OpenCode: the `GITEA_AI_ACCESS_TOKEN` variable.
   - Codex: set in the `gitea` MCP server entry of `~/.codex/config.toml`.
-- Host integration (FLOW **Publication** step 5): the `gitea` MCP server. Claude Code loads it from `.mcp.json`, which pins `gitea-mcp-server` 1.12.0 by image digest and passes `GITEA_CLAUDE_ACCESS_TOKEN` as `GITEA_ACCESS_TOKEN`. Codex uses its own `gitea` entry. Fallback: `tea` from `nix shell nixpkgs#tea`.
-- A digest change in `.mcp.json` is agentic config. It gets a Gate 8 review naming the new image version. A new image can change what the server does.
+- Host integration (FLOW **Publication** step 5): the `gitea` MCP server. This repository configures no `gitea` server for Claude Code. The user's own Claude Code configuration supplies it, and this repository pins no version of it. Codex uses its own `gitea` entry. Fallback: `tea` from `nix shell nixpkgs#tea`.
+- A server entry added to `.mcp.json` is agentic config. It gets a Gate 8 review naming the server and its version. A server can act with any token it receives.
 - `scripts/link_upstream.sh` runs in every consumer dev shell on entry. A change to it is agentic config. It gets a Gate 8 review naming each command it runs and each path it writes.
 
 ## Recurring review findings
