@@ -8,11 +8,12 @@ The stage is on when `.agentic/agentic.toml` on the remote's default branch hold
 [review.pull_request]
 handover = "sam"          # the host account of the user
 peers = [                 # Herdr agent kind, its host account, its launch arguments
-  # A codex peer cannot post without a pre-approval of its review tool. Only the user can give it.
+  # The approval_mode line pre-approves the review tool. Only the user can decide that.
   { kind = "codex", account = "codex-bot", args = [
-    "exec",
+    "exec", "--ignore-rules",
     # Add here the arguments that close every other tool, token variables, and reads outside the export.
     "-c", 'mcp_servers.gitea.enabled_tools=["pull_request_read","pull_request_review_write"]',
+    "-c", 'mcp_servers.gitea.tools.pull_request_review_write.approval_mode="approve"',
   ] },
   # An opencode peer needs a model that answers and that differs from the other models.
   { kind = "opencode", account = "opencode-bot", args = ["run", "--agent", "pull-request-peer"] },
@@ -21,7 +22,15 @@ peers = [                 # Herdr agent kind, its host account, its launch argum
 
 The `args` must limit a peer to the host tools that read a pull request and post a review. Without that limit, a peer gets every host tool its harness has, merge included.
 
-A peer must also be unable to read secret files or token variables, because it can post what it reads. Otherwise the user must explicitly accept that risk for the named peer. Every launch check of both limits must pass in a real run before you add the table.
+A peer must also be unable to read local secret files or token variables, because it can post what it reads. Otherwise the user must explicitly accept that risk for the named peer.
+
+A peer with a deny list also refuses secret paths inside its export. A peer without one relies on the export, which holds tracked files only, and on no read outside it. Such a peer can read every committed file by design.
+
+Every launch check of both limits must pass in a real run before you add the table.
+
+A peer must not inherit command approvals, because an approved command can run outside its sandbox. For `codex`, `--ignore-rules` does that.
+
+A peer that runs without interaction needs a pre-approval of its review tool. That pre-approval is a user decision, which each repository records. The same tool can also dismiss a review.
 
 Fetch the default branch and read the table there. A branch then cannot change the table that judges it. A local file changes nothing in the table.
 
@@ -31,10 +40,11 @@ An account can count only when `peers` lists it and it is neither the author's n
 
 1. **Post the first review.** The principal posts each confirmed `DEFECT` from this flow's own reviews as an inline comment, under its own account. It resolves each thread after the fix passes its re-check. It never approves and never dismisses a review.
 2. **Prepare the round.** Wait until every gate that **Publication** requires passes on the pushed head commit, CI included.
-   - Before every round, also after a pushed fix, check what the branch changes. Look for this section, the `reviewer` role, and each configuration level (**Configuration levels**). Also look for any instruction or configuration file that a peer's harness loads from its export, such as `AGENTS.md`. Stop and ask the user when the branch changes one of them or `.gitattributes`, or adds a symlink. The answer covers later rounds while those files stay unchanged.
+   - Before every round, also after a pushed fix, check what the branch changes. Look for this section, the `reviewer` role, and each configuration level (**Configuration levels**). Also look for any instruction or configuration file that a peer's harness loads from its export, such as `AGENTS.md`. Stop and ask the user when the branch changes one of them or `.gitattributes`. The answer covers later rounds while those files stay unchanged.
    - Record the head commit of the round in the iteration directory.
    - Give each peer a fresh export of that commit, for example with `git archive`. An export holds tracked files only, so a local secret file is not in it. Put it in a new directory outside the worktree that only the user can open. A peer never runs in the worktree or in the home directory.
    - Compare the files of each export with `git ls-tree -r` of the commit, because the branch can leave files out. On a difference, stop and ask the user.
+   - Stop and tell the user when an export holds any symlink. A harness can follow a link out of the export.
 3. **Dispatch.** Write `dispatch-<account>.md` in the iteration directory, one for each peer.
    - Name this section, the `reviewer` role for its checklist, the configuration levels, the brief, and the diff. Add the pull request number, the head commit, and the ids of open threads.
    - Copy into the export the dispatch, its inputs, and each named rule file that the export lacks. Name each one by its path inside the export.
@@ -45,6 +55,7 @@ An account can count only when `peers` lists it and it is neither the author's n
    - For `codex`, run `codex mcp list` with the `-c` and `--disable` arguments of the peer. It shows only the host server as enabled.
    - For `opencode`, the block of the limited agent in the export equals the block on the default branch.
    - For `opencode`, run `opencode debug agents` in the export. It shows the resolved rules of that agent, and they match the block.
+   - For `opencode`, the `read` denies of the block include every entry of the `[secrets]` paths in `core/harness/opencode.toml`. A missing entry fails the peer.
    - `herdr pane split --current --direction right --cwd <export>` prints the new pane id.
    - Start the peer with `herdr pane run <id> <command>`, not with `herdr agent start`. The command is the `kind`, then the `args`, then the prompt. Single-quote each argument.
    - For a `codex` peer, add `-C <export>` before the prompt. Without it, the session can start in the home directory.

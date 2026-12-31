@@ -19,4 +19,4 @@ Steps 1, 3, and 4 apply to every push, and so do the required checks (Gate 3). S
 5. Open or update the pull request against the default branch with the Gate 7 description, verifying source and base. The profile names the host and its integration. Host operations go through that integration only, never `curl` or raw HTTP with a token. A raw call can leak the token. When the integration is missing, stop and report it.
 6. Return the commit SHA, the branch, and the pull request URL.
 
-The implementer commits and pushes its validated work to the draft branch its dispatch names. The principal may delegate the rest explicitly to `implementer`, `bug-squasher`, or `documenter`. Review and design roles stay read-only outside their artifacts. Merging stays with the user.
+The implementer commits and pushes its validated work to the draft branch its dispatch names. The one exception is a fix inside a round of **Pull request approval**, which only the principal pushes after review. The principal may delegate the rest explicitly to `implementer`, `bug-squasher`, or `documenter`. Review and design roles stay read-only outside their artifacts. Merging stays with the user.

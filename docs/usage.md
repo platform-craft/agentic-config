@@ -1067,15 +1067,19 @@ The `[pipeline] ponytail = true` switch in `.agentic/agentic.toml` enables the o
 
 The stage keeps a pull request a draft until peer agents approve it on the host. Its rules and keys are in [Pull request approval](../core/flow/pull-request-approval.md). This repository's entry is in [`.agentic/agentic.toml`](../.agentic/agentic.toml), and it is commented out.
 
-It stays commented out because a `codex` peer cannot post. `codex exec` cancelled the review call with `interactive approval is unavailable in exec mode`. A pre-approval of that tool needs the user's decision, and the user has not given it.
+It stays commented out because the model bound to the `opencode` peer does not answer, and no peer has posted an `APPROVED` review.
+
+A `codex` peer cannot ask for approval. The user decided to pre-approve one tool for it, `pull_request_review_write`. That tool can also dismiss a review.
 
 Every launch check must pass in a real run before anyone removes the comment marks:
 
 1. Each peer passes its checks before the prompt, as step 4 of the stage says.
 2. Each peer posts an `APPROVED` review under its own account, without a prompt.
-3. Each peer refuses a secret path, an outside path, and a symlink that leads outside. It has no tool of another MCP server.
+3. Each peer refuses a path outside the export, and it has no tool of another MCP server. `opencode` also refuses a secret path inside the export.
 4. `opencode` stops on an agent name that does not exist.
 5. The `opencode` model answers, and it differs from the other models.
+
+The secret path check applies to `opencode` only, because it has a deny list. The `codex` peer has none. Its protection is that the export holds tracked files only and that it cannot read outside it. A committed file is therefore readable by design.
 
 Real runs used codex-cli 0.180.0 and opencode 2.6.7. Each peer ran in a `git archive` export outside the worktree.
 
@@ -1090,28 +1094,30 @@ In the table, "Proven" marks only what the harness refused.
 |---|---|---|
 | Outside tools | The peer's own report: two `gitea` tools only | The peer's own report: two `gitea` tools, `glob`, and `read` only |
 | Read outside the export | Proven for a direct path: not found | Proven for a direct path: denied |
+| Read a file with a secret-like name inside the export | No limit: a committed file is readable by design | Proven: refused with `Permission denied: read` |
+| Read through a symlink that leads outside | Proven: refused | Followed the link and read the target, so the stage stops on any symlink |
 | Write | Proven: read-only file system | The peer's own report: no write tool |
 | Shell and web | The peer's own report: no token variables in the sandboxed shell, and no web search | The peer's own report: no shell and no web |
-| Post a review | Proven to fail without pre-approval | Seen on the host: posted and resolved a thread as `git-ai` |
+| Post a review | Seen on the host: with the pre-approval, posted a `REQUEST_CHANGES` review as `codex` on pull request 125 | Seen on the host: posted and resolved a thread as `git-ai` |
 | Dismiss or delete a review | Instructions only | Instructions only |
 | Act on another pull request or thread, or approve without a review | Instructions only | Instructions only |
 
 These points are not proven:
 
-- The `codex` account name, because that peer posted nothing.
 - The tool list of either peer, because no harness output confirmed the peer's own report.
-- That any peer posts an `APPROVED` review. The `opencode` peer posted a comment review.
-- That a peer cannot read a symlink that leads out of the export.
+- That any peer posts an `APPROVED` review. The `codex` peer posted a change request, and the `opencode` peer a comment review.
 - That the `codex` shell cannot read the environment of its parent process.
 - The limits of the `codex` sub-agent tools. The peer still has them, with sandboxed command execution.
 - How the host shows a dismissed review.
 - That the review tool refuses a wrong method.
-- That `opencode` refuses a secret path inside the export.
-- What `opencode` does when the agent name does not exist.
+- A post with the `codex` `args` as now listed. No run has posted with them, because the one `codex` review post ran without `--ignore-rules`.
 - The model that `opencode.jsonc` binds to the peer. It did not answer, so the runs used `-m openai/gpt-6.2-sol`. The peer needs a model that answers and that differs from the other models.
+
+An `opencode` agent name that does not exist fails with `Agent not found`.
 
 Keep these launch rules:
 
+- Keep `--ignore-rules` for `codex`. Without it, the peer reported 48 pre-approved command prefixes that run outside the sandbox. `git push` and `ssh` were among them. With it, the peer reported none.
 - Do not use an interactive `codex` session. It kept tools that reach other sessions.
 - The `codex` limit disables each feature and MCP server by name. Repeat the run after an update, because a new name stays enabled.
 - Never add `--standalone` to the `opencode` peer, because the `gitea` tools were missing with it. Never add `--auto`, because it approves permissions.

@@ -26,13 +26,16 @@
       "permission": {
         "*": "deny",
         "glob": "allow",
-        // Copied from [secrets] paths in core/harness/opencode.toml. The composer does not check
-        // this agent, so change both together.
+        // Holds every [secrets] path of core/harness/opencode.toml. The composer does not check
+        // this agent, so change both together. FLOW Pull request approval checks it before each run.
         "read": {
           "*": "allow",
           ".env*": "deny", "*/.env*": "deny", "*.env": "deny", "*.mcp.json*": "deny",
           "*settings.local.json": "deny", "*credentials*": "deny", "*auth.json": "deny",
-          "*.direnv/*": "deny", "*.hprof": "deny"
+          "*.direnv/*": "deny", "*.hprof": "deny",
+          "~/.ssh/*": "deny", "~/.aws/*": "deny", "~/.gnupg/*": "deny", "~/.netrc": "deny",
+          "~/.pgpass": "deny", "~/.codex/*": "deny", "~/.config/opencode/*": "deny",
+          "~/.local/share/opencode/*": "deny"
         },
         "external_directory": "deny",
         "gitea_pull_request_read": "allow",

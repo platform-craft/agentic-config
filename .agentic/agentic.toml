@@ -17,9 +17,10 @@ remotes = ["origin"]
 # security-reviewer as a peer in another harness. Unset: same-harness subagents.
 # cross_harness = "codex"
 
-# Peer approval (FLOW Pull request approval). Off: codex cannot post without a pre-approval of its
-# review tool, and none is given. Every launch check in docs/usage.md "Pull request approval switch"
-# must pass before the table is enabled. The launch checks ran on codex-cli 0.180.0.
+# Peer approval (FLOW Pull request approval). Off: the model of the opencode peer does not answer, and no
+# peer has posted APPROVED. Every launch check in docs/usage.md "Pull request approval switch" must pass
+# before the table is enabled. The launch checks ran on codex-cli 0.180.0.
+# The user's decision pre-approves one codex tool, pull_request_review_write. It can also dismiss a review.
 # The opencode peer needs a model that answers and that differs from the other models.
 # Each peer uses the host token of its own harness (.agentic/profile.md, Paths). The token must belong to `account`.
 # The flow adds `-C <export>` for codex. The MCP server names and the install path are this machine's.
@@ -27,13 +28,14 @@ remotes = ["origin"]
 # handover = "animusnull"
 # peers = [
 #   { kind = "codex", account = "codex", args = [
-#     "exec", "--skip-git-repo-check",
+#     "exec", "--skip-git-repo-check", "--ignore-rules",
 #     "-c", 'default_permissions="peer"',
 #     # The second path is the install folder of codex.
 #     "-c", 'permissions.peer.filesystem={":minimal"="read","~/.npm-global/lib/node_modules/@openai/codex"="read",":workspace_roots"={"."="read"}}',
 #     "-c", 'shell_environment_policy.inherit="core"',
 #     "-c", 'web_search="disabled"',
 #     "-c", 'mcp_servers.gitea.enabled_tools=["pull_request_read","pull_request_review_write"]',
+#     "-c", 'mcp_servers.gitea.tools.pull_request_review_write.approval_mode="approve"',
 #     "--disable", "apps", "--disable", "plugins", "--disable", "remote_plugin",
 #     "--disable", "browser_use", "--disable", "browser_use_external", "--disable", "browser_use_full_cdp_access",
 #     "--disable", "browser_annotation_api", "--disable", "computer_use", "--disable", "image_generation",
