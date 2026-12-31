@@ -11,6 +11,8 @@ ponytail = true           # ponytail-auditor on plan and diff when enabled
 cross_harness = "codex"   # review-defender and security-reviewer run in a codex peer via Herdr
 ```
 
+**Pull request approval**: `[review.pull_request]` turns on peer approval on the host. Its rules are in the section of that name.
+
 **Performance review**: when on, every feature runs it on the diff after adversarial review ends. Findings go through `review-defender` and judging. An authorized remediation returns to `implementer`. It triggers affected adversarial and performance rechecks before security. Security review then sees the final diff.
 
 **Ponytail audit**: when on, every feature runs `ponytail-auditor` twice: on the architect's plan before the design gate, and on the reviewed diff before security review. Findings go through principal judging. An authorized simplification returns to `architect` for the design pass or to `implementer` for the diff pass and triggers affected rechecks before security. Security review then sees the final diff.
@@ -22,7 +24,7 @@ Every review report records its actual harness, session, model, and model family
 With `cross_harness` set, the principal runs `review-defender` (and the security reviewer) as a peer in another harness through Herdr:
 
 1. Split a pane and start the peer.
-   - `herdr pane split --current --cwd <worktree>` prints the new pane id.
+   - `herdr pane split --current --direction right --cwd <worktree>` prints the new pane id.
    - Then start the peer with `herdr agent start <task>-<role> --kind <harness> --pane <id> -- <harness flags>`.
    - Use the harness's most restrictive approval mode that still lets the peer write its report. For example, use `--permission-mode manual` for Claude Code. For Codex, use `--sandbox workspace-write --ask-for-approval on-request`.
 2. Write the dispatch to `dispatch-<role>.md` in the iteration directory. Then send the prompt.
@@ -37,6 +39,6 @@ With `cross_harness` set, the principal runs `review-defender` (and the security
 
 The peer gets the same inputs a subagent would. Its report records its identity as above.
 
-**Launch commands**: `[director] launch` in `.agentic/agentic.toml` maps a Herdr agent kind to the arguments that start it, as tokens. For example, `codex = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]`. The listed arguments replace `<harness flags>` in step 1. They must still set the approval mode step 1 requires. The director starts a principal, and the principal starts a peer, of a listed kind only with its listed arguments, through Herdr.
+**Launch commands**: `[director] launch` in `.agentic/agentic.toml` maps a Herdr agent kind to the arguments that start it, as tokens. For example, `codex = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]`. The listed arguments replace `<harness flags>` in step 1. They must still set the approval mode step 1 requires. The director starts a principal, and the principal starts a peer, of a listed kind only with its listed arguments, through Herdr. A peer of **Pull request approval** starts as that section says, with its own `args`.
 
 `[review] cross_harness` names an agent kind. Its `[director] launch` entry, if any, starts the peer. With no entry for a kind, step 1 applies unchanged. Only the tracked file sets `[director] launch`. A local file can remove an entry, never add or change one. A local file then cannot widen what an agent starts.

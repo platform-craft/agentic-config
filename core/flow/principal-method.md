@@ -17,4 +17,4 @@
 8. **Security, scope check, documentation**, in that order.
 9. **Publish** under **Publication** with the Gate 7 description.
 
-After a rejection, a user-found defect, or an interruption, summarize the one concrete issue and stop for direction. Do not chain remediation. A chain of fixes can hide the first cause.
+After a rejection, a user-found defect, or an interruption, summarize the one concrete issue and stop for direction. Do not chain remediation. A chain of fixes can hide the first cause. The one exception is in **Pull request approval**, Fixes inside a round.

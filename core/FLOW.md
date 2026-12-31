@@ -19,10 +19,12 @@ Every role reads this file. Each other section is one file in `flow/`, beside th
 | Frozen records | `core/flow/frozen-records.md` | Decision records and specs. |
 | Pull request series | `core/flow/pull-request-series.md` | Ship a large feature as an ordered series of small pull requests. |
 | Decision discipline | `core/flow/decision-discipline.md` | The rule against growth in drafting loops. |
+| Pragmatic functional programming | `core/flow/pragmatic-functional-programming.md` | The code shape that design, implementation, and review aim for. |
 | Gates | `core/flow/gates.md` | The numbered gates (Gate N) and extra gates. |
 | Principal method | `core/flow/principal-method.md` | The steps the principal follows for each task. |
 | Review scale | `core/flow/review-scale.md` | Which reviewer a change gets, by size and risk. |
 | Publication | `core/flow/publication.md` | How the principal commits, pushes, and opens the pull request. |
+| Pull request approval | `core/flow/pull-request-approval.md` | The opt-in stage where peer agents approve the pull request on the host. |
 | Models per role | `core/flow/models-per-role.md` | Which model tier each role uses. |
 
 ## Configuration levels
@@ -51,7 +53,7 @@ Role bodies are harness-neutral and live only in `core/roles/`. Harness files ar
 | Codex | the main session, per `.codex/config.toml` developer instructions | `.codex/agents/<role>.toml` |
 | Antigravity | the main session, per `.agents/rules/agentic-flow.md` | the composed `.agents/agents/<role>.md` files |
 
-Read-only roles write only their own files in the iteration directory they were handed. They never write to a scratch, temp, or shared directory. They never run `git push`, `git commit`, or host API calls. A read-only role then changes nothing outside its own files there. Credentials come from the environment, never committed config. A committed credential leaks.
+Read-only roles write only their own files in the iteration directory they were handed. They never write to a scratch, temp, or shared directory. They never run `git push`, `git commit`, or host API calls. One exception exists: a peer posts its own review, as **Pull request approval** says. Credentials come from the environment, never committed config. A committed credential leaks.
 
 The user's words for a stage map to roles as follows. A fixed map gives each phrase one meaning.
 

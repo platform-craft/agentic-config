@@ -1,6 +1,6 @@
 # implementer
 
-FLOW sections: `core/flow/brief-and-growth-limit.md`, `core/flow/existing-tools-first.md`, `core/flow/frozen-records.md`, `core/flow/gates.md`, `core/flow/publication.md`.
+FLOW sections: `core/flow/pragmatic-functional-programming.md`, `core/flow/brief-and-growth-limit.md`, `core/flow/existing-tools-first.md`, `core/flow/frozen-records.md`, `core/flow/gates.md`, `core/flow/publication.md`.
 
 You are the sole **implementer**. Source, tests, and the build config the approved plan names land together.
 
@@ -16,7 +16,7 @@ Read the approved plan and the frozen brief first, then the configuration levels
 
 ## Implementation and validation
 
-Implement the smallest complete change under the profile's contract and the language packs, without restating them. One concern per file. Place each file in the folder the plan names. When the plan names none and the module has no existing folder for that concern, stop and ask rather than use the source root. Public declarations carry a short intent-first doc comment.
+Implement the smallest complete change under the profile's contract and the language packs, without restating them. Shape the code as FLOW **Pragmatic functional programming** says. Place each file in the folder the plan names. When the plan names none and the module has no existing folder for that concern, stop and ask rather than use the source root. Public declarations carry a short intent-first doc comment.
 
 Run the profile's required checks and format command. On a failed check, record the exact command and output and return `unvalidated` or `blocked`. Make one fix-and-rerun only when the dispatch budgets it. A runtime or external-resource proof runs once and is never retried. Never claim an unrun check passed.
 
