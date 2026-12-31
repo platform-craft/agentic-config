@@ -1,0 +1,2123 @@
+"""Tests for the fail-closed fleet queue safety checks."""
+
+import json
+import socket
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import fleet_queue
+
+
+def fleet_doc(*models: tuple[str, str, int, int, bool]) -> dict:
+    return {
+        "models": [
+            {
+                "id": model,
+                "state": state,
+                "in_flight": active,
+                "waiting": queued,
+                "pinned": pinned,
+            }
+            for model, state, active, queued, pinned in models
+        ],
+        "cards": [{"card": 0, "queues": 0, "free_bytes": 10**10}],
+    }
+
+
+class FakeClient:
+    def __init__(self, docs: list[dict]):
+        self.docs = list(docs)
+        self.posts: list[str] = []
+
+    def fleet(self) -> dict:
+        return self.docs[min(len(self.posts), len(self.docs) - 1)]
+
+    def request(self, method: str, path: str, timeout: int | None = None):
+        self.posts.append(path)
+        if path.endswith("/load"):
+            return 200, "{}"
+        if path.endswith("/unload"):
+            return 200, "{}"
+        return 404, ""
+
+
+class SafetyTests(unittest.TestCase):
+    def test_idle_rejects_busy_and_pinned(self) -> None:
+        fleet_queue.assert_fleet_idle(fleet_doc(("m", "cold", 0, 0, False)))
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.assert_fleet_idle(fleet_doc(("m", "cold", 1, 0, False)))
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.assert_fleet_idle(fleet_doc(("m", "cold", 0, 1, False)))
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.assert_fleet_idle(fleet_doc(("m", "cold", 0, 0, True)))
+
+    def test_can_load_rejects_other_resident_models(self) -> None:
+        doc = fleet_doc(
+            ("a", "cold", 0, 0, False),
+            ("b", "resident", 0, 0, False),
+        )
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.assert_can_load(doc, "a")
+        self.assertEqual(
+            fleet_queue.assert_can_load(fleet_doc(("a", "cold", 0, 0, False)), "a"),
+            "cold",
+        )
+
+    def test_assert_can_load_allows_idle_virtual_alias_and_rejects_busy_or_concrete(
+        self,
+    ) -> None:
+        base_target = {
+            "id": "deepseek-v4.1-flash",
+            "state": "resident",
+            "tp": 4,
+            "file": "deepseek.rad",
+            "cards": [0, 1, 2, 3],
+            "in_flight": 0,
+            "waiting": 0,
+            "pinned": False,
+        }
+        doc = {
+            "models": [
+                base_target,
+                {"id": "architect", "state": "resident", "in_flight": 0, "waiting": 0},
+                {"id": "coder", "state": "resident", "in_flight": 0, "waiting": 0},
+            ],
+            "cards": [],
+        }
+        self.assertEqual(
+            fleet_queue.assert_can_load(doc, "deepseek-v4.1-flash"),
+            "resident",
+        )
+        for bad_extra in (
+            {"id": "architect", "state": "resident", "in_flight": 1, "waiting": 0},
+            {"id": "architect", "state": "resident", "pinned": True, "in_flight": 0, "waiting": 0},
+            {"id": "architect", "state": "resident", "cards": [0], "in_flight": 0, "waiting": 0},
+            {"id": "architect", "state": "loading", "in_flight": 0, "waiting": 0},
+            {"id": "file-only", "state": "resident", "tp": None, "file": "x.rad", "in_flight": 0, "waiting": 0},
+            {"id": "other-concrete", "state": "resident", "tp": 2, "in_flight": 0, "waiting": 0},
+        ):
+            with self.assertRaises(fleet_queue.QueueError):
+                fleet_queue.assert_can_load(
+                    {"models": [base_target, bad_extra], "cards": []},
+                    "deepseek-v4.1-flash",
+                )
+        for bad_tp in (0, False, ""):
+            bad_target = {**base_target, "tp": bad_tp}
+            with self.assertRaises(fleet_queue.QueueError):
+                fleet_queue.assert_can_load(
+                    {
+                        "models": [
+                            bad_target,
+                            {"id": "architect", "state": "resident", "in_flight": 0, "waiting": 0},
+                        ],
+                        "cards": [],
+                    },
+                    "deepseek-v4.1-flash",
+                )
+
+    def test_load_and_unload_refuse_conflicts_and_unpin(self) -> None:
+        cold = fleet_doc(("m", "cold", 0, 0, False))
+        resident = fleet_doc(("m", "resident", 0, 0, False))
+        client = FakeClient([cold, resident])
+        doc, loaded = fleet_queue.load_model(client, "m")
+        self.assertTrue(loaded)
+        self.assertEqual(client.posts, ["/admin/models/m/load"])
+        self.assertEqual(doc["models"][0]["state"], "resident")
+
+        resident_client = FakeClient([resident])
+        _, loaded = fleet_queue.load_model(resident_client, "m")
+        self.assertFalse(loaded)
+        self.assertEqual(resident_client.posts, [])
+
+        busy_resident = fleet_doc(("m", "resident", 1, 0, False))
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.unload_model(FakeClient([busy_resident]), "m")
+        pinned_resident = fleet_doc(("m", "resident", 0, 0, True))
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.unload_model(FakeClient([pinned_resident]), "m")
+
+        unload_client = FakeClient([resident, cold])
+        _, unloaded = fleet_queue.unload_model(unload_client, "m")
+        self.assertTrue(unloaded)
+        self.assertEqual(unload_client.posts, ["/admin/models/m/unload"])
+
+    def test_disk_guard_and_clean_sandbox(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            usage = type("Usage", (), {"free": 10 * 1024**3})()
+            with (
+                patch.object(fleet_queue.shutil, "disk_usage", return_value=usage),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+            ):
+                (root / "sandbox").mkdir()
+                report = fleet_queue.check_disk(
+                    [root / "out"], min_free_gb=1, min_tmp_mb=1
+                )
+                self.assertIn("/tmp", report)
+                (root / "sandbox" / "leftover").mkdir()
+                with self.assertRaises(fleet_queue.QueueError):
+                    fleet_queue.check_disk([root / "out"], min_free_gb=1, min_tmp_mb=1)
+
+    def test_queue_checkpoints_and_skips_completed_models(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = root / "checkpoint.json"
+            client = FakeClient(
+                [
+                    fleet_doc(("m", "cold", 0, 0, False)),
+                    fleet_doc(("m", "resident", 0, 0, False)),
+                    fleet_doc(("m", "cold", 0, 0, False)),
+                ]
+            )
+            commands = lambda model, out: [("suite", ["true"])]
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "run_command", return_value=0),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+            ):
+                (root / "sandbox").mkdir()
+                rc = fleet_queue.queue(
+                    client=client,
+                    models=["m"],
+                    out_dir=root / "out",
+                    commands_for_model=commands,
+                    checkpoint_path=checkpoint,
+                    env_base={},
+                    scratch_root=root / "scratch",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                )
+            self.assertEqual(rc, 0)
+            saved = checkpoint.read_text(encoding="utf-8")
+            self.assertIn('"completed": true', saved)
+            self.assertEqual(
+                client.posts,
+                ["/admin/models/m/load", "/admin/models/m/unload"],
+            )
+
+            second_client = FakeClient([fleet_doc(("m", "cold", 0, 0, False))])
+            with patch.object(fleet_queue, "check_disk", return_value={}):
+                rc = fleet_queue.queue(
+                    client=second_client,
+                    models=["m"],
+                    out_dir=root / "out",
+                    commands_for_model=commands,
+                    checkpoint_path=checkpoint,
+                    env_base={},
+                    scratch_root=root / "scratch",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                )
+            self.assertEqual(rc, 0)
+            self.assertEqual(second_client.posts, [])
+
+    def test_load_oom_is_model_unavailable_and_card_queue_counter_is_not_busy(
+        self,
+    ) -> None:
+        doc = fleet_doc(("m", "cold", 0, 0, False))
+        doc["cards"][0]["queues"] = 3
+        fleet_queue.assert_fleet_idle(doc)
+
+        class OomClient(FakeClient):
+            def request(self, method: str, path: str, timeout: int | None = None):
+                self.posts.append(path)
+                return 503, '{"error":{"code":"insufficient_memory"}}'
+
+        with self.assertRaises(fleet_queue.ModelUnavailable):
+            fleet_queue.load_model(OomClient([doc]), "m")
+
+    def test_queue_unloads_after_failed_command(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            checkpoint = root / "checkpoint.json"
+            client = FakeClient(
+                [
+                    fleet_doc(("m", "cold", 0, 0, False)),
+                    fleet_doc(("m", "resident", 0, 0, False)),
+                    fleet_doc(("m", "cold", 0, 0, False)),
+                ]
+            )
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "run_command", return_value=1),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+            ):
+                (root / "sandbox").mkdir()
+                with self.assertRaises(fleet_queue.QueueError):
+                    fleet_queue.queue(
+                        client=client,
+                        models=["m"],
+                        out_dir=root / "out",
+                        commands_for_model=lambda model, out: [("suite", ["false"])],
+                        checkpoint_path=checkpoint,
+                        env_base={},
+                        scratch_root=root / "scratch",
+                        min_free_gb=1,
+                        min_tmp_mb=1,
+                        command_timeout_s=10,
+                    )
+            self.assertEqual(
+                client.posts,
+                ["/admin/models/m/load", "/admin/models/m/unload"],
+            )
+            saved = checkpoint.read_text(encoding="utf-8")
+            self.assertIn('"state": "failed"', saved)
+            self.assertIn('"failure"', saved)
+
+    def test_queue_isolates_per_model_output_dirs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            out_dir = root / "out"
+            client = FakeClient(
+                [
+                    fleet_doc(("m1", "cold", 0, 0, False), ("m2", "cold", 0, 0, False)),
+                    fleet_doc(("m1", "resident", 0, 0, False), ("m2", "cold", 0, 0, False)),
+                    fleet_doc(("m1", "cold", 0, 0, False), ("m2", "cold", 0, 0, False)),
+                    fleet_doc(("m1", "cold", 0, 0, False), ("m2", "resident", 0, 0, False)),
+                    fleet_doc(("m1", "cold", 0, 0, False), ("m2", "cold", 0, 0, False)),
+                ],
+            )
+            seen_model_dirs: list[tuple[str, Path]] = []
+            ran_argvs: list[list[str]] = []
+
+            def commands(model: str, model_out: Path) -> list[tuple[str, list[str]]]:
+                seen_model_dirs.append((model, model_out))
+                return [("suite", ["true", "--out", str(model_out)])]
+
+            def fake_run(
+                argv: list[str],
+                _env: dict[str, str],
+                **_kwargs: object,
+            ) -> int:
+                ran_argvs.append(list(argv))
+                return 0
+
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "run_command", side_effect=fake_run),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+            ):
+                (root / "sandbox").mkdir()
+                rc = fleet_queue.queue(
+                    client=client,
+                    models=["m1", "m2"],
+                    out_dir=out_dir,
+                    commands_for_model=commands,
+                    checkpoint_path=root / "checkpoint.json",
+                    env_base={},
+                    scratch_root=root / "scratch",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                )
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                seen_model_dirs,
+                [("m1", out_dir / "m1"), ("m2", out_dir / "m2")],
+            )
+            self.assertEqual(
+                ran_argvs,
+                [
+                    ["true", "--out", str(out_dir / "m1")],
+                    ["true", "--out", str(out_dir / "m2")],
+                ],
+            )
+
+    def test_queue_exports_bench_server_version_and_respects_preset(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            docs = [
+                {**fleet_doc(("m", "cold", 0, 0, False)), "version": "2.14.0"},
+                {**fleet_doc(("m", "resident", 0, 0, False)), "version": "2.14.0"},
+                {**fleet_doc(("m", "cold", 0, 0, False)), "version": "2.14.0"},
+            ]
+            seen_envs: list[dict[str, str]] = []
+
+            def capture_env(
+                _argv: list[str],
+                env: dict[str, str],
+                **_kwargs: object,
+            ) -> int:
+                seen_envs.append(dict(env))
+                return 0
+
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "run_command", side_effect=capture_env),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+            ):
+                (root / "sandbox").mkdir()
+                rc1 = fleet_queue.queue(
+                    client=FakeClient(docs),
+                    models=["m"],
+                    out_dir=root / "out1",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=root / "cp1.json",
+                    env_base={},
+                    scratch_root=root / "sc1",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                )
+                rc2 = fleet_queue.queue(
+                    client=FakeClient(docs),
+                    models=["m"],
+                    out_dir=root / "out2",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=root / "cp2.json",
+                    env_base={"BENCH_SERVER_VERSION": "custom-1.0"},
+                    scratch_root=root / "sc2",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                )
+                packed_client = ScriptedPackedClient()
+                orig_fleet = packed_client.fleet
+
+                def versioned_fleet() -> dict:
+                    return {**orig_fleet(), "version": "2.14.0"}
+
+                packed_client.fleet = versioned_fleet
+                rc3 = fleet_queue.packed_queue(
+                    client=packed_client,
+                    manifest=packed_manifest(),
+                    out_dir=root / "out3",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=root / "cp3.json",
+                    env_base={},
+                    scratch_root=root / "sc3",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    drain_timeout_s=2,
+                )
+            self.assertEqual((rc1, rc2, rc3), (0, 0, 0))
+            self.assertEqual(seen_envs[0].get("BENCH_SERVER_VERSION"), "2.14.0")
+            self.assertEqual(seen_envs[1].get("BENCH_SERVER_VERSION"), "custom-1.0")
+            self.assertTrue(
+                all(e.get("BENCH_SERVER_VERSION") == "2.14.0" for e in seen_envs[2:]),
+            )
+
+
+def packed_manifest():
+    return {
+        "version": 1,
+        "run_id": "pack-test-1",
+        "host": "radiance",
+        "execution_mode": "packed",
+        "min_headroom_gb": 0.5,
+        "models": [
+            {"id": "m1", "tp": 2, "cards": [0, 1]},
+            {"id": "m2", "tp": 1, "cards": [2]},
+            {"id": "m3", "tp": 1, "cards": [3]},
+        ],
+    }
+
+
+class ScriptedPackedClient:
+    def __init__(
+        self,
+        *,
+        fail_load: dict[str, tuple[int, str]] | None = None,
+        fail_unload: set[str] | None = None,
+        fixed_cards: dict[str, list[int]] | None = None,
+        card_free_gb: dict[int, float] | None = None,
+        other_busy: bool = False,
+    ) -> None:
+        self.models = {
+            "m1": {
+                "state": "cold",
+                "cards": [],
+                "loads": 0,
+                "unloads": 0,
+                "parks": 0,
+                "in_flight": 0,
+                "waiting": 0,
+                "pinned": False,
+                "tp": 2,
+            },
+            "m2": {
+                "state": "cold",
+                "cards": [],
+                "loads": 0,
+                "unloads": 0,
+                "parks": 0,
+                "in_flight": 0,
+                "waiting": 0,
+                "pinned": False,
+                "tp": 1,
+            },
+            "m3": {
+                "state": "cold",
+                "cards": [],
+                "loads": 0,
+                "unloads": 0,
+                "parks": 0,
+                "in_flight": 0,
+                "waiting": 0,
+                "pinned": False,
+                "tp": 1,
+            },
+            "other": {
+                "state": "cold",
+                "cards": [],
+                "loads": 0,
+                "unloads": 0,
+                "parks": 0,
+                "in_flight": 1 if other_busy else 0,
+                "waiting": 0,
+                "pinned": False,
+                "tp": 1,
+            },
+        }
+        self.fail_load = fail_load or {}
+        self.fail_unload = fail_unload or set()
+        self.fixed_cards = fixed_cards or {}
+        self.card_free_gb = card_free_gb or {0: 8.0, 1: 8.0, 2: 8.0, 3: 8.0}
+        self.posts: list[str] = []
+        self.requested_cards = {"m1": [0, 1], "m2": [2], "m3": [3]}
+
+    def fleet(self) -> dict:
+        return {
+            "version": 1,
+            "models": [{"id": mid, **dict(info)} for mid, info in self.models.items()],
+            "cards": [
+                {"card": card, "free_bytes": int(free * 1024**3), "queues": 0}
+                for card, free in self.card_free_gb.items()
+            ],
+        }
+
+    def request(self, method: str, path: str, timeout: int | None = None):
+        self.posts.append(path)
+        mid = path.split("/")[-2]
+        if path.endswith("/load"):
+            if mid in self.fail_load:
+                return self.fail_load[mid]
+            self.models[mid].update(
+                state="resident",
+                cards=list(self.fixed_cards.get(mid, self.requested_cards[mid])),
+                loads=int(self.models[mid]["loads"]) + 1,
+            )
+            return 200, "{}"
+        if path.endswith("/unload"):
+            if mid in self.fail_unload:
+                return 409, "busy"
+            self.models[mid].update(
+                state="cold",
+                cards=[],
+                unloads=int(self.models[mid]["unloads"]) + 1,
+            )
+            return 200, "{}"
+        return 404, ""
+
+
+class PackedQueueTests(unittest.TestCase):
+    def _run(
+        self, client, root, commands=None, *, run_command=None, timeout=10, manifest=None
+    ):
+        manifest = manifest or packed_manifest()
+        checkpoint = root / "checkpoint.json"
+        out = root / "out"
+        out.mkdir(parents=True, exist_ok=True)
+        (root / "sandbox").mkdir(exist_ok=True)
+        commands = commands or (lambda model, path: [("suite", ["true"])])
+        patches = [
+            patch.object(fleet_queue, "check_disk", return_value={}),
+            patch.object(fleet_queue, "process_leftovers", return_value=[]),
+            patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+        ]
+        runner = run_command or (lambda argv, env, *, timeout_s, **kwargs: 0)
+        patches.append(patch.object(fleet_queue, "run_command", side_effect=runner))
+        for item in patches:
+            item.start()
+        try:
+            return fleet_queue.packed_queue(
+                client=client,
+                manifest=manifest,
+                out_dir=out,
+                commands_for_model=commands,
+                checkpoint_path=checkpoint,
+                env_base={},
+                scratch_root=root / "scratch",
+                min_free_gb=1,
+                min_tmp_mb=1,
+                command_timeout_s=timeout,
+                drain_timeout_s=2,
+            )
+        finally:
+            for item in reversed(patches):
+                item.stop()
+
+    def test_manifest_validation_disjoint_and_tp(self) -> None:
+        manifest = packed_manifest()
+        self.assertEqual(
+            fleet_queue.validate_batch_manifest(manifest)["models"][0]["cards"],
+            [0, 1],
+        )
+        overlap = packed_manifest()
+        overlap["models"][2]["cards"] = [1]
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.validate_batch_manifest(overlap)
+        bad_tp = packed_manifest()
+        bad_tp["models"][0]["tp"] = 1
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.validate_batch_manifest(bad_tp)
+
+    def test_packed_happy_path_loads_concurrently_and_unloads_reverse(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient()
+            started: list[str] = []
+            barrier = threading.Barrier(3, timeout=5)
+            envs: list[dict[str, str]] = []
+
+            def fake_command(argv, env, *, timeout_s, **kwargs):
+                envs.append(dict(env))
+                barrier.wait()
+                started.append(env["BENCH_REAL_ISSUES_SCRATCH"])
+                return 0
+
+            rc = self._run(client, root, run_command=fake_command)
+            self.assertEqual(rc, 0)
+            self.assertEqual(len(started), 3)
+            self.assertEqual(
+                client.posts,
+                [
+                    "/admin/models/m1/load",
+                    "/admin/models/m2/load",
+                    "/admin/models/m3/load",
+                    "/admin/models/m3/unload",
+                    "/admin/models/m2/unload",
+                    "/admin/models/m1/unload",
+                ],
+            )
+            saved = (root / "checkpoint.json").read_text()
+            self.assertIn('"execution_mode": "packed"', saved)
+            self.assertNotIn('"owned_models": [\n', saved)
+            for mid in ("m1", "m2", "m3"):
+                self.assertIn(f'"{mid}"', saved)
+            for env in envs:
+                self.assertEqual(env["BENCH_EXECUTION_MODE"], "packed")
+                self.assertEqual(env["BENCH_HOST"], "radiance")
+                self.assertEqual(env["BENCH_RUN_ID"], "pack-test-1")
+                self.assertEqual(env["BENCH_PACK_MODELS"], "m1,m2,m3")
+
+    def test_packed_cleanup_removes_empty_run_sandbox_dirs_for_solo_preflight(
+        self,
+    ) -> None:
+        usage = type("Usage", (), {"free": 10 * 1024**3})()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sandbox = root / "sandbox"
+            rc = self._run(ScriptedPackedClient(), root)
+            self.assertEqual(rc, 0)
+            self.assertFalse((sandbox / "runs").exists())
+            self.assertEqual(list(sandbox.iterdir()), [])
+            solo_client = FakeClient(
+                [
+                    fleet_doc(("m", "cold", 0, 0, False)),
+                    fleet_doc(("m", "resident", 0, 0, False)),
+                    fleet_doc(("m", "cold", 0, 0, False)),
+                ],
+            )
+            with (
+                patch.object(fleet_queue.shutil, "disk_usage", return_value=usage),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "run_command", return_value=0),
+                patch.object(fleet_queue, "SANDBOX_ROOT", sandbox),
+            ):
+                report = fleet_queue.check_disk(
+                    [root / "out"],
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    require_clean_sandbox=True,
+                )
+                self.assertIn(str(root / "out"), report)
+                solo_rc = fleet_queue.queue(
+                    client=solo_client,
+                    models=["m"],
+                    out_dir=root / "solo-out",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=root / "solo-cp.json",
+                    env_base={},
+                    scratch_root=root / "solo-scratch",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                )
+            self.assertEqual(solo_rc, 0)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sibling = root / "sandbox" / "runs" / "other-run"
+            sibling.mkdir(parents=True)
+            rc = self._run(ScriptedPackedClient(), root)
+            self.assertEqual(rc, 0)
+            self.assertFalse((root / "sandbox" / "runs" / "pack-test-1").exists())
+            self.assertTrue(sibling.is_dir())
+
+    def test_packed_cleanup_records_rmdir_oserror_without_aborting_save(self) -> None:
+        orig_rmdir = Path.rmdir
+
+        def flaky_rmdir(path_self: Path) -> None:
+            if path_self.name == "pack-test-1":
+                msg = "permission denied"
+                raise PermissionError(msg)
+            orig_rmdir(path_self)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient()
+            with (
+                patch.object(Path, "rmdir", autospec=True, side_effect=flaky_rmdir),
+                self.assertRaises(fleet_queue.QueueError) as ctx,
+            ):
+                self._run(client, root)
+            self.assertIn("packed cleanup failed", str(ctx.exception))
+            self.assertIn("failed to remove run sandbox", str(ctx.exception))
+            self.assertTrue(
+                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3")),
+            )
+            saved = json.loads((root / "checkpoint.json").read_text(encoding="utf-8"))
+            self.assertIn("fleet_final", saved)
+            self.assertIn("finished_utc", saved)
+            self.assertTrue(
+                any(
+                    "failed to remove run sandbox" in err
+                    for err in saved["cleanup_errors"]
+                ),
+            )
+
+    def test_packed_rollback_removes_empty_run_sandbox_dirs_for_solo_preflight(
+        self,
+    ) -> None:
+        usage = type("Usage", (), {"free": 10 * 1024**3})()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sandbox = root / "sandbox"
+            client = ScriptedPackedClient(fail_load={"m2": (409, "busy")})
+            with self.assertRaises(fleet_queue.QueueError):
+                self._run(client, root)
+            self.assertFalse((sandbox / "runs").exists())
+            self.assertEqual(list(sandbox.iterdir()), [])
+            with (
+                patch.object(fleet_queue.shutil, "disk_usage", return_value=usage),
+                patch.object(fleet_queue, "SANDBOX_ROOT", sandbox),
+            ):
+                report = fleet_queue.check_disk(
+                    [root / "out"],
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    require_clean_sandbox=True,
+                )
+            self.assertIn(str(root / "out"), report)
+
+    def test_packed_rollback_on_oom_and_409(self) -> None:
+        for failure in (
+            (503, '{"error":{"code":"insufficient_memory"}}'),
+            (409, "busy"),
+        ):
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                client = ScriptedPackedClient(fail_load={"m2": failure})
+                with self.assertRaises(fleet_queue.QueueError):
+                    self._run(client, root)
+                self.assertEqual(
+                    client.posts,
+                    [
+                        "/admin/models/m1/load",
+                        "/admin/models/m2/load",
+                        "/admin/models/m1/unload",
+                    ],
+                )
+                self.assertEqual(client.models["m1"]["state"], "cold")
+                self.assertEqual(client.models["m3"]["state"], "cold")
+
+    def test_packed_rollback_on_card_overlap_and_low_headroom(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient(fixed_cards={"m2": [1]})
+            with self.assertRaises(fleet_queue.QueueError):
+                self._run(client, root)
+            self.assertEqual(
+                client.posts[-2:],
+                ["/admin/models/m2/unload", "/admin/models/m1/unload"],
+            )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient(card_free_gb={0: 8.0, 1: 8.0, 2: 0.1, 3: 8.0})
+            with self.assertRaises(fleet_queue.QueueError):
+                self._run(client, root)
+            self.assertEqual(client.models["m1"]["state"], "cold")
+            self.assertEqual(client.models["m2"]["state"], "cold")
+
+    def test_per_model_headroom_override_validation_and_boundary(self) -> None:
+        import math
+
+        manifest = packed_manifest()
+        manifest["models"][0]["min_headroom_gb"] = 0.25
+        normalized = fleet_queue.validate_batch_manifest(manifest)
+        self.assertEqual(normalized["models"][0]["min_headroom_gb"], 0.25)
+        for bad in (True, 0, -0.1, float("nan"), float("inf")):
+            bad_manifest = packed_manifest()
+            bad_manifest["models"][0]["min_headroom_gb"] = bad
+            with self.assertRaises(fleet_queue.QueueError):
+                fleet_queue.validate_batch_manifest(bad_manifest)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient(
+                card_free_gb={0: 0.309, 1: 0.309, 2: 8.0, 3: 8.0}
+            )
+            rc = self._run(client, root, manifest=manifest)
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                json.loads((root / "checkpoint.json").read_text())["owned_models"], []
+            )
+        # A lower Mistral reading still aborts and rolls back in reverse order.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient(
+                card_free_gb={0: 0.24, 1: 0.24, 2: 8.0, 3: 8.0}
+            )
+            with self.assertRaises(fleet_queue.QueueError) as ctx:
+                self._run(client, root, manifest=manifest)
+            self.assertIn("below 0.250 GB for m1", str(ctx.exception))
+            self.assertEqual(client.posts[-1], "/admin/models/m1/unload")
+            saved = json.loads((root / "checkpoint.json").read_text())
+            self.assertIn(
+                "failed_residency_snapshot", saved["models"]["m1"]
+            )
+            self.assertIn(
+                "cards_free_bytes",
+                saved["models"]["m1"]["failed_residency_snapshot"],
+            )
+        # Other models retain the global 0.5 GiB requirement.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient(
+                card_free_gb={0: 0.309, 1: 0.309, 2: 0.40, 3: 8.0}
+            )
+            with self.assertRaises(fleet_queue.QueueError) as ctx:
+                self._run(client, root, manifest=manifest)
+            self.assertIn("below 0.500 GB for m2", str(ctx.exception))
+            self.assertEqual(
+                client.posts[-2:],
+                ["/admin/models/m2/unload", "/admin/models/m1/unload"],
+            )
+
+    def test_external_busy_and_resident_fail_before_load(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient(other_busy=True)
+            with self.assertRaises(fleet_queue.QueueError):
+                self._run(client, root)
+            self.assertEqual(client.posts, [])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient()
+            client.models["other"]["state"] = "resident"
+            with self.assertRaises(fleet_queue.QueueError):
+                self._run(client, root)
+            self.assertEqual(client.posts, [])
+
+    def test_pack_residency_allows_idle_virtual_alias_and_rejects_busy_or_concrete(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient()
+            client.models["m1"]["file"] = "m1.rad"
+            client.models["qwen4-35b-a3b"] = {
+                "state": "cold",
+                "in_flight": 0,
+                "waiting": 0,
+            }
+            client.models["architect"] = {
+                "state": "resident",
+                "in_flight": 0,
+                "waiting": 0,
+            }
+
+            def flip_alias(
+                _argv: list[str],
+                _env: dict[str, str],
+                **_kwargs: object,
+            ) -> int:
+                client.models["qwen4-35b-a3b"]["state"] = "resident"
+                return 0
+
+            rc = self._run(client, root, run_command=flip_alias)
+            self.assertEqual(rc, 0)
+            saved = json.loads((root / "checkpoint.json").read_text(encoding="utf-8"))
+            packed_models = saved["fleet_packed"]["models"]
+            self.assertEqual(packed_models["m1"]["tp"], 2)
+            self.assertEqual(packed_models["m1"]["file"], "m1.rad")
+            self.assertIsNone(packed_models["qwen4-35b-a3b"]["tp"])
+
+        for bad_id, bad_entry in (
+            ("qwen4-35b-a3b", {"state": "resident", "in_flight": 1, "waiting": 0}),
+            ("qwen4-35b-a3b", {"state": "resident", "pinned": True, "in_flight": 0, "waiting": 0}),
+            ("qwen4-35b-a3b", {"state": "resident", "cards": [2], "in_flight": 0, "waiting": 0}),
+            ("qwen4-35b-a3b", {"state": "loading", "in_flight": 0, "waiting": 0}),
+            ("file-only", {"state": "resident", "tp": None, "file": "x.rad", "in_flight": 0, "waiting": 0}),
+            ("other-concrete", {"state": "resident", "tp": 2, "in_flight": 0, "waiting": 0}),
+        ):
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                client = ScriptedPackedClient()
+                client.models[bad_id] = bad_entry
+                with self.assertRaises(fleet_queue.QueueError):
+                    self._run(client, root)
+                self.assertEqual(client.posts, [])
+
+        for bad_tp in (0, False, ""):
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                client = ScriptedPackedClient()
+                for info in client.models.values():
+                    info["tp"] = bad_tp
+                client.models["architect"] = {
+                    "state": "resident",
+                    "in_flight": 0,
+                    "waiting": 0,
+                }
+                with self.assertRaises(fleet_queue.QueueError):
+                    self._run(client, root)
+                self.assertEqual(client.posts, [])
+
+    def test_ttl_reload_during_suite_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient()
+
+            def fake_command(argv, env, *, timeout_s, **kwargs):
+                client.models["m1"]["loads"] += 1
+                return 0
+
+            with self.assertRaises(fleet_queue.QueueError) as ctx:
+                self._run(client, root, run_command=fake_command)
+            self.assertIn("residency changed", str(ctx.exception))
+            self.assertEqual(client.models["m1"]["state"], "resident")
+            self.assertEqual(client.models["m1"]["unloads"], 0)
+            self.assertEqual(client.models["m2"]["state"], "cold")
+            self.assertEqual(client.models["m3"]["state"], "cold")
+            saved = json.loads((root / "checkpoint.json").read_text())
+            self.assertIn("cleanup_error", saved["models"]["m1"])
+
+    def test_cleanup_failure_is_reported_and_other_models_still_unloaded(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient(fail_unload={"m2"})
+            with self.assertRaises(fleet_queue.QueueError) as ctx:
+                self._run(client, root)
+            self.assertIn("cleanup failed", str(ctx.exception))
+            self.assertEqual(client.models["m1"]["state"], "cold")
+            self.assertEqual(client.models["m3"]["state"], "cold")
+            self.assertEqual(client.models["m2"]["state"], "resident")
+            saved = (root / "checkpoint.json").read_text()
+            self.assertIn("cleanup_error", saved)
+
+
+    def test_run_command_timeout_returns_queue_error(self) -> None:
+        import sys
+
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            fleet_queue.run_command(
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                {},
+                timeout_s=1,
+            )
+        self.assertIn("timeout", str(ctx.exception))
+
+    def test_sibling_failure_kills_running_sibling_command(self) -> None:
+        import sys
+        import time
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient()
+            out = root / "out"
+            out.mkdir()
+            (root / "sandbox").mkdir()
+
+            def commands(model, model_out):
+                if model == "m1":
+                    code = "import time; time.sleep(0.5); raise SystemExit(1)"
+                else:
+                    code = "import time; time.sleep(30)"
+                return [("suite", [sys.executable, "-c", code])]
+
+            started = time.monotonic()
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+            ):
+                with self.assertRaises(fleet_queue.QueueError):
+                    fleet_queue.packed_queue(
+                        client=client,
+                        manifest=packed_manifest(),
+                        out_dir=out,
+                        commands_for_model=commands,
+                        checkpoint_path=root / "checkpoint.json",
+                        env_base={},
+                        scratch_root=root / "scratch",
+                        min_free_gb=1,
+                        min_tmp_mb=1,
+                        command_timeout_s=60,
+                        drain_timeout_s=2,
+                    )
+            elapsed = time.monotonic() - started
+            self.assertLess(elapsed, 10.0)
+            self.assertTrue(
+                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3"))
+            )
+            saved = json.loads((root / "checkpoint.json").read_text())
+            self.assertIn("failure", saved["models"]["m1"])
+
+    def test_result_validation_gates_model_completion(self) -> None:
+        import json
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient()
+            invalid_mode = {"invalid": False}
+
+            def commands(model, model_out):
+                return [
+                    (
+                        "real_issues",
+                        [
+                            "cmd",
+                            "--tasks",
+                            "csharp-utils-sql-cache",
+                            "--out",
+                            str(model_out / "real_issues"),
+                        ],
+                    )
+                ]
+
+            def fake_command(argv, env, *, timeout_s, **kwargs):
+                out = Path(argv[argv.index("--out") + 1])
+                path = out / "csharp-utils-sql-cache" / "eval.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                profile = {
+                    "schema_version": 2,
+                    "valid": not invalid_mode["invalid"],
+                    "incomplete": invalid_mode["invalid"],
+                    "outcome": "infrastructure_failure"
+                    if invalid_mode["invalid"]
+                    else "failed_checks",
+                    "delivered_acceptance": None if invalid_mode["invalid"] else 50.0,
+                }
+                path.write_text(
+                    json.dumps({"task": "csharp-utils-sql-cache", "score_profile": profile})
+                )
+                return 0
+
+            rc = self._run(client, root, commands=commands, run_command=fake_command)
+            self.assertEqual(rc, 0)
+            saved = json.loads((root / "checkpoint.json").read_text())
+            self.assertTrue(saved["models"]["m1"]["completed"])
+            self.assertTrue(
+                saved["models"]["m1"]["commands"]["00:real_issues"]["validation"]["ok"]
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = ScriptedPackedClient()
+            invalid_mode["invalid"] = True
+            with self.assertRaises(fleet_queue.QueueError) as ctx:
+                self._run(client, root, commands=commands, run_command=fake_command)
+            self.assertIn("result validation failed", str(ctx.exception))
+            saved = json.loads((root / "checkpoint.json").read_text())
+            self.assertFalse(saved["models"]["m1"].get("completed", False))
+            self.assertTrue(
+                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3"))
+            )
+
+
+class ResumeValidationTests(unittest.TestCase):
+    """Resume trusts only currently requested, revalidated records."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup); self.root = Path(tmp.name)
+
+    def _checkpoint(self, root, models, version=1, **extra):
+        path = root / "cp.json"
+        path.write_text(json.dumps({"version": version, "models": models, **extra}))
+        return path
+
+    def _run_solo(self, root, commands, client, validation, runner=None):
+        with (patch.object(fleet_queue, "check_disk", return_value={}),
+              patch.object(fleet_queue, "process_leftovers", return_value=[]),
+              patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+              patch.object(fleet_queue.validate_results, "validate_command_results",
+                           side_effect=validation),
+              patch.object(fleet_queue, "run_command",
+                           side_effect=runner or (lambda *a, **k: 0))):
+            (root / "sandbox").mkdir(exist_ok=True)
+            return fleet_queue.queue(
+                client=client, models=["m"], out_dir=root / "out", commands_for_model=commands,
+                checkpoint_path=root / "cp.json", env_base={}, scratch_root=root / "scratch",
+                min_free_gb=1, min_tmp_mb=1, command_timeout_s=10)
+
+    def test_solo_completed_model_revalidates_before_load(self):
+        root = self.root
+        self._checkpoint(root, {"m": {"completed": True, "commands": {"00:role_chain": {"state": "completed"}}}})
+        client = FakeClient([fleet_doc(("m", "cold", 0, 0, False))])
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            self._run_solo(root, lambda m, o: [("role_chain", ["cmd", "--new"])], client,
+                           lambda s, a: {"ok": False, "errors": ["stale approval"]})
+        self.assertIn("stale approval", str(ctx.exception)); self.assertEqual(client.posts, [])
+
+    def test_solo_partial_resume_reruns_only_missing_command(self):
+        root = self.root
+        self._checkpoint(root, {"m": {"commands": {"00:role_chain": {"state": "completed"}}}})
+        client = FakeClient([fleet_doc(("m", state, 0, 0, False)) for state in ("cold", "resident", "cold")])
+        ran, checked = [], []
+        commands = lambda m, o: [("role_chain", ["cmd", "1"]), ("role_chain", ["cmd", "2"])]
+        rc = self._run_solo(root, commands, client,
+                            lambda s, a: checked.append(a) or {"ok": True, "errors": []},
+                            runner=lambda argv, e, **kw: ran.append(argv) or 0)
+        self.assertEqual((rc, ran, ["cmd", "1"] in checked), (0, [["cmd", "2"]], True))
+        self.assertTrue(json.loads((root / "cp.json").read_text())["models"]["m"]["completed"])
+
+    def test_packed_resume_rejects_invalid_completed_model_before_load(self):
+        root = self.root
+        manifest = packed_manifest()
+        cp = self._checkpoint(root, {
+            "m1": {"completed": True, "commands": {"00:role_chain": {"state": "completed"}}},
+            "m2": {"commands": {}}, "m3": {"commands": {}}}, version=2, run_id=manifest["run_id"],
+            execution_mode="packed", host=manifest["host"], manifest=manifest,
+            manifest_sha256=fleet_queue.manifest_fingerprint(manifest), owned_models=[])
+        client = ScriptedPackedClient()
+        with (patch.object(fleet_queue.validate_results, "validate_command_results",
+                           return_value={"ok": False, "errors": ["bad proof"]}),
+              self.assertRaises(fleet_queue.QueueError) as ctx):
+            fleet_queue.packed_queue(client=client, manifest=manifest, out_dir=root / "out",
+                commands_for_model=lambda m, o: [("role_chain", ["cmd", "--current"])],
+                checkpoint_path=cp, env_base={}, scratch_root=root / "scratch", min_free_gb=1,
+                min_tmp_mb=1, command_timeout_s=10)
+        self.assertIn("m1 00:role_chain", str(ctx.exception)); self.assertEqual(client.posts, [])
+        self.assertTrue(all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3")))
+
+
+class RadianceClientLoopbackTests(unittest.TestCase):
+    """Real loopback socket tests for RadianceClient bounds and isolation."""
+
+    def _serve_once(self, handler):
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(4)
+        port = srv.getsockname()[1]
+        done = threading.Event()
+
+        def run():
+            try:
+                srv.settimeout(5.0)
+                conn, _ = srv.accept()
+                with conn:
+                    conn.settimeout(5.0)
+                    try:
+                        conn.recv(4096)
+                    except OSError:
+                        pass
+                    handler(conn)
+            except OSError:
+                pass
+            finally:
+                done.set()
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        self.addCleanup(srv.close)
+        return f"http://127.0.0.1:{port}", done
+
+    def test_slow_headers_and_slow_body_timeout_and_reap(self) -> None:
+        def slow_headers(conn):
+            conn.sendall(b"HTTP/1.1 200 ")
+            for _ in range(20):
+                try:
+                    conn.sendall(b"X-Pad: a\r\n")
+                except OSError:
+                    break
+                time.sleep(0.1)
+
+        url, _ = self._serve_once(slow_headers)
+        client = fleet_queue.RadianceClient(url, "secret-tok-123", timeout=1)
+        client.deadline = time.monotonic() + 0.35
+        started = time.monotonic()
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            client.request("GET", "/admin/fleet")
+        self.assertLess(time.monotonic() - started, 1.5)
+        self.assertIsNone(ctx.exception.__cause__)
+        self.assertNotIn("secret-tok-123", str(ctx.exception))
+
+        def slow_body(conn):
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhi")
+            for _ in range(20):
+                try:
+                    conn.sendall(b"a")
+                except OSError:
+                    break
+                time.sleep(0.1)
+
+        url2, _ = self._serve_once(slow_body)
+        client2 = fleet_queue.RadianceClient(url2, "secret-tok-456", timeout=1)
+        client2.deadline = time.monotonic() + 0.35
+        errors: list[fleet_queue.QueueError] = []
+
+        def worker():
+            try:
+                client2.request("GET", "/admin/fleet")
+            except fleet_queue.QueueError as exc:
+                errors.append(exc)
+
+        started2 = time.monotonic()
+        t = threading.Thread(target=worker)
+        t.start()
+        t.join(timeout=3.0)
+        self.assertLess(time.monotonic() - started2, 1.5)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(len(errors), 1)
+        self.assertNotIn("secret-tok-456", str(errors[0]))
+
+    def test_premature_eof_and_non_finite_bounds(self) -> None:
+        def short_body(conn):
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\nshort")
+
+        url, _ = self._serve_once(short_body)
+        client = fleet_queue.RadianceClient(url, "tok", timeout=5)
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            client.request("GET", "/admin/fleet")
+        self.assertIn("IncompleteRead", str(ctx.exception))
+        for bad in (float("nan"), float("inf"), True, 0):
+            with self.assertRaises(fleet_queue.QueueError):
+                fleet_queue.RadianceClient(url, "tok", timeout=bad)
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.RadianceClient(url, "tok", deadline=float("nan"))
+
+    def test_overflow_on_200_and_500_without_body_disclosure(self) -> None:
+        oversize = b"X" * (1024 * 1024 + 64)
+        for status_line in (b"HTTP/1.1 200 OK", b"HTTP/1.1 500 Internal Server Error"):
+            def send_big(conn, sl=status_line):
+                hdr = (
+                    sl
+                    + f"\r\nContent-Length: {len(oversize)}\r\nConnection: close\r\n\r\n".encode()
+                )
+                try:
+                    conn.sendall(hdr + oversize)
+                except OSError:
+                    pass
+
+            url, _ = self._serve_once(send_big)
+            client = fleet_queue.RadianceClient(url, "secret-tok", timeout=5)
+            with self.assertRaises(fleet_queue.QueueError) as ctx:
+                client.request("GET", "/admin/fleet")
+            self.assertIn("1 MiB", str(ctx.exception))
+            self.assertNotIn("XXXX", str(ctx.exception))
+            self.assertNotIn("secret-tok", str(ctx.exception))
+
+    def test_503_oom_and_no_redirect(self) -> None:
+        def send_503(conn):
+            body = b'{"error":{"code":"insufficient_memory"}}'
+            conn.sendall(
+                b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: "
+                + str(len(body)).encode()
+                + b"\r\nConnection: close\r\n\r\n"
+                + body
+            )
+
+        url, _ = self._serve_once(send_503)
+        client = fleet_queue.RadianceClient(url, "secret-tok", timeout=5)
+        with patch.object(
+            client,
+            "fleet",
+            return_value={
+                "models": [
+                    {
+                        "id": "m",
+                        "state": "cold",
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                    }
+                ]
+            },
+        ):
+            with self.assertRaises(fleet_queue.ModelUnavailable):
+                fleet_queue.load_model(client, "m")
+
+        def send_redirect(conn):
+            conn.sendall(
+                b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:9/evil\r\n"
+                b"Content-Length: 0\r\nConnection: close\r\n\r\n"
+            )
+
+        url_redir, _ = self._serve_once(send_redirect)
+        redir_client = fleet_queue.RadianceClient(url_redir, "secret-tok", timeout=5)
+        code, _ = redir_client.request("GET", "/admin/fleet")
+        self.assertEqual(code, 302)
+
+
+class PackedSafetyAndDeadlineTests(unittest.TestCase):
+    """Tests for load_pending, lost POST ack, unsafe resume, and phase deadlines."""
+
+    def test_lost_load_ack_marks_ambiguous_without_retry_or_force_unload(self) -> None:
+        class LostAckClient(ScriptedPackedClient):
+            def request(self, method: str, path: str, timeout: int | None = None):
+                if path == "/admin/models/m2/load":
+                    self.posts.append(path)
+                    raise fleet_queue.QueueError("fleet request timed out")
+                return super().request(method, path, timeout=timeout)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = LostAckClient()
+            out = root / "out"
+            out.mkdir()
+            (root / "sandbox").mkdir()
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+            ):
+                with self.assertRaises(fleet_queue.QueueError) as ctx:
+                    fleet_queue.packed_queue(
+                        client=client,
+                        manifest=packed_manifest(),
+                        out_dir=out,
+                        commands_for_model=lambda m, p: [("suite", ["true"])],
+                        checkpoint_path=root / "checkpoint.json",
+                        env_base={},
+                        scratch_root=root / "scratch",
+                        min_free_gb=1,
+                        min_tmp_mb=1,
+                        command_timeout_s=10,
+                        drain_timeout_s=2,
+                    )
+            self.assertIn("outcome uncertain", str(ctx.exception))
+            self.assertEqual(
+                client.posts,
+                [
+                    "/admin/models/m1/load",
+                    "/admin/models/m2/load",
+                    "/admin/models/m1/unload",
+                ],
+            )
+            saved = json.loads((root / "checkpoint.json").read_text())
+            self.assertEqual(saved["ambiguous_ownership"], ["m2"])
+            self.assertTrue(saved["models"]["m2"]["ambiguous_ownership"])
+            self.assertFalse(saved["models"]["m2"]["load_pending"])
+            self.assertIn("fleet_after_uncertain_load", saved["models"]["m2"])
+
+    def test_checkpoint_refuses_unsafe_resume_states(self) -> None:
+        manifest = packed_manifest()
+        fp = fleet_queue.manifest_fingerprint(manifest)
+        for bad_patch in (
+            {"load_pending": "m1"},
+            {"ambiguous_ownership": ["m2"]},
+            {"owned_models": ["m1"]},
+            {"cleanup_errors": ["unload failed"]},
+            {"rollback_failure": "boom"},
+            {"models": {"m1": {"load_pending": True}}},
+            {"models": {"m2": {"ambiguous_ownership": True}}},
+            {"models": {"m1": {"cleanup_error": "stuck"}}},
+        ):
+            with tempfile.TemporaryDirectory() as temp:
+                cp = Path(temp) / "cp.json"
+                doc = {
+                    "version": 2,
+                    "run_id": manifest["run_id"],
+                    "manifest_sha256": fp,
+                    "models": {},
+                    "owned_models": [],
+                }
+                doc.update(bad_patch)
+                cp.write_text(json.dumps(doc))
+                with self.assertRaises(fleet_queue.QueueError) as ctx:
+                    fleet_queue._load_pack_checkpoint(cp, manifest, fp)
+                self.assertIn("refusing unsafe resume", str(ctx.exception))
+
+    def test_phase_deadlines_swap_and_restore_client_deadline_and_join_threads(self) -> None:
+        class DeadlineClient(ScriptedPackedClient):
+            def __init__(self) -> None:
+                super().__init__()
+                self.deadline: float | None = time.monotonic() + 120.0
+                self.seen_deadlines: list[tuple[str, float | None]] = []
+
+            def request(self, method: str, path: str, timeout: int | None = None):
+                self.seen_deadlines.append((path, self.deadline))
+                return super().request(method, path, timeout=timeout)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = DeadlineClient()
+            prior = client.deadline
+            out = root / "out"
+            out.mkdir()
+            (root / "sandbox").mkdir()
+            active_workers: list[str] = []
+            queue_end = time.monotonic() + 40.0
+            reserve = 10.0
+
+            def fake_cmd(argv, env, *, timeout_s, **kwargs):
+                active_workers.append(threading.current_thread().name)
+                return 0
+
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+                patch.object(fleet_queue, "run_command", side_effect=fake_cmd),
+            ):
+                rc = fleet_queue.packed_queue(
+                    client=client,
+                    manifest=packed_manifest(),
+                    out_dir=out,
+                    commands_for_model=lambda m, p: [("suite", ["true"])],
+                    checkpoint_path=root / "checkpoint.json",
+                    env_base={},
+                    scratch_root=root / "scratch",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    drain_timeout_s=2,
+                    deadline=queue_end,
+                    restore_reserve_s=reserve,
+                )
+            self.assertEqual(rc, 0)
+            self.assertEqual(client.deadline, prior)
+            load_deadlines = [d for p, d in client.seen_deadlines if p.endswith("/load")]
+            unload_deadlines = [d for p, d in client.seen_deadlines if p.endswith("/unload")]
+            self.assertTrue(all(d == queue_end - reserve for d in load_deadlines))
+            self.assertTrue(all(d == queue_end for d in unload_deadlines))
+            self.assertEqual(len(active_workers), 3)
+            self.assertFalse(
+                any(t.name.startswith("pack-") for t in threading.enumerate())
+            )
+
+        # Restores prior client.deadline even when work budget is already exhausted.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            client = DeadlineClient()
+            prior = client.deadline
+            with self.assertRaises(fleet_queue.QueueError):
+                fleet_queue.packed_queue(
+                    client=client,
+                    manifest=packed_manifest(),
+                    out_dir=root / "out",
+                    commands_for_model=lambda m, p: [("suite", ["true"])],
+                    checkpoint_path=root / "checkpoint.json",
+                    env_base={},
+                    scratch_root=root / "scratch",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    deadline=time.monotonic() + 1.0,
+                    restore_reserve_s=5.0,
+                )
+            self.assertEqual(client.deadline, prior)
+
+    def _run_packed(self, client, root: Path, **extra):
+        out = root / "out"
+        out.mkdir(exist_ok=True)
+        (root / "sandbox").mkdir(exist_ok=True)
+        with (
+            patch.object(fleet_queue, "check_disk", return_value={}),
+            patch.object(fleet_queue, "process_leftovers", return_value=[]),
+            patch.object(fleet_queue, "SANDBOX_ROOT", root / "sandbox"),
+            patch.object(fleet_queue, "run_command", return_value=0),
+        ):
+            return fleet_queue.packed_queue(
+                client=client,
+                manifest=packed_manifest(),
+                out_dir=out,
+                commands_for_model=lambda m, p: [("suite", ["true"])],
+                checkpoint_path=root / "checkpoint.json",
+                env_base={},
+                scratch_root=root / "scratch",
+                min_free_gb=1,
+                min_tmp_mb=1,
+                command_timeout_s=10,
+                drain_timeout_s=2,
+                **extra,
+            )
+
+    def test_unload_generation_check_and_missing_evidence_and_prior_deadline(self) -> None:
+        client = ScriptedPackedClient()
+        client.models["m1"].update(state="resident", loads=2)
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            fleet_queue.unload_model(client, "m1", expected_generation=(1, 0, 0))
+        self.assertIn("generation changed", str(ctx.exception))
+        self.assertEqual(client.posts, [])
+
+        class NoLoadsClient(ScriptedPackedClient):
+            def request(self, method: str, path: str, timeout: int | None = None):
+                rc, body = super().request(method, path, timeout=timeout)
+                if path == "/admin/models/m1/load":
+                    self.models["m1"]["loads"] = None
+                return rc, body
+
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(fleet_queue.QueueError) as ctx:
+                self._run_packed(
+                    NoLoadsClient(),
+                    Path(temp),
+                    deadline=time.monotonic() + 30.0,
+                    restore_reserve_s=5.0,
+                )
+            self.assertIn("missing generation evidence", str(ctx.exception))
+
+        class EarlyClient(ScriptedPackedClient):
+            def __init__(self) -> None:
+                super().__init__()
+                self.deadline = time.monotonic() + 15.0
+                self.seen: list[float | None] = []
+
+            def request(self, method: str, path: str, timeout: int | None = None):
+                self.seen.append(self.deadline)
+                return super().request(method, path, timeout=timeout)
+
+        with tempfile.TemporaryDirectory() as temp:
+            e_client = EarlyClient()
+            prior = e_client.deadline
+            rc = self._run_packed(
+                e_client, Path(temp), deadline=prior + 100.0, restore_reserve_s=10.0
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(e_client.deadline, prior)
+            self.assertTrue(all(d == prior for d in e_client.seen))
+
+    def test_worker_startup_error_joins_started_threads_before_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            client = ScriptedPackedClient()
+            real_thread = threading.Thread
+            count = {"n": 0}
+
+            def flaky_thread(*args, **kwargs):
+                count["n"] += 1
+                if count["n"] == 2:
+                    raise RuntimeError("thread start failed")
+                return real_thread(*args, **kwargs)
+
+            with (
+                patch.object(fleet_queue.threading, "Thread", side_effect=flaky_thread),
+                self.assertRaises(fleet_queue.QueueError),
+            ):
+                self._run_packed(client, Path(temp))
+            self.assertTrue(
+                all(client.models[mid]["state"] == "cold" for mid in ("m1", "m2", "m3"))
+            )
+            self.assertFalse(
+                any(t.name.startswith("pack-") for t in threading.enumerate())
+            )
+
+    def test_shortlist_samplers_solo_host_and_relay_wiring(self) -> None:
+        cfg = Path(__file__).resolve().parents[1] / "matrix.toml"
+        self.assertEqual(("glm5.3-flash" in fleet_queue.load_default_models(cfg), fleet_queue.load_default_models(cfg, host="strata"), ("reasoning_effort", "low") in fleet_queue.load_samplers(cfg)["glm5.3-flash"], fleet_queue.main(["--host", "strata", "--batch-manifest", "x.json", "--out-dir", "/tmp/o"])), (True, ["Qwen4-35B-A3B"], True, 2))
+        url, _ = RadianceClientLoopbackTests._serve_once(self, lambda c: c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 33\r\nConnection: close\r\n\r\n{"data":[{"id":"Qwen4-35B-A3B"}]}'))
+        fleet_queue.verify_solo_endpoint(url + "/v1", "Qwen4-35B-A3B")
+        url2, _ = RadianceClientLoopbackTests._serve_once(self, lambda c: c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{"data":[]}'))
+        self.assertRaises(fleet_queue.QueueError, fleet_queue.verify_solo_endpoint, url2 + "/v1", "Qwen4-35B-A3B")
+        seen_env, seen_argv, closed = {}, [], []
+        fake_relay = type("R", (), {"base_url": "http://127.0.0.1:9999/v1", "config": type("C", (), {"worker_token": "ephem-tok"})(), "close": lambda _s: closed.append(True)})()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+            with patch.object(fleet_queue, "check_disk", return_value={}), patch.object(fleet_queue, "process_leftovers", return_value=[]), patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"), patch.object(fleet_queue, "verify_solo_endpoint"), patch.object(fleet_queue, "run_command", side_effect=lambda a, e, **_k: (seen_argv.extend(a), seen_env.update(e), 0)[2]):
+                rc = fleet_queue.queue(client=None, models=["Qwen4-35B-A3B"], out_dir=root / "out", commands_for_model=lambda m, o: [("suite", ["cmd", "--base-url", url])], checkpoint_path=root / "cp.json", env_base={"BENCH_FLEET_GUARD": "radiance"}, scratch_root=root / "sc", min_free_gb=1, min_tmp_mb=1, command_timeout_s=10, relay_factory=lambda _m: fake_relay, host="strata", solo_base_url=url)
+                p_closed, p_seen, c1, c2 = [], [], ScriptedPackedClient(), ScriptedPackedClient()
+                p_relay = type("R", (), {"base_url": "http://127.0.0.1:8888/v1", "config": type("C", (), {"worker_token": "pk-tok"})(), "close": lambda _s: p_closed.append(True)})()
+                with patch.object(fleet_queue, "run_command", side_effect=lambda a, e, **_k: (p_seen.append((a[-1], e["PI_API_KEY"])), 0)[1]):
+                    rc_p = fleet_queue.packed_queue(client=c1, manifest=packed_manifest(), out_dir=root / "p1", commands_for_model=lambda m, o: [("suite", ["cmd", "--base-url", url])], checkpoint_path=root / "p1.json", env_base={}, scratch_root=root / "sc1", min_free_gb=1, min_tmp_mb=1, command_timeout_s=10, drain_timeout_s=2, relay_factory=lambda _m: p_relay)
+                    self.assertRaises(fleet_queue.QueueError, fleet_queue.packed_queue, client=c2, manifest=packed_manifest(), out_dir=root / "p2", commands_for_model=lambda m, o: [("suite", ["cmd", "--base-url", url])], checkpoint_path=root / "p2.json", env_base={}, scratch_root=root / "sc2", min_free_gb=1, min_tmp_mb=1, command_timeout_s=10, drain_timeout_s=2, relay_factory=lambda m: (_ for _ in ()).throw(RuntimeError("bind")) if m == "m2" else p_relay)
+        self.assertEqual((rc, seen_argv[-1], seen_env["PI_API_KEY"], seen_env["BENCH_HOST"], "BENCH_FLEET_GUARD" in seen_env, closed, rc_p, len(p_closed), set(p_seen), all(c2.models[m]["state"] == "cold" for m in ("m1", "m2", "m3"))), (0, "http://127.0.0.1:9999/v1", "ephem-tok", "strata", False, [True], 0, 5, {("http://127.0.0.1:8888/v1", "pk-tok")}, True))
+
+
+class AllowResidentModelsTests(unittest.TestCase):
+    def _fleet_doc(self, models: dict[str, dict[str, object]]) -> dict[str, object]:
+        return {
+            "version": "2.14.0",
+            "cards": [
+                {"card": idx, "free_gb": 48.0, "queues": 0}
+                for idx in range(4)
+            ],
+            "models": models,
+        }
+
+    def test_sequential_allow_resident_disjoint_and_fail_closed(self) -> None:
+        allow = frozenset({"nemochonk-nano-95b-a7b"})
+        disjoint_doc = self._fleet_doc(
+            {
+                "nemochonk-nano-95b-a7b": {
+                    "state": "resident",
+                    "tp": 2,
+                    "file": "nemo.rad",
+                    "cards": [0, 1],
+                    "in_flight": 2,
+                    "waiting": 1,
+                    "pinned": True,
+                },
+                "bench-tp2": {
+                    "state": "cold",
+                    "tp": 2,
+                    "file": "bench.rad",
+                    "cards": [],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": False,
+                },
+            },
+        )
+        # Without allow_resident, fails closed on busy/pinned.
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.assert_fleet_idle(disjoint_doc)
+        # With allow_resident, disjoint pinned/busy model is tolerated.
+        fleet_queue.assert_fleet_idle(disjoint_doc, allow_resident=allow)
+        self.assertEqual(
+            fleet_queue.assert_can_load(disjoint_doc, "bench-tp2", allow_resident=allow),
+            "cold",
+        )
+
+        # Target overlap fails closed.
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.assert_can_load(
+                disjoint_doc, "nemochonk-nano-95b-a7b", allow_resident=allow,
+            )
+
+        # Unlisted resident model still fails closed.
+        unlisted_doc = self._fleet_doc(
+            {
+                "nemochonk-nano-95b-a7b": {
+                    "state": "resident",
+                    "tp": 2,
+                    "file": "nemo.rad",
+                    "cards": [0, 1],
+                    "in_flight": 1,
+                    "waiting": 0,
+                    "pinned": True,
+                },
+                "rogue-model": {
+                    "state": "resident",
+                    "tp": 1,
+                    "file": "rogue.rad",
+                    "cards": [2],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": False,
+                },
+                "bench-tp2": {
+                    "state": "cold",
+                    "tp": 2,
+                    "file": "bench.rad",
+                    "cards": [],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": False,
+                },
+            },
+        )
+        with self.assertRaises(fleet_queue.QueueError):
+            fleet_queue.assert_can_load(unlisted_doc, "bench-tp2", allow_resident=allow)
+
+        # Pre-load card overlap on already-resident target fails closed.
+        overlap_pre = self._fleet_doc(
+            {
+                "nemochonk-nano-95b-a7b": {
+                    "state": "resident",
+                    "tp": 2,
+                    "file": "nemo.rad",
+                    "cards": [0, 1],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": True,
+                },
+                "bench-tp2": {
+                    "state": "resident",
+                    "tp": 2,
+                    "file": "bench.rad",
+                    "cards": [1, 2],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": False,
+                },
+            },
+        )
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            fleet_queue.assert_can_load(overlap_pre, "bench-tp2", allow_resident=allow)
+        self.assertIn("card overlap", str(ctx.exception))
+
+        # Empty cards on resident allowed model or resident target fails closed.
+        empty_allow_cards = self._fleet_doc(
+            {
+                "nemochonk-nano-95b-a7b": {
+                    "state": "resident",
+                    "tp": 2,
+                    "file": "nemo.rad",
+                    "cards": [],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": True,
+                },
+                "bench-tp2": {
+                    "state": "cold",
+                    "tp": 2,
+                    "file": "bench.rad",
+                    "cards": [],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": False,
+                },
+            },
+        )
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            fleet_queue.assert_can_load(empty_allow_cards, "bench-tp2", allow_resident=allow)
+        self.assertIn("reported no cards", str(ctx.exception))
+
+        empty_target_cards = self._fleet_doc(
+            {
+                "nemochonk-nano-95b-a7b": {
+                    "state": "resident",
+                    "tp": 2,
+                    "file": "nemo.rad",
+                    "cards": [0, 1],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": True,
+                },
+                "bench-tp2": {
+                    "state": "resident",
+                    "tp": 2,
+                    "file": "bench.rad",
+                    "cards": [],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": False,
+                },
+            },
+        )
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            fleet_queue.assert_can_load(empty_target_cards, "bench-tp2", allow_resident=allow)
+        self.assertIn("reported no cards", str(ctx.exception))
+
+        # End-to-end sequential queue with disjoint [2, 3] succeeds, and post-load overlap fails closed.
+        class SeqClient:
+            def __init__(self, target_cards: list[int]) -> None:
+                self.target_cards = target_cards
+                self.models: dict[str, dict[str, object]] = {
+                    "nemochonk-nano-95b-a7b": {
+                        "state": "resident",
+                        "tp": 2,
+                        "file": "nemo.rad",
+                        "cards": [0, 1],
+                        "in_flight": 1,
+                        "waiting": 1,
+                        "pinned": True,
+                    },
+                    "bench-tp2": {
+                        "state": "cold",
+                        "tp": 2,
+                        "file": "bench.rad",
+                        "cards": [],
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                    },
+                }
+
+            def fleet(self) -> dict[str, object]:
+                return {
+                    "version": "2.14.0",
+                    "cards": [{"card": i, "free_gb": 48.0, "queues": 0} for i in range(4)],
+                    "models": {k: dict(v) for k, v in self.models.items()},
+                }
+
+            def request(
+                self, _method: str, path: str, timeout: float | None = None,
+            ) -> tuple[int, str]:
+                del timeout
+                if path == "/admin/models/bench-tp2/load":
+                    self.models["bench-tp2"]["state"] = "resident"
+                    self.models["bench-tp2"]["cards"] = list(self.target_cards)
+                    return 200, "{}"
+                if path == "/admin/models/bench-tp2/unload":
+                    self.models["bench-tp2"]["state"] = "cold"
+                    self.models["bench-tp2"]["cards"] = []
+                    return 200, "{}"
+                return 404, "{}"
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+            ok_client = SeqClient([2, 3])
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                patch.object(fleet_queue, "run_command", return_value=0),
+                patch.object(
+                    fleet_queue.validate_results,
+                    "validate_command_results",
+                    return_value={"ok": True, "errors": []},
+                ),
+            ):
+                rc = fleet_queue.queue(
+                    client=ok_client,
+                    models=["bench-tp2"],
+                    out_dir=root / "out",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=root / "cp.json",
+                    env_base={},
+                    scratch_root=root / "sc",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    allow_resident=allow,
+                )
+            self.assertEqual(rc, 0)
+            self.assertEqual(ok_client.models["bench-tp2"]["state"], "cold")
+            self.assertEqual(
+                ok_client.models["nemochonk-nano-95b-a7b"]["state"], "resident",
+            )
+
+            # Target overlapping allow_resident fails closed in queue().
+            with self.assertRaises(fleet_queue.QueueError):
+                fleet_queue.queue(
+                    client=SeqClient([2, 3]),
+                    models=["nemochonk-nano-95b-a7b"],
+                    out_dir=root / "out2",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=root / "cp2.json",
+                    env_base={},
+                    scratch_root=root / "sc2",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    allow_resident=allow,
+                )
+
+        # Direct unload_model guard rejects unloading an allowed resident model.
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            fleet_queue.unload_model(
+                SeqClient([2, 3]), "nemochonk-nano-95b-a7b", allow_resident=allow,
+            )
+        self.assertIn("refusing to unload allowed resident model", str(ctx.exception))
+
+        # Post-load card overlap inside load_model rolls back unload and fails closed.
+        bad_client = SeqClient([1, 2])
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            fleet_queue.load_model(bad_client, "bench-tp2", allow_resident=allow)
+        self.assertIn("card overlap on card 1", str(ctx.exception))
+        self.assertEqual(bad_client.models["bench-tp2"]["state"], "cold")
+        self.assertEqual(
+            bad_client.models["nemochonk-nano-95b-a7b"]["state"], "resident",
+        )
+
+        # Post-load empty target cards while allowed resident is loaded rolls back and fails closed.
+        empty_post_client = SeqClient([])
+        with self.assertRaises(fleet_queue.QueueError) as ctx:
+            fleet_queue.load_model(empty_post_client, "bench-tp2", allow_resident=allow)
+        self.assertIn("reported no cards", str(ctx.exception))
+        self.assertEqual(empty_post_client.models["bench-tp2"]["state"], "cold")
+
+    def test_packed_allow_resident_disjoint_and_fail_closed(self) -> None:
+        allow = frozenset({"nemochonk-nano-95b-a7b"})
+        manifest = {
+            "version": 1,
+            "run_id": "pack-coexist-1",
+            "host": "radiance",
+            "execution_mode": "packed",
+            "min_headroom_gb": 10.0,
+            "models": [
+                {"id": "p2", "tp": 1, "cards": [2], "min_headroom_gb": 10.0},
+                {"id": "p3", "tp": 1, "cards": [3], "min_headroom_gb": 10.0},
+            ],
+        }
+
+        class CoexistPackedClient:
+            def __init__(
+                self,
+                nemo_cards: list[int],
+                extra_models: dict[str, dict[str, object]] | None = None,
+            ) -> None:
+                self.models: dict[str, dict[str, object]] = {
+                    "nemochonk-nano-95b-a7b": {
+                        "state": "resident",
+                        "tp": 2,
+                        "file": "nemo.rad",
+                        "cards": list(nemo_cards),
+                        "in_flight": 2,
+                        "waiting": 1,
+                        "pinned": True,
+                    },
+                    "p2": {
+                        "state": "cold",
+                        "tp": 1,
+                        "file": "p2.rad",
+                        "cards": [],
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                        "loads": 0,
+                        "unloads": 0,
+                        "parks": 0,
+                    },
+                    "p3": {
+                        "state": "cold",
+                        "tp": 1,
+                        "file": "p3.rad",
+                        "cards": [],
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                        "loads": 0,
+                        "unloads": 0,
+                        "parks": 0,
+                    },
+                }
+                if extra_models:
+                    self.models.update(extra_models)
+                self.card_map = {"p2": [2], "p3": [3]}
+
+            def fleet(self) -> dict[str, object]:
+                return {
+                    "version": "2.14.0",
+                    "cards": [
+                        {"card": idx, "free_bytes": 32 * 1024**3, "queues": 0}
+                        for idx in range(4)
+                    ],
+                    "models": {k: dict(v) for k, v in self.models.items()},
+                }
+
+            def request(
+                self, _method: str, path: str, timeout: float | None = None,
+            ) -> tuple[int, str]:
+                del timeout
+                parts = path.strip("/").split("/")
+                mid, action = parts[2], parts[3]
+                if action == "load":
+                    self.models[mid]["state"] = "resident"
+                    self.models[mid]["cards"] = list(self.card_map[mid])
+                    self.models[mid]["loads"] = int(self.models[mid]["loads"]) + 1
+                    return 200, "{}"
+                if action == "unload":
+                    self.models[mid]["state"] = "cold"
+                    self.models[mid]["cards"] = []
+                    self.models[mid]["unloads"] = int(self.models[mid]["unloads"]) + 1
+                    return 200, "{}"
+                return 404, "{}"
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                patch.object(fleet_queue, "run_command", return_value=0),
+                patch.object(
+                    fleet_queue.validate_results,
+                    "validate_command_results",
+                    return_value={"ok": True, "errors": []},
+                ),
+            ):
+                # Disjoint [0, 1] vs [2], [3] succeeds cleanly.
+                ok_client = CoexistPackedClient([0, 1])
+                rc = fleet_queue.packed_queue(
+                    client=ok_client,
+                    manifest=manifest,
+                    out_dir=root / "ok-out",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=root / "ok.json",
+                    env_base={},
+                    scratch_root=root / "ok-sc",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    drain_timeout_s=2,
+                    allow_resident=allow,
+                )
+                self.assertEqual(rc, 0)
+                self.assertEqual(ok_client.models["p2"]["state"], "cold")
+                self.assertEqual(ok_client.models["p3"]["state"], "cold")
+                self.assertEqual(
+                    ok_client.models["nemochonk-nano-95b-a7b"]["state"], "resident",
+                )
+
+                # Card overlap with [2] fails closed.
+                overlap_client = CoexistPackedClient([0, 2])
+                with self.assertRaises(fleet_queue.QueueError) as ctx:
+                    fleet_queue.packed_queue(
+                        client=overlap_client,
+                        manifest=manifest,
+                        out_dir=root / "ov-out",
+                        commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                        checkpoint_path=root / "ov.json",
+                        env_base={},
+                        scratch_root=root / "ov-sc",
+                        min_free_gb=1,
+                        min_tmp_mb=1,
+                        command_timeout_s=10,
+                        drain_timeout_s=2,
+                        allow_resident=allow,
+                    )
+                self.assertIn("card overlap on card 2", str(ctx.exception))
+
+                # Unlisted resident model fails closed.
+                unlisted_client = CoexistPackedClient(
+                    [0, 1],
+                    extra_models={
+                        "rogue": {
+                            "state": "resident",
+                            "tp": 1,
+                            "file": "rogue.rad",
+                            "cards": [3],
+                            "in_flight": 0,
+                            "waiting": 0,
+                            "pinned": False,
+                        },
+                    },
+                )
+                with self.assertRaises(fleet_queue.QueueError) as ctx:
+                    fleet_queue.packed_queue(
+                        client=unlisted_client,
+                        manifest=manifest,
+                        out_dir=root / "un-out",
+                        commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                        checkpoint_path=root / "un.json",
+                        env_base={},
+                        scratch_root=root / "un-sc",
+                        min_free_gb=1,
+                        min_tmp_mb=1,
+                        command_timeout_s=10,
+                        drain_timeout_s=2,
+                        allow_resident=allow,
+                    )
+                self.assertIn("unexpected resident model rogue", str(ctx.exception))
+
+                # Empty cards on resident allowed model fails closed in packed_queue.
+                with self.assertRaises(fleet_queue.QueueError) as ctx:
+                    fleet_queue.packed_queue(
+                        client=CoexistPackedClient([]),
+                        manifest=manifest,
+                        out_dir=root / "ec-out",
+                        commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                        checkpoint_path=root / "ec.json",
+                        env_base={},
+                        scratch_root=root / "ec-sc",
+                        min_free_gb=1,
+                        min_tmp_mb=1,
+                        command_timeout_s=10,
+                        drain_timeout_s=2,
+                        allow_resident=allow,
+                    )
+                self.assertIn("reported no cards", str(ctx.exception))
+
+                # Overlap with manifest target fails closed.
+                with self.assertRaises(fleet_queue.QueueError) as ctx:
+                    fleet_queue.packed_queue(
+                        client=CoexistPackedClient([0, 1]),
+                        manifest=manifest,
+                        out_dir=root / "to-out",
+                        commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                        checkpoint_path=root / "to.json",
+                        env_base={},
+                        scratch_root=root / "to-sc",
+                        min_free_gb=1,
+                        min_tmp_mb=1,
+                        command_timeout_s=10,
+                        drain_timeout_s=2,
+                        allow_resident=frozenset({"p2"}),
+                    )
+                self.assertIn("overlap", str(ctx.exception))
+
+    def test_cli_allow_resident_models_parsing_and_target_overlap(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            parsed = fleet_queue.build_parser().parse_args(
+                [
+                    "--out-dir",
+                    str(root / "out"),
+                    "--allow-resident-models",
+                    " nemochonk-nano-95b-a7b , extra-m ",
+                ],
+            )
+            self.assertEqual(
+                parsed.allow_resident_models,
+                " nemochonk-nano-95b-a7b , extra-m ",
+            )
+            rc_ok = fleet_queue.main(
+                [
+                    "--out-dir",
+                    str(root / "out"),
+                    "--models",
+                    "bench-tp2",
+                    "--suites",
+                    "polyglot",
+                    "--allow-resident-models",
+                    "nemochonk-nano-95b-a7b",
+                    "--dry-run",
+                ],
+            )
+            self.assertEqual(rc_ok, 0)
+            rc_overlap_seq = fleet_queue.main(
+                [
+                    "--out-dir",
+                    str(root / "out"),
+                    "--models",
+                    "nemochonk-nano-95b-a7b",
+                    "--suites",
+                    "polyglot",
+                    "--allow-resident-models",
+                    "nemochonk-nano-95b-a7b",
+                    "--dry-run",
+                ],
+            )
+            self.assertEqual(rc_overlap_seq, 2)
+            manifest_path = root / "pack.json"
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "run_id": "pack-cli-1",
+                        "host": "radiance",
+                        "execution_mode": "packed",
+                        "min_headroom_gb": 10.0,
+                        "models": [
+                            {"id": "p2", "tp": 1, "cards": [2]},
+                            {"id": "p3", "tp": 1, "cards": [3]},
+                        ],
+                    },
+                ),
+                encoding="utf-8",
+            )
+            rc_overlap_pack = fleet_queue.main(
+                [
+                    "--out-dir",
+                    str(root / "out"),
+                    "--batch-manifest",
+                    str(manifest_path),
+                    "--suites",
+                    "polyglot",
+                    "--allow-resident-models",
+                    "p2",
+                    "--dry-run",
+                ],
+            )
+            self.assertEqual(rc_overlap_pack, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

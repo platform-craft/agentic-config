@@ -1,0 +1,254 @@
+{
+  "models": [
+    {
+      "model": "mistral-5-nano",
+      "host": "radiance",
+      "shape": "tp2 [0,1]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 1048848,
+      "kv_max_bytes": 6994966080,
+      "max_num_seqs": 8,
+      "max_model_len": 1048576,
+      "kv_dtype": "fp8"
+    },
+    {
+      "model": "mistral-5-nano-uncensored",
+      "host": "radiance",
+      "shape": "tp2 [2,3]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 1048848,
+      "kv_max_bytes": 6994966080,
+      "max_num_seqs": 8,
+      "max_model_len": 1048576,
+      "kv_dtype": "fp8"
+    },
+    {
+      "model": "nemochonk-nano-95b-a7b",
+      "host": "radiance",
+      "shape": "tp2 [0,1]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 1048896,
+      "kv_max_bytes": 6986624256,
+      "max_num_seqs": 8,
+      "max_model_len": 1048576,
+      "kv_dtype": "fp8"
+    },
+    {
+      "model": "nemochonk-nano-95b-a7b-uncensored",
+      "host": "radiance",
+      "shape": "tp2 [2,3]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 1048896,
+      "kv_max_bytes": 6986624256,
+      "max_num_seqs": 8,
+      "max_model_len": 1048576,
+      "kv_dtype": "fp8"
+    },
+    {
+      "model": "muse-glimmer-1.5-30b-uncensored-h650-tp2",
+      "host": "radiance",
+      "shape": "tp2 [2,3]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 5045408,
+      "kv_max_bytes": 34208628736,
+      "max_num_seqs": 8,
+      "max_model_len": 1048576,
+      "kv_dtype": "bf16"
+    },
+    {
+      "model": "muse-glimmer-1.5-30b-h650-tp2",
+      "host": "radiance",
+      "shape": "tp2 [2,3]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 5045408,
+      "kv_max_bytes": 34208628736,
+      "max_num_seqs": 8,
+      "max_model_len": 1048576,
+      "kv_dtype": "bf16"
+    },
+    {
+      "model": "qwen3.8-flash-next-uncensored",
+      "host": "radiance",
+      "shape": "tp2 [2,3]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 1600000,
+      "kv_max_bytes": 3082803360,
+      "max_num_seqs": 8,
+      "max_model_len": 200000,
+      "kv_dtype": "i8"
+    },
+    {
+      "model": "swift1.5-flash-next",
+      "host": "radiance",
+      "shape": "tp2 [0,1]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 1600000,
+      "kv_max_bytes": 3082803360,
+      "max_num_seqs": 8,
+      "max_model_len": 200000,
+      "kv_dtype": "i8"
+    },
+    {
+      "model": "gemma4-31b-m562-tp2",
+      "host": "radiance",
+      "shape": "tp2 [0,1]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 1558480,
+      "kv_max_bytes": 34208723200,
+      "max_num_seqs": 8,
+      "max_model_len": 262144,
+      "kv_dtype": "i8"
+    },
+    {
+      "model": "qwen3.8-27b",
+      "host": "radiance",
+      "shape": "tp1 [3]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 602032,
+      "kv_max_bytes": 20903160832,
+      "max_num_seqs": 3,
+      "max_model_len": 200000,
+      "kv_dtype": "i8"
+    },
+    {
+      "model": "qwen3.8-flash-next-1m",
+      "host": "radiance",
+      "shape": "tp4 [0..3]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 1048756,
+      "kv_max_bytes": 8023663032,
+      "max_num_seqs": 2,
+      "max_model_len": 1048576,
+      "kv_dtype": "i8"
+    },
+    {
+      "model": "glm5.3-flash",
+      "host": "radiance",
+      "shape": "tp4 [0..3]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 848068,
+      "kv_max_bytes": 5278521352,
+      "max_num_seqs": 4,
+      "max_model_len": 262144,
+      "kv_dtype": "i8"
+    },
+    {
+      "model": "deepseek-v4.1-flash",
+      "host": "radiance",
+      "shape": "tp4 [0..3]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 1310840,
+      "kv_max_bytes": 2474609200,
+      "max_num_seqs": 5,
+      "max_model_len": 262144,
+      "kv_dtype": "fp8"
+    },
+    {
+      "model": "ernie-5.5-flash-tp4",
+      "host": "radiance",
+      "shape": "tp4 [0..3]",
+      "server_version": "2.13.0",
+      "kv_max_tokens": 131072,
+      "kv_max_bytes": 1159681408,
+      "max_num_seqs": 1,
+      "max_model_len": 131072,
+      "kv_dtype": "bf16"
+    },
+    {
+      "model": "hy4-flash-iqr",
+      "host": "radiance",
+      "shape": "tp4 [0..3]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 717288,
+      "kv_max_bytes": 10650322992,
+      "max_num_seqs": 6,
+      "max_model_len": 262144,
+      "kv_dtype": "bf16"
+    },
+    {
+      "model": "hy4-flash-iqr-tp2",
+      "host": "radiance",
+      "shape": "tp2 [0,1]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 780240,
+      "kv_max_bytes": 11568918576,
+      "max_num_seqs": 6,
+      "max_model_len": 262144,
+      "kv_dtype": "bf16"
+    },
+    {
+      "model": "hy4.1-flash-int4",
+      "host": "radiance",
+      "shape": "tp4 [0..3]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 2101748,
+      "kv_max_bytes": 30890431776,
+      "max_num_seqs": 8,
+      "max_model_len": 262144,
+      "kv_dtype": "bf16"
+    },
+    {
+      "model": "hy4.1-flash-int4-tp2",
+      "host": "radiance",
+      "shape": "tp2 [2,3]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 301704,
+      "kv_max_bytes": 4624189728,
+      "max_num_seqs": 8,
+      "max_model_len": 262144,
+      "kv_dtype": "bf16"
+    },
+    {
+      "model": "Qwen4-35B-A3B",
+      "host": "strata",
+      "shape": "solo 4070 Ti S",
+      "server_version": "unrecorded",
+      "kv_max_tokens": 262144,
+      "max_num_seqs": 1,
+      "max_model_len": 262144,
+      "kv_dtype": "gguf"
+    },
+    {
+      "model": "glimmer-gsq-rco-iq3_xxs",
+      "host": "strata",
+      "shape": "solo 4070 Ti S",
+      "server_version": "unrecorded",
+      "kv_max_tokens": 262144,
+      "max_num_seqs": 1,
+      "max_model_len": 262144,
+      "kv_dtype": "gguf"
+    },
+    {
+      "model": "Qwen4-35B-A3B",
+      "host": "basalt",
+      "shape": "solo 5060",
+      "server_version": "unrecorded",
+      "kv_max_tokens": 131072,
+      "max_num_seqs": 1,
+      "max_model_len": 131072,
+      "kv_dtype": "gguf"
+    },
+    {
+      "model": "muse-glimmer-1.5-30b-uncensored",
+      "host": "radiance",
+      "shape": "tp1 [2]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 1115041,
+      "kv_max_bytes": 7666516951,
+      "max_num_seqs": 8,
+      "max_model_len": 1048576,
+      "kv_dtype": "bf16"
+    },
+    {
+      "model": "gemma4-31b",
+      "host": "radiance",
+      "shape": "tp1 [3]",
+      "server_version": "2.14.0",
+      "kv_max_tokens": 321110,
+      "kv_max_bytes": 15118285209,
+      "max_num_seqs": 8,
+      "max_model_len": 262144,
+      "kv_dtype": "i8"
+    }
+  ]
+}

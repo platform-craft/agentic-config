@@ -72,10 +72,12 @@ The supervisor accepts these arguments.
 | `--workspace` | Existing directory for the run. Default is an empty temporary directory. |
 | `--timeout` | Wall-time limit in seconds. Zero means no cap. Default is zero. |
 | `--max-turns` | Stop after this many turns. Zero means no cap. Default is zero. |
+| `--no-mcp` | Disable MCP servers when `--tools` is active. Always active for `none`. |
+| `--lean-spec` | Set `LEAN_STACK_SIZE_KB=131072` in the sandbox environment. |
 
 Pi JSON mode emits one event per token delta, so long tasks need a high cap to retain the final answer.
 
-The value `none` sends `--no-tools` and `--no-builtin-tools` to Pi.
+The value `none` sends `--no-tools`, `--no-builtin-tools`, and `--no-mcp` to Pi.
 The system prompt then tells the model that no tools are available.
 Any other value sends `--tools` with the value as an allowlist.
 The system prompt then tells the model to use the tools in the workspace.
@@ -85,7 +87,14 @@ With `--workspace`, Pi runs from that directory instead of a temporary directory
 The directory must exist before the run starts.
 Without `--workspace`, the supervisor creates an empty temporary directory.
 
-A positive `--timeout` kills the child after the limit.
+Each run creates one directory at `/tmp/model-reportcard/<uuid>`.
+The supervisor starts a bubblewrap sandbox and bind-mounts the workspace at that path.
+The sandbox hides the host home, `/tmp`, private fixtures and other checkouts.
+The supervisor removes the attempt directory when the run ends.
+If bubblewrap is unavailable, the run stops before Pi starts.
+
+A positive `--timeout` stops the child process group after the limit.
+The process group includes any tools or tests started by the child.
 A positive `--max-turns` stops the child when that many `turn_end` events appear.
 The captured streams stay in the evidence files in both cases.
 The run status becomes `launch-timeout` or `turn-limit`.
@@ -93,16 +102,16 @@ The run status becomes `launch-timeout` or `turn-limit`.
 Each dispatch uses this argv shape.
 
 ```text
-pi --mode json --no-session --no-approve --no-context-files --no-mcp \
+pi --mode json --no-session --no-approve --no-context-files \
    --no-prompt-templates --system-prompt SYSTEM_PROMPT --provider student \
    --model MODEL --agent-dir DIR \
-   [--no-tools --no-builtin-tools | --tools TOOLS] -- PROMPT
+   [--no-tools --no-builtin-tools --no-mcp | [--no-mcp] --tools TOOLS] -- PROMPT
 ```
 
 `--session-dir` is never used.
 `--no-session` keeps each dispatch in memory.
 `--no-context-files` stops Pi from reading a parent `AGENTS.md`.
-`--no-mcp` keeps MCP servers from loading.
+`--no-mcp` blocks MCP servers for `none` and is opt-in when `--tools` is active.
 `--no-prompt-templates` keeps prompt templates from loading.
 `--system-prompt` holds a short, neutral text-only instruction.
 
@@ -114,7 +123,10 @@ No command form, extra field, or secret value is allowed.
 `validate_config.py` rejects all of them.
 
 The prompt is the body of the `## Candidate` section only.
-Text before that section and every later section stay out.
+Extraction stops at the `## Grading` section.
+Subsections inside Candidate, such as `## Architect Brief` and `## Repair Iteration`, stay in the prompt.
+Text before `## Candidate` and `## Grading` itself stay out.
+
 The supervisor appends each linked `assets/...` file as an inline attachment.
 Links keep first-appearance order, and duplicates appear once.
 Each path must resolve inside the task `assets` folder as a regular file.
@@ -139,13 +151,18 @@ It never records values.
 | `LANG` | Language setting. |
 | `LC_ALL` | Locale setting. |
 | `TZ` | Time zone setting. |
+| `XDG_RUNTIME_DIR` | Sandbox runtime directory. |
+| `GRADLE_USER_HOME` | Sandbox Gradle home. |
+| `NUGET_PACKAGES` | Read-only package cache path. |
+| `LEAN_STACK_SIZE_KB` | Thread stack size set when `--lean-spec` is active. |
 
 ## Evidence
 
 The supervisor captures stdout and stderr in memory.
-It checks both streams for the resolved key before any write.
-If the key appears, it writes nothing and exits with code 3.
+It redacts literal and JSON-escaped `PI_API_KEY` matches from streams and events before writing.
+If the key still survives, it writes nothing and exits with code 3.
 Otherwise it writes two files with mode `0600`.
+An occupied `--out` directory fails closed with exit 2 before dispatch.
 
 `evidence.jsonl` holds only valid JSON object lines from stdout.
 `metadata.json` holds one record with the argv, env names, hashes and status.
@@ -177,7 +194,10 @@ The record never holds an env value or captured stderr text.
 | `tool_errors` | Number of tool results with `isError` set. |
 | `tools` | Tool mode from the supervisor arguments. |
 | `max_turns` | Turn cap from the supervisor arguments. |
+| `timeout` | Wall-time limit from the supervisor arguments. |
 | `files_modified` | Sorted paths that git reports as changed in the workspace. |
+| `model` | Requested model id from the supervisor arguments. |
+| `secret_redactions` | Count of redacted `PI_API_KEY` matches across streams and events. |
 
 Time to first delivery counts the first JSON event of type `message_update`, `turn_end` or `message_end`.
 Turn totals come from the `message.usage` object in each `turn_end` event.
@@ -188,12 +208,11 @@ The supervisor rounds the sum of those totals to six decimal places.
 ## Open risks
 
 These items are open risks.
-They are not accepted and they do not gate work in this ephemeral VM.
+They do not gate the supervised pilot.
 
-- Host-root breakout under rootful Docker is possible.
-- The egress allowlist is unverified.
-- No container enforcement is implemented.
-- Runtime proof is not captured.
+- The sandbox shares the network with the host.
+- Read-only Gradle and NuGet caches are visible at fixed mount paths.
+- The sandbox blocks host file access but does not filter outbound traffic.
 
-The user directed that validation drives this work.
-Security hardening is not the driver in this ephemeral VM.
+The sandbox hides private fixtures, source checkouts and historical evidence.
+Supervision stays required for fleet state and model loading.

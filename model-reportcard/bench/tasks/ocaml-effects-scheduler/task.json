@@ -8,5 +8,18 @@
   "hidden_files": {
     "hidden_test.ml": "test/hidden_test.ml",
     "run_hidden.sh": "run_hidden.sh"
+  },
+  "integrity": {
+    "allowed_prefixes": ["lib/", "test/"],
+    "allowed_suffixes": [".ml", ".mli"],
+    "protected_paths": ["dune", "dune-project", "*/dune", "*.opam", "opam*", "*.lock", "run_hidden.sh"],
+    "expected_checks": [
+      "cooperative_yield_interleaving",
+      "atomic_commit_persists_across_yield",
+      "atomic_abort_after_yield_rolls_back",
+      "nested_atomic_inner_abort_preserves_outer",
+      "fork_await_child_abort_returns_error",
+      "deep_fiber_fanout_completion"
+    ]
   }
 }

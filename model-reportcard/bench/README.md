@@ -79,6 +79,11 @@ python3 model-reportcard/bench/bench.py \
 accept `--max-turns` and `--max-tokens`. These override the task turn cap and
 the default token budget.
 
+Radiance runs set `BENCH_FLEET_GUARD=radiance` in the command environment.
+Each launch reads `/admin/fleet` before dispatch.
+The launch stops when the target is not resident or another model is busy.
+Direct suite runs must set this variable too.
+
 ## External benchmark sources
 
 The default Nix shell pins four benchmark source trees. It exports each path
@@ -98,6 +103,60 @@ python3 model-reportcard/bench/external_bench.py \
 `<out>/<language>/<exercise>`. The supported languages are `cpp`, `go`, `java`,
 `javascript`, `python`, and `rust`.
 
+## Component scoring and fleet queue
+
+`suites/scoring.py` defines the deterministic 0-100 component profile described
+in `SCORING_CONTRACT.md`. It reports acceptance, first-pass, repair efficiency,
+review efficiency, delivery time, and telemetry separately. There is no blended
+score. `suites/real_issues.py` and `suites/flow.py` emit a `score_profile` per
+run using frozen requirement manifests and per-test result records.
+
+`fleet_queue.py` wraps the matrix commands in fail-closed Radiance fleet
+transitions: idle and disk checks, load/unload guards that refuse busy or pinned
+models, checkpoints, and cleanup. Dry-run a plan without credentials:
+
+```bash
+python3 model-reportcard/bench/fleet_queue.py \
+  --models nemochonk-nano-95b-a7b \
+  --out-dir /tmp/example-pilot \
+  --matrix-config model-reportcard/bench/matrix.toml \
+  --suites approval,real_issues \
+  --real-config /path/to/private/real-issues.json \
+  --dry-run
+```
+
+`RadianceClient` runs each admin request in an isolated standard-library child process.
+It disables HTTP redirects and proxies, caps 2xx and HTTP error bodies at 1 MiB, and kills the process group on timeout.
+Error messages drop response bodies and exception chains.
+
+`RadianceClient` and `packed_queue` accept a monotonic `deadline` keyword argument.
+`packed_queue` also accepts `restore_reserve_s` to reserve teardown time after the work cutoff:
+
+```python
+import time
+from fleet_queue import RadianceClient, packed_queue
+
+end = time.monotonic() + 2100
+client = RadianceClient(root_url, token, deadline=end)
+packed_queue(client=client, deadline=end, restore_reserve_s=360.0, **batch_options)
+```
+
+In this example, `batch_options` contains the other required queue arguments.
+
+When a `POST` load request loses its reply, `packed_queue` marks `ambiguous_ownership` in the checkpoint and stops without automatic retry.
+Rollback and cleanup verify model residency generation before unloading, and `packed_queue` refuses to resume checkpoints with unresolved ownership or cleanup state.
+
+`relay.py` runs a loopback proxy for each worker to keep upstream admin keys out of sandboxes.
+It injects `stream_options.include_usage` on streamed chat requests and applies per-model `[samplers]` overrides from `matrix.toml`.
+`matrix.toml` also defines `[shortlist]` default models and `[watchdogs]` per-suite timeouts.
+`matrix.py` splits `real_issues` per task and mode and `spec` per task so one slow task cannot time out siblings.
+
+For non-Radiance endpoints, pass `--host strata` or `--host basalt` with `--base-url` and optional `--api-key-file`.
+`fleet_queue.py` checks `/v1/models` on solo hosts and skips Radiance fleet transitions.
+
+`render_scores.py` and `summarize_scores.py` accept `--vm-url`, `--vm-query`, `--vm-step`, `--kwh-price`, and `--currency` for optional VictoriaMetrics energy and cost telemetry.
+`render_scores.py` writes an offline `scatter.html` plotting score against time, total tokens, iterations, energy, or cost by engineering or PM workflow.
+
 ## Seed verification rules
 
 A coding seed is valid under three conditions. Its public build passes. Its
@@ -111,3 +170,20 @@ failures prove the graded behaviors are real and independent.
 A read-only seed also needs a passing build and a zero hidden exit. In addition,
 every workspace integrity check must pass. This proves the audit task starts
 from a clean tree.
+
+## Review evidence gates
+The flow suite requires a terminal decision on each gated review stage.
+In fence-free plain text, give exactly one unindented verdict on the last nonblank line: `VERDICT: APPROVE` or `VERDICT: RETURN <reason>`.
+The documenter is not a decision gate.
+Role and approval records need launch evidence instead of a decision.
+`review_cycles` counts review rounds. `correction_requests` counts gate returns.
+
+## Harbor smoke task
+`tasks/py-caller-override-isolation/` is a small Harbor-format pilot for a caller-scoped timeout override.
+It leaves other callers and the default unchanged.
+The verifier writes labeled numeric rewards to `/logs/verifier/reward.json` by default.
+Use only the trusted examples because the candidate runs with the reward writer.
+Use a fresh output directory for each distinct run because validation does not establish run identity.
+
+From the repository root, run `python3 model-reportcard/bench/tests/test_harbor_task.py`.
+The command uses temporary workspaces. It does not run Harbor or Docker.

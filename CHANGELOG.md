@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `--allow-resident-models` disjoint-card coexistence to `fleet_queue.py` and `relay.py`. Add sanitization, live TCO amortization curves, and dark-themed 4-tab views to `scatter.html`, and publish the 25-run report bundle under `model-reportcard/reports/fleet-20261230/`.
+- Update the Pi harness to allow MCP with active tools, redact `PI_API_KEY` before writing evidence, and support `--lean-spec`. Guard occupied output directories and isolate C++ evaluator builds.
+- Add `relay.py` for loopback usage injection, sampler overrides, and credential isolation, plus solo host support and per-task `real_issues` and `spec` splits. Add optional VictoriaMetrics energy telemetry and an offline `scatter.html` plot.
+- Limit Radiance fleet responses to 1 MiB. Packed runs can reserve time for cleanup and refuse to unload a model if its load counters change.
 - Add a [model report card](model-reportcard/agents/teacher.md) with 18 tasks, shared fixtures, three independent grades per attempt and per-model report templates.
 - Pin BetterBench and QualityBench in the default Nix development shell. QualityBench setup stays manual.
 - Add `agentic-director census`. It ranks the logged stops by kind, tool, command prefix and target, and names the `allow` entry that would cover each. It only prints. The OpenCode runner now also writes the JSONL decision log (`log_jsonl`). An `unlisted` shell stop logs at most its first two plain words, never the full command. See **Prompt census** in `docs/usage.md`.

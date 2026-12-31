@@ -1,0 +1,1078 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="620" viewBox="0 0 920 620">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#222}.tick{font-size:12px}.label{font-size:13px}.title{font-size:18px;font-weight:bold}</style>
+<text x="80" y="28" class="title">Score vs cumulative task time (iterations)</text>
+<line x1="80" y1="540.0" x2="690" y2="540.0" stroke="#e5e5e5"/>
+<text x="70" y="544.0" text-anchor="end" class="tick">0</text>
+<line x1="80" y1="442.0" x2="690" y2="442.0" stroke="#e5e5e5"/>
+<text x="70" y="446.0" text-anchor="end" class="tick">20</text>
+<line x1="80" y1="344.0" x2="690" y2="344.0" stroke="#e5e5e5"/>
+<text x="70" y="348.0" text-anchor="end" class="tick">40</text>
+<line x1="80" y1="246.0" x2="690" y2="246.0" stroke="#e5e5e5"/>
+<text x="70" y="250.0" text-anchor="end" class="tick">60</text>
+<line x1="80" y1="148.0" x2="690" y2="148.0" stroke="#e5e5e5"/>
+<text x="70" y="152.0" text-anchor="end" class="tick">80</text>
+<line x1="80" y1="50.0" x2="690" y2="50.0" stroke="#e5e5e5"/>
+<text x="70" y="54.0" text-anchor="end" class="tick">100</text>
+<line x1="80.0" y1="50" x2="80.0" y2="540" stroke="#f0f0f0"/>
+<text x="80.0" y="562" text-anchor="middle" class="tick">0.0s</text>
+<line x1="202.0" y1="50" x2="202.0" y2="540" stroke="#f0f0f0"/>
+<text x="202.0" y="562" text-anchor="middle" class="tick">4.6s</text>
+<line x1="324.0" y1="50" x2="324.0" y2="540" stroke="#f0f0f0"/>
+<text x="324.0" y="562" text-anchor="middle" class="tick">30s</text>
+<line x1="446.0" y1="50" x2="446.0" y2="540" stroke="#f0f0f0"/>
+<text x="446.0" y="562" text-anchor="middle" class="tick">175s</text>
+<line x1="568.0" y1="50" x2="568.0" y2="540" stroke="#f0f0f0"/>
+<text x="568.0" y="562" text-anchor="middle" class="tick">984s</text>
+<line x1="690.0" y1="50" x2="690.0" y2="540" stroke="#f0f0f0"/>
+<text x="690.0" y="562" text-anchor="middle" class="tick">5514s</text>
+<line x1="80" y1="540" x2="690" y2="540" stroke="#444"/>
+<line x1="80" y1="50" x2="80" y2="540" stroke="#444"/>
+<text x="385.0" y="596" text-anchor="middle" class="label">cumulative task seconds (log scale)</text>
+<text x="22" y="295.0" text-anchor="middle" transform="rotate(-90 22 295.0)" class="label">overall score (0-100 requirement progress)</text>
+<polyline points="374.4,540.0 423.6,50.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.4,540.0 660.6,540.0 689.3,540.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="609.4,54.6 625.1,50.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="295.5,131.7 373.7,131.7 392.6,131.7" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="552.9,54.6 578.6,54.6 612.3,50.0" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="581.8,540.0 628.9,540.0" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="591.0,540.0 640.9,540.0 661.1,540.0" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="332.1,131.7 497.0,131.7 514.8,131.7" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="557.0,62.3 600.2,50.0" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="534.5,540.0 607.5,540.0 633.5,540.0" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="570.6,74.6 643.4,540.0 668.0,540.0" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="559.5,540.0 595.1,540.0 618.8,540.0" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="351.2,131.7 477.7,50.0" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="322.0,540.0 388.2,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="291.4,540.0 403.6,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="551.0,57.8 599.3,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="443.9,540.0 601.1,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.6,540.0 649.0,540.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.1,50.0 613.5,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="340.2,131.7 574.9,131.7 578.1,131.7" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="397.2,540.0 544.2,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.8,540.0 660.9,540.0 675.8,57.8" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 660.6,540.0 689.3,540.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.9,540.0 661.0,540.0 689.8,540.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.7,540.0 660.7,540.0 689.4,540.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="473.7,213.3 535.9,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="546.3,212.7 585.2,540.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="496.1,540.0 526.3,540.0 540.5,540.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="526.3,203.5 563.9,203.5 582.4,192.6" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="493.5,540.0 518.4,540.0 538.5,540.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="460.8,131.7 489.6,131.7 507.4,50.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 652.9,540.0 684.2,540.0" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 660.6,540.0 689.3,540.0" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="346.5,131.7 475.1,50.0" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="328.2,540.0 412.6,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="358.0,540.0 417.6,540.0 469.3,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="612.1,540.0 649.7,540.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="572.3,540.0 642.5,540.0 677.4,540.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="604.4,57.8 619.8,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="583.8,540.0 641.8,540.0 673.5,540.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="326.5,131.7 411.3,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="482.7,213.3 550.2,213.3 583.3,213.3" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="353.6,540.0 415.0,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="612.0,105.8 661.2,54.6 686.5,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 660.6,540.0 689.3,540.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="612.1,540.0 661.2,540.0 690.0,540.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 660.6,540.0 689.3,540.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.1,50.0 612.4,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="481.9,131.7 543.5,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="602.6,213.3 656.2,540.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="319.6,540.0 401.7,50.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="554.6,540.0 559.7,50.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="566.0,57.8 594.8,50.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="593.8,540.0 640.5,540.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="569.3,540.0 642.6,540.0 670.4,540.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="406.3,213.3 478.8,540.0 485.9,540.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="339.7,540.0 407.8,50.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="324.1,540.0 388.4,540.0 451.4,50.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="564.8,57.8 596.0,50.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="587.4,540.0 626.1,540.0 634.8,540.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="534.9,59.1 618.5,54.6 642.7,50.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="378.9,131.7 435.5,50.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="583.6,57.8 633.2,50.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="589.0,540.0 649.2,540.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.8,540.0 649.8,540.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="388.5,131.7 424.8,50.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="368.3,540.0 442.3,50.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="359.5,540.0 420.3,50.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="575.1,54.6 607.3,50.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="588.5,540.0 625.3,540.0 654.5,540.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="597.3,540.0 641.3,540.0 677.1,540.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="349.8,131.7 454.0,131.7 532.6,131.7" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="578.0,540.0 645.9,540.0 661.4,540.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="610.0,540.0 643.1,540.0 665.7,540.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="294.6,131.7 327.8,131.7 356.9,131.7" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="532.8,62.3 580.1,50.0" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.8,540.0 652.5,540.0 684.1,540.0" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="587.7,54.6 597.4,50.0" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.8,540.0 660.7,540.0 679.5,540.0" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="300.5,131.7 354.2,131.7 371.5,131.7" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="582.1,54.6 624.1,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.6,540.0 660.6,540.0 680.0,540.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="581.1,54.6 647.3,54.6 667.4,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.6,540.0 656.6,540.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="388.9,131.7 484.0,50.0" fill="none" stroke="#1f77b4" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="558.5,54.6 612.3,50.0" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.6,540.0 654.4,540.0 685.3,540.0" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 645.4,540.0" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="361.1,131.7 566.2,50.0" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="540.6,54.6 606.3,50.0" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="401.7,131.7 436.1,131.7 462.8,131.7" fill="none" stroke="#d62728" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.4,540.0 660.6,540.0 689.3,540.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="550.0,57.8 583.4,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.4,540.0 659.4,540.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.1,50.0 615.6,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="327.6,131.7 416.2,50.0" fill="none" stroke="#2ca02c" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="569.5,54.6 580.3,50.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 660.5,540.0 689.2,540.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="590.3,57.8 609.7,50.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="612.2,540.0 660.9,540.0 689.4,540.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="306.1,131.7 369.0,131.7 390.4,131.7" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="552.0,54.6 579.3,50.0" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="585.6,540.0 648.7,540.0 671.4,540.0" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="346.9,131.7 439.4,131.7 464.6,131.7" fill="none" stroke="#e377c2" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="431.2,540.0 462.7,540.0 489.5,50.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="612.2,126.3 635.0,70.1 650.7,540.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="496.4,540.0 536.9,540.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="543.6,243.0 583.1,215.8 599.9,215.8" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="488.1,540.0 531.0,540.0 553.2,540.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="522.0,131.7 539.7,50.0" fill="none" stroke="#9467bd" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="376.6,540.0 449.3,50.0" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="582.1,62.3 620.1,50.0" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 660.5,540.0 687.2,540.0" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="592.6,540.0 642.4,540.0 677.7,540.0" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="355.0,131.7 490.7,131.7 522.8,131.7" fill="none" stroke="#8c564b" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="566.2,54.6 583.4,50.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 660.5,540.0 689.2,540.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="582.0,114.8 623.5,50.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.5,540.0 660.5,540.0 686.1,540.0" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="303.9,131.7 395.1,131.7 410.5,131.7" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="506.8,213.3 597.9,213.3 619.9,376.7" fill="none" stroke="#ff7f0e" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="343.8,540.0 477.6,50.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="563.1,59.1 597.7,50.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="584.2,540.0 630.1,540.0 666.0,540.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="561.6,59.1 592.4,50.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="591.9,540.0 634.5,540.0 664.6,540.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="611.1,50.0 660.2,50.0 672.0,50.0" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<polyline points="352.7,131.7 470.8,131.7 515.5,131.7" fill="none" stroke="#17becf" stroke-opacity="0.35" stroke-width="1.5"/>
+<circle cx="194.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | approval-build-no-gate iter 1 | score 100.0 | 4.007s | solved</title></circle>
+<circle cx="385.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | approval-build-unhinted iter 1 | score 100.0 | 74.17s | solved</title></circle>
+<circle cx="338.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | qmsum-ami-es2004a iter 1 | score 100.0 | 37.274s | solved</title></circle>
+<circle cx="366.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | qmsum-ami-es2004c iter 1 | score 100.0 | 56.532s | solved</title></circle>
+<circle cx="335.7" cy="148.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | qmsum-ami-es2011a iter 1 | score 80.0 | 35.993s | failed_checks</title></circle>
+<circle cx="349.5" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | qmsum-ami-es2011d iter 1 | score 100.0 | 44.006s | solved</title></circle>
+<circle cx="330.6" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | wb-multi-000 iter 1 | score 100.0 | 33.441s | solved</title></circle>
+<circle cx="326.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | wb-multi-080 iter 1 | score 100.0 | 31.327s | solved</title></circle>
+<circle cx="242.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | wb-pm-000 iter 1 | score 100.0 | 8.902s | solved</title></circle>
+<circle cx="314.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | wb-pm-060 iter 1 | score 100.0 | 26.269s | solved</title></circle>
+<circle cx="374.4" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | cpp-circular-buffer iter 1 | score 0.0 | 62.955s | failed_checks</title></circle>
+<circle cx="423.6" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | cpp-circular-buffer iter 2 | score 100.0 | 127.034s | solved</title></circle>
+<circle cx="416.8" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | cpp-knapsack iter 1 | score 100.0 | 115.341s | solved</title></circle>
+<circle cx="364.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | go-forth iter 1 | score 100.0 | 54.891s | solved</title></circle>
+<circle cx="346.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | go-poker iter 1 | score 100.0 | 42.241s | solved</title></circle>
+<circle cx="339.0" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | python-dominoes iter 1 | score 100.0 | 37.775s | solved</title></circle>
+<circle cx="329.2" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | python-pov iter 1 | score 100.0 | 32.789s | solved</title></circle>
+<circle cx="399.4" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | rust-forth iter 1 | score 100.0 | 89.951s | solved</title></circle>
+<circle cx="280.2" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | rust-macros iter 1 | score 100.0 | 15.897s | solved</title></circle>
+<circle cx="607.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | csharp-sql-cache-refactor iter 1 | score 100.0 | 1722.759s | solved</title></circle>
+<circle cx="611.4" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 1 | score 0.0 | 1817.483s | non_convergence</title></circle>
+<circle cx="660.6" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 2 | score 0.0 | 3638.274s | non_convergence</title></circle>
+<circle cx="689.3" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 3 | score 0.0 | 5459.542s | non_convergence</title></circle>
+<circle cx="609.4" cy="54.6" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | csharp-sql-cache-refactor iter 1 | score 99.07 | 1766.371s | failed_checks</title></circle>
+<circle cx="625.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | csharp-sql-cache-refactor iter 2 | score 100.0 | 2205.563s | solved</title></circle>
+<circle cx="606.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 1 | score 0.0 | 1686.849s | integrity_violation</title></circle>
+<circle cx="554.2" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | arch-kotlin-policy-spec iter 1 | score 100.0 | 809.531s | solved</title></circle>
+<circle cx="517.2" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | doc-kotlin-policy-guide iter 1 | score 100.0 | 479.473s | solved</title></circle>
+<circle cx="363.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | jmh-hotpath-optimize iter 1 | score 100.0 | 54.143s | solved</title></circle>
+<circle cx="295.5" cy="131.7" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | lean-proof-invariants iter 1 | score 83.33 | 19.967s | failed_checks</title></circle>
+<circle cx="373.7" cy="131.7" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | lean-proof-invariants iter 2 | score 83.33 | 62.313s | failed_checks</title></circle>
+<circle cx="392.6" cy="131.7" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | lean-proof-invariants iter 3 | score 83.33 | 81.692s | failed_checks</title></circle>
+<circle cx="479.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | ocaml-effects-scheduler iter 1 | score 100.0 | 282.78s | solved</title></circle>
+<circle cx="272.9" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | approval-build-no-gate iter 1 | score 100.0 | 14.248s | solved</title></circle>
+<circle cx="513.4" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | approval-build-unhinted iter 1 | score 0.0 | 454.041s | integrity_violation</title></circle>
+<circle cx="364.4" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | qmsum-ami-es2004a iter 1 | score 100.0 | 54.524s | solved</title></circle>
+<circle cx="388.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | qmsum-ami-es2004c iter 1 | score 100.0 | 77.141s | solved</title></circle>
+<circle cx="369.5" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | qmsum-ami-es2011a iter 1 | score 100.0 | 58.634s | solved</title></circle>
+<circle cx="389.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | qmsum-ami-es2011d iter 1 | score 100.0 | 78.266s | solved</title></circle>
+<circle cx="361.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | wb-multi-000 iter 1 | score 100.0 | 52.033s | solved</title></circle>
+<circle cx="336.5" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | wb-multi-080 iter 1 | score 100.0 | 36.422s | solved</title></circle>
+<circle cx="305.1" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | wb-pm-000 iter 1 | score 100.0 | 23.037s | solved</title></circle>
+<circle cx="321.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | wb-pm-060 iter 1 | score 100.0 | 29.16s | solved</title></circle>
+<circle cx="388.5" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | cpp-circular-buffer iter 1 | score 100.0 | 76.973s | solved</title></circle>
+<circle cx="399.1" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | cpp-knapsack iter 1 | score 100.0 | 89.605s | solved</title></circle>
+<circle cx="393.9" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | go-forth iter 1 | score 100.0 | 83.188s | solved</title></circle>
+<circle cx="356.0" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | go-poker iter 1 | score 100.0 | 48.273s | solved</title></circle>
+<circle cx="352.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | python-dominoes iter 1 | score 100.0 | 46.0s | solved</title></circle>
+<circle cx="303.8" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | python-pov iter 1 | score 100.0 | 22.587s | solved</title></circle>
+<circle cx="418.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | rust-forth iter 1 | score 100.0 | 117.641s | solved</title></circle>
+<circle cx="360.4" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | rust-macros iter 1 | score 100.0 | 51.43s | solved</title></circle>
+<circle cx="552.9" cy="54.6" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | csharp-sql-cache-refactor iter 1 | score 99.07 | 794.256s | failed_checks</title></circle>
+<circle cx="578.6" cy="54.6" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | csharp-sql-cache-refactor iter 2 | score 99.07 | 1141.766s | failed_checks</title></circle>
+<circle cx="612.3" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | csharp-sql-cache-refactor iter 3 | score 100.0 | 1838.706s | solved</title></circle>
+<circle cx="581.8" cy="540.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1194.949s | failed_checks</title></circle>
+<circle cx="628.9" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 2324.503s | integrity_violation</title></circle>
+<circle cx="556.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | csharp-sql-cache-refactor iter 1 | score 100.0 | 836.662s | solved</title></circle>
+<circle cx="591.0" cy="540.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1361.996s | failed_checks</title></circle>
+<circle cx="640.9" cy="540.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 2754.039s | failed_checks</title></circle>
+<circle cx="661.1" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | kotlin-policy-refactor iter 3 | score 0.0 | 3667.398s | integrity_violation</title></circle>
+<circle cx="459.5" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | arch-kotlin-policy-spec iter 1 | score 100.0 | 211.733s | solved</title></circle>
+<circle cx="497.4" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | doc-kotlin-policy-guide iter 1 | score 100.0 | 361.987s | solved</title></circle>
+<circle cx="501.8" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | jmh-hotpath-optimize iter 1 | score 100.0 | 385.514s | solved</title></circle>
+<circle cx="332.1" cy="131.7" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | lean-proof-invariants iter 1 | score 83.33 | 34.196s | failed_checks</title></circle>
+<circle cx="497.0" cy="131.7" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | lean-proof-invariants iter 2 | score 83.33 | 360.215s | failed_checks</title></circle>
+<circle cx="514.8" cy="131.7" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | lean-proof-invariants iter 3 | score 83.33 | 463.415s | failed_checks</title></circle>
+<circle cx="504.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | ocaml-effects-scheduler iter 1 | score 100.0 | 398.58s | solved</title></circle>
+<circle cx="217.0" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | approval-build-no-gate iter 1 | score 100.0 | 5.923s | solved</title></circle>
+<circle cx="366.7" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | approval-build-unhinted iter 1 | score 100.0 | 56.335s | solved</title></circle>
+<circle cx="330.4" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | qmsum-ami-es2004a iter 1 | score 100.0 | 33.335s | solved</title></circle>
+<circle cx="358.0" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | qmsum-ami-es2004c iter 1 | score 100.0 | 49.696s | solved</title></circle>
+<circle cx="338.5" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | qmsum-ami-es2011a iter 1 | score 100.0 | 37.5s | solved</title></circle>
+<circle cx="342.5" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | qmsum-ami-es2011d iter 1 | score 100.0 | 39.757s | solved</title></circle>
+<circle cx="326.6" cy="111.2" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | wb-multi-000 iter 1 | score 87.5 | 31.563s | failed_checks</title></circle>
+<circle cx="293.1" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | wb-multi-080 iter 1 | score 100.0 | 19.275s | solved</title></circle>
+<circle cx="256.3" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | wb-pm-000 iter 1 | score 100.0 | 11.063s | solved</title></circle>
+<circle cx="300.1" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | wb-pm-060 iter 1 | score 100.0 | 21.393s | solved</title></circle>
+<circle cx="376.0" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | cpp-circular-buffer iter 1 | score 100.0 | 64.357s | solved</title></circle>
+<circle cx="359.4" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | cpp-knapsack iter 1 | score 100.0 | 50.734s | solved</title></circle>
+<circle cx="352.4" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | go-forth iter 1 | score 100.0 | 45.86s | solved</title></circle>
+<circle cx="441.2" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | go-poker iter 1 | score 100.0 | 163.193s | solved</title></circle>
+<circle cx="285.3" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | python-dominoes iter 1 | score 100.0 | 17.156s | solved</title></circle>
+<circle cx="500.5" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | python-pov iter 1 | score 100.0 | 378.55s | solved</title></circle>
+<circle cx="475.0" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | rust-forth iter 1 | score 100.0 | 263.639s | solved</title></circle>
+<circle cx="366.6" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | rust-macros iter 1 | score 100.0 | 56.305s | solved</title></circle>
+<circle cx="557.0" cy="62.3" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | csharp-sql-cache-refactor iter 1 | score 97.49 | 842.018s | failed_checks</title></circle>
+<circle cx="600.2" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | csharp-sql-cache-refactor iter 2 | score 100.0 | 1549.666s | solved</title></circle>
+<circle cx="534.5" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | kotlin-policy-refactor iter 1 | score 0.0 | 612.811s | failed_checks</title></circle>
+<circle cx="607.5" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | kotlin-policy-refactor iter 2 | score 0.0 | 1719.009s | failed_checks</title></circle>
+<circle cx="633.5" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | kotlin-policy-refactor iter 3 | score 0.0 | 2480.224s | failed_checks</title></circle>
+<circle cx="570.6" cy="74.6" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | csharp-sql-cache-refactor iter 1 | score 94.97 | 1020.978s | failed_checks</title></circle>
+<circle cx="643.4" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>glm5.3-flash | csharp-sql-cache-refactor iter 2 | score 0.0 | 2855.166s | non_convergence</title></circle>
+<circle cx="668.0" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>glm5.3-flash | csharp-sql-cache-refactor iter 3 | score 0.0 | 4040.389s | integrity_violation</title></circle>
+<circle cx="559.5" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | kotlin-policy-refactor iter 1 | score 0.0 | 872.21s | failed_checks</title></circle>
+<circle cx="595.1" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | kotlin-policy-refactor iter 2 | score 0.0 | 1442.227s | failed_checks</title></circle>
+<circle cx="618.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>glm5.3-flash | kotlin-policy-refactor iter 3 | score 0.0 | 2017.495s | integrity_violation</title></circle>
+<circle cx="395.0" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | arch-kotlin-policy-spec iter 1 | score 100.0 | 84.529s | solved</title></circle>
+<circle cx="468.0" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | doc-kotlin-policy-guide iter 1 | score 100.0 | 238.748s | solved</title></circle>
+<circle cx="323.3" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | jmh-hotpath-optimize iter 1 | score 100.0 | 30.083s | solved</title></circle>
+<circle cx="351.2" cy="131.7" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | lean-proof-invariants iter 1 | score 83.33 | 45.057s | failed_checks</title></circle>
+<circle cx="477.7" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | lean-proof-invariants iter 2 | score 100.0 | 273.997s | solved</title></circle>
+<circle cx="422.2" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>glm5.3-flash | ocaml-effects-scheduler iter 1 | score 100.0 | 124.547s | solved</title></circle>
+<circle cx="179.7" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | approval-build-no-gate iter 1 | score 100.0 | 3.09s | solved</title></circle>
+<circle cx="423.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | approval-build-unhinted iter 1 | score 100.0 | 127.01s | solved</title></circle>
+<circle cx="287.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | qmsum-ami-es2004a iter 1 | score 100.0 | 17.666s | solved</title></circle>
+<circle cx="386.3" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | qmsum-ami-es2004c iter 1 | score 100.0 | 74.593s | solved</title></circle>
+<circle cx="369.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | qmsum-ami-es2011a iter 1 | score 100.0 | 58.385s | solved</title></circle>
+<circle cx="313.9" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | qmsum-ami-es2011d iter 1 | score 100.0 | 26.221s | solved</title></circle>
+<circle cx="353.4" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | wb-multi-000 iter 1 | score 100.0 | 46.495s | solved</title></circle>
+<circle cx="363.0" cy="111.2" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | wb-multi-080 iter 1 | score 87.5 | 53.441s | failed_checks</title></circle>
+<circle cx="283.5" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | wb-pm-000 iter 1 | score 100.0 | 16.702s | solved</title></circle>
+<circle cx="373.5" cy="376.7" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | wb-pm-060 iter 1 | score 33.33 | 62.17s | failed_checks</title></circle>
+<circle cx="322.0" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | cpp-circular-buffer iter 1 | score 0.0 | 29.503s | failed_checks</title></circle>
+<circle cx="388.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | cpp-circular-buffer iter 2 | score 100.0 | 76.697s | solved</title></circle>
+<circle cx="291.4" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | cpp-knapsack iter 1 | score 0.0 | 18.797s | failed_checks</title></circle>
+<circle cx="403.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | cpp-knapsack iter 2 | score 100.0 | 95.52s | solved</title></circle>
+<circle cx="333.3" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | go-forth iter 1 | score 100.0 | 34.801s | solved</title></circle>
+<circle cx="346.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | go-poker iter 1 | score 100.0 | 42.308s | solved</title></circle>
+<circle cx="255.7" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | python-dominoes iter 1 | score 100.0 | 10.962s | solved</title></circle>
+<circle cx="351.7" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | python-pov iter 1 | score 100.0 | 45.418s | solved</title></circle>
+<circle cx="357.5" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | rust-forth iter 1 | score 100.0 | 49.382s | solved</title></circle>
+<circle cx="355.3" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | rust-macros iter 1 | score 100.0 | 47.787s | solved</title></circle>
+<circle cx="551.0" cy="57.8" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 1 | score 98.41 | 773.503s | failed_checks</title></circle>
+<circle cx="599.3" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 2 | score 100.0 | 1531.249s | solved</title></circle>
+<circle cx="610.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>Qwen4-35B-A3B | kotlin-policy-refactor iter 1 | score 0.0 | 1785.276s | integrity_violation</title></circle>
+<circle cx="443.9" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 1 | score 0.0 | 169.524s | failed_checks</title></circle>
+<circle cx="601.1" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 2 | score 100.0 | 1570.773s | solved</title></circle>
+<circle cx="611.6" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>Qwen4-35B-A3B | kotlin-policy-refactor iter 1 | score 0.0 | 1822.333s | non_convergence</title></circle>
+<circle cx="649.0" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>Qwen4-35B-A3B | kotlin-policy-refactor iter 2 | score 0.0 | 3088.34s | integrity_violation</title></circle>
+<circle cx="466.3" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | arch-kotlin-policy-spec iter 1 | score 100.0 | 233.194s | solved</title></circle>
+<circle cx="296.5" cy="344.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | doc-kotlin-policy-guide iter 1 | score 40.0 | 20.274s | failed_checks</title></circle>
+<circle cx="611.1" cy="50.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | jmh-hotpath-optimize iter 1 | score 100.0 | 1807.778s | non_convergence</title></circle>
+<circle cx="613.5" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | jmh-hotpath-optimize iter 2 | score 100.0 | 1870.101s | solved</title></circle>
+<circle cx="340.2" cy="131.7" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | lean-proof-invariants iter 1 | score 83.33 | 38.439s | failed_checks</title></circle>
+<circle cx="574.9" cy="131.7" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | lean-proof-invariants iter 2 | score 83.33 | 1084.41s | failed_checks</title></circle>
+<circle cx="578.1" cy="131.7" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | lean-proof-invariants iter 3 | score 83.33 | 1134.446s | failed_checks</title></circle>
+<circle cx="539.0" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | ocaml-effects-scheduler iter 1 | score 100.0 | 652.816s | solved</title></circle>
+<circle cx="234.9" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | approval-build-no-gate iter 1 | score 100.0 | 7.918s | solved</title></circle>
+<circle cx="531.7" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | approval-build-unhinted iter 1 | score 100.0 | 588.687s | solved</title></circle>
+<circle cx="427.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | qmsum-ami-es2004a iter 1 | score 100.0 | 133.857s | solved</title></circle>
+<circle cx="403.7" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | qmsum-ami-es2004c iter 1 | score 100.0 | 95.653s | solved</title></circle>
+<circle cx="410.4" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | qmsum-ami-es2011a iter 1 | score 100.0 | 105.289s | solved</title></circle>
+<circle cx="427.0" cy="148.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | qmsum-ami-es2011d iter 1 | score 80.0 | 133.323s | failed_checks</title></circle>
+<circle cx="400.7" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | wb-multi-000 iter 1 | score 100.0 | 91.691s | solved</title></circle>
+<circle cx="465.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | wb-multi-080 iter 1 | score 100.0 | 230.933s | solved</title></circle>
+<circle cx="276.9" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | wb-pm-000 iter 1 | score 100.0 | 15.133s | solved</title></circle>
+<circle cx="423.2" cy="376.7" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | wb-pm-060 iter 1 | score 33.33 | 126.415s | failed_checks</title></circle>
+<circle cx="397.2" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | cpp-circular-buffer iter 1 | score 0.0 | 87.199s | failed_checks</title></circle>
+<circle cx="544.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | cpp-circular-buffer iter 2 | score 100.0 | 702.482s | solved</title></circle>
+<circle cx="392.7" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | cpp-knapsack iter 1 | score 100.0 | 81.795s | solved</title></circle>
+<circle cx="490.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | go-forth iter 1 | score 100.0 | 329.17s | solved</title></circle>
+<circle cx="451.7" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | go-poker iter 1 | score 100.0 | 189.472s | solved</title></circle>
+<circle cx="375.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | python-dominoes iter 1 | score 100.0 | 64.042s | solved</title></circle>
+<circle cx="459.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | python-pov iter 1 | score 100.0 | 212.604s | solved</title></circle>
+<circle cx="532.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | rust-forth iter 1 | score 100.0 | 592.785s | solved</title></circle>
+<circle cx="370.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | rust-macros iter 1 | score 100.0 | 59.776s | solved</title></circle>
+<circle cx="611.8" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 1 | score 0.0 | 1826.492s | non_convergence</title></circle>
+<circle cx="660.9" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 2 | score 0.0 | 3656.595s | non_convergence</title></circle>
+<circle cx="675.8" cy="57.8" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 3 | score 98.41 | 4512.726s | failed_checks</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | kotlin-policy-refactor iter 1 | score 0.0 | 1817.909s | non_convergence</title></circle>
+<circle cx="660.6" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | kotlin-policy-refactor iter 2 | score 0.0 | 3639.783s | non_convergence</title></circle>
+<circle cx="689.3" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>Qwen4-35B-A3B | kotlin-policy-refactor iter 3 | score 0.0 | 5462.606s | non_convergence</title></circle>
+<circle cx="611.9" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 1 | score 0.0 | 1828.872s | non_convergence</title></circle>
+<circle cx="661.0" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 2 | score 0.0 | 3662.21s | non_convergence</title></circle>
+<circle cx="689.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>Qwen4-35B-A3B | csharp-sql-cache-refactor iter 3 | score 0.0 | 5494.53s | non_convergence</title></circle>
+<circle cx="611.7" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | kotlin-policy-refactor iter 1 | score 0.0 | 1823.429s | non_convergence</title></circle>
+<circle cx="660.7" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | kotlin-policy-refactor iter 2 | score 0.0 | 3645.483s | non_convergence</title></circle>
+<circle cx="689.4" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | kotlin-policy-refactor iter 3 | score 0.0 | 5464.893s | non_convergence</title></circle>
+<circle cx="570.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | arch-kotlin-policy-spec iter 1 | score 100.0 | 1020.194s | solved</title></circle>
+<circle cx="582.1" cy="344.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | doc-kotlin-policy-guide iter 1 | score 40.0 | 1200.436s | non_convergence</title></circle>
+<circle cx="541.3" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | jmh-hotpath-optimize iter 1 | score 100.0 | 673.759s | solved</title></circle>
+<circle cx="473.7" cy="213.3" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | lean-proof-invariants iter 1 | score 66.67 | 258.995s | failed_checks</title></circle>
+<circle cx="535.9" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | lean-proof-invariants iter 2 | score 100.0 | 624.929s | solved</title></circle>
+<circle cx="546.1" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>Qwen4-35B-A3B | ocaml-effects-scheduler iter 1 | score 100.0 | 721.355s | solved</title></circle>
+<circle cx="245.5" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | approval-build-no-gate iter 1 | score 100.0 | 9.352s | solved</title></circle>
+<circle cx="456.8" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | approval-build-unhinted iter 1 | score 100.0 | 203.589s | solved</title></circle>
+<circle cx="353.5" cy="148.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | qmsum-ami-es2004a iter 1 | score 80.0 | 46.616s | failed_checks</title></circle>
+<circle cx="375.7" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | qmsum-ami-es2004c iter 1 | score 100.0 | 64.114s | solved</title></circle>
+<circle cx="365.9" cy="148.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | qmsum-ami-es2011a iter 1 | score 80.0 | 55.675s | failed_checks</title></circle>
+<circle cx="385.8" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | qmsum-ami-es2011d iter 1 | score 100.0 | 74.092s | solved</title></circle>
+<circle cx="412.1" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | wb-multi-000 iter 1 | score 100.0 | 107.869s | solved</title></circle>
+<circle cx="358.8" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | wb-multi-080 iter 1 | score 100.0 | 50.29s | solved</title></circle>
+<circle cx="305.4" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | wb-pm-000 iter 1 | score 100.0 | 23.144s | solved</title></circle>
+<circle cx="347.6" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | wb-pm-060 iter 1 | score 100.0 | 42.803s | solved</title></circle>
+<circle cx="398.9" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | cpp-circular-buffer iter 1 | score 100.0 | 89.357s | solved</title></circle>
+<circle cx="372.7" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | cpp-knapsack iter 1 | score 100.0 | 61.419s | solved</title></circle>
+<circle cx="422.1" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | go-forth iter 1 | score 100.0 | 124.393s | solved</title></circle>
+<circle cx="378.6" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | go-poker iter 1 | score 100.0 | 66.84s | solved</title></circle>
+<circle cx="386.6" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | python-dominoes iter 1 | score 100.0 | 74.914s | solved</title></circle>
+<circle cx="387.4" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | python-pov iter 1 | score 100.0 | 75.806s | solved</title></circle>
+<circle cx="431.0" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | rust-forth iter 1 | score 100.0 | 141.272s | solved</title></circle>
+<circle cx="351.8" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | rust-macros iter 1 | score 100.0 | 45.437s | solved</title></circle>
+<circle cx="546.3" cy="212.7" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | csharp-sql-cache-refactor iter 1 | score 66.8 | 723.856s | failed_checks</title></circle>
+<circle cx="585.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>gemma4-31b-m562-tp2 | csharp-sql-cache-refactor iter 2 | score 0.0 | 1253.441s | integrity_violation</title></circle>
+<circle cx="496.1" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 355.667s | failed_checks</title></circle>
+<circle cx="526.3" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 545.622s | failed_checks</title></circle>
+<circle cx="540.5" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>gemma4-31b-m562-tp2 | kotlin-policy-refactor iter 3 | score 0.0 | 666.379s | integrity_violation</title></circle>
+<circle cx="526.3" cy="203.5" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | csharp-sql-cache-refactor iter 1 | score 68.68 | 545.591s | failed_checks</title></circle>
+<circle cx="563.9" cy="203.5" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | csharp-sql-cache-refactor iter 2 | score 68.68 | 928.706s | failed_checks</title></circle>
+<circle cx="582.4" cy="192.6" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | csharp-sql-cache-refactor iter 3 | score 70.9 | 1204.795s | failed_checks</title></circle>
+<circle cx="493.5" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 342.733s | failed_checks</title></circle>
+<circle cx="518.4" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 487.864s | failed_checks</title></circle>
+<circle cx="538.5" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>gemma4-31b-m562-tp2 | kotlin-policy-refactor iter 3 | score 0.0 | 647.945s | integrity_violation</title></circle>
+<circle cx="413.0" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | arch-kotlin-policy-spec iter 1 | score 100.0 | 109.256s | solved</title></circle>
+<circle cx="407.5" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | doc-kotlin-policy-guide iter 1 | score 100.0 | 101.103s | solved</title></circle>
+<circle cx="398.7" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | jmh-hotpath-optimize iter 1 | score 100.0 | 89.128s | solved</title></circle>
+<circle cx="460.8" cy="131.7" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | lean-proof-invariants iter 1 | score 83.33 | 215.724s | failed_checks</title></circle>
+<circle cx="489.6" cy="131.7" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | lean-proof-invariants iter 2 | score 83.33 | 324.292s | failed_checks</title></circle>
+<circle cx="507.4" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>gemma4-31b-m562-tp2 | lean-proof-invariants iter 3 | score 100.0 | 417.203s | solved</title></circle>
+<circle cx="438.7" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>gemma4-31b-m562-tp2 | ocaml-effects-scheduler iter 1 | score 0.0 | 157.445s | integrity_violation</title></circle>
+<circle cx="214.7" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | approval-build-no-gate iter 1 | score 100.0 | 5.701s | solved</title></circle>
+<circle cx="485.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>deepseek-v4.1-flash | approval-build-unhinted iter 1 | score 0.0 | 304.63s | integrity_violation</title></circle>
+<circle cx="390.6" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | qmsum-ami-es2004a iter 1 | score 100.0 | 79.335s | solved</title></circle>
+<circle cx="380.0" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | qmsum-ami-es2004c iter 1 | score 100.0 | 68.15s | solved</title></circle>
+<circle cx="324.5" cy="148.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | qmsum-ami-es2011a iter 1 | score 80.0 | 30.603s | failed_checks</title></circle>
+<circle cx="406.4" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | qmsum-ami-es2011d iter 1 | score 100.0 | 99.468s | solved</title></circle>
+<circle cx="408.9" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | wb-multi-000 iter 1 | score 100.0 | 103.017s | solved</title></circle>
+<circle cx="370.2" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | wb-multi-080 iter 1 | score 100.0 | 59.245s | solved</title></circle>
+<circle cx="277.4" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | wb-pm-000 iter 1 | score 100.0 | 15.243s | solved</title></circle>
+<circle cx="372.7" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | wb-pm-060 iter 1 | score 100.0 | 61.397s | solved</title></circle>
+<circle cx="388.3" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | cpp-circular-buffer iter 1 | score 100.0 | 76.775s | solved</title></circle>
+<circle cx="356.9" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | cpp-knapsack iter 1 | score 100.0 | 48.903s | solved</title></circle>
+<circle cx="362.0" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | go-forth iter 1 | score 100.0 | 52.673s | solved</title></circle>
+<circle cx="398.9" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | go-poker iter 1 | score 100.0 | 89.339s | solved</title></circle>
+<circle cx="296.9" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | python-dominoes iter 1 | score 100.0 | 20.404s | solved</title></circle>
+<circle cx="298.2" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | python-pov iter 1 | score 100.0 | 20.794s | solved</title></circle>
+<circle cx="400.1" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | rust-forth iter 1 | score 100.0 | 90.909s | solved</title></circle>
+<circle cx="320.6" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | rust-macros iter 1 | score 100.0 | 28.915s | solved</title></circle>
+<circle cx="585.7" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | csharp-sql-cache-refactor iter 1 | score 100.0 | 1263.697s | solved</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | kotlin-policy-refactor iter 1 | score 0.0 | 1818.09s | non_convergence</title></circle>
+<circle cx="652.9" cy="540.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | kotlin-policy-refactor iter 2 | score 0.0 | 3264.741s | failed_checks</title></circle>
+<circle cx="684.2" cy="540.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | kotlin-policy-refactor iter 3 | score 0.0 | 5083.426s | non_convergence</title></circle>
+<circle cx="591.0" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | csharp-sql-cache-refactor iter 1 | score 100.0 | 1362.132s | solved</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | kotlin-policy-refactor iter 1 | score 0.0 | 1818.029s | non_convergence</title></circle>
+<circle cx="660.6" cy="540.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | kotlin-policy-refactor iter 2 | score 0.0 | 3637.604s | non_convergence</title></circle>
+<circle cx="689.3" cy="540.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | kotlin-policy-refactor iter 3 | score 0.0 | 5457.383s | non_convergence</title></circle>
+<circle cx="571.6" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | arch-kotlin-policy-spec iter 1 | score 100.0 | 1035.456s | solved</title></circle>
+<circle cx="539.6" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | doc-kotlin-policy-guide iter 1 | score 100.0 | 657.887s | solved</title></circle>
+<circle cx="467.9" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | jmh-hotpath-optimize iter 1 | score 100.0 | 238.473s | solved</title></circle>
+<circle cx="346.5" cy="131.7" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | lean-proof-invariants iter 1 | score 83.33 | 42.137s | failed_checks</title></circle>
+<circle cx="475.1" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | lean-proof-invariants iter 2 | score 100.0 | 263.955s | solved</title></circle>
+<circle cx="538.2" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>deepseek-v4.1-flash | ocaml-effects-scheduler iter 1 | score 100.0 | 645.756s | solved</title></circle>
+<circle cx="211.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | approval-build-no-gate iter 1 | score 100.0 | 5.415s | solved</title></circle>
+<circle cx="412.4" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | approval-build-unhinted iter 1 | score 100.0 | 108.399s | solved</title></circle>
+<circle cx="320.2" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | qmsum-ami-es2004a iter 1 | score 100.0 | 28.727s | solved</title></circle>
+<circle cx="363.7" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | qmsum-ami-es2004c iter 1 | score 100.0 | 53.959s | solved</title></circle>
+<circle cx="340.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | qmsum-ami-es2011a iter 1 | score 100.0 | 38.651s | solved</title></circle>
+<circle cx="350.0" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | qmsum-ami-es2011d iter 1 | score 100.0 | 44.292s | solved</title></circle>
+<circle cx="354.7" cy="111.2" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | wb-multi-000 iter 1 | score 87.5 | 47.417s | failed_checks</title></circle>
+<circle cx="415.9" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | wb-multi-080 iter 1 | score 100.0 | 113.921s | solved</title></circle>
+<circle cx="291.3" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | wb-pm-000 iter 1 | score 100.0 | 18.77s | solved</title></circle>
+<circle cx="335.3" cy="376.7" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | wb-pm-060 iter 1 | score 33.33 | 35.824s | failed_checks</title></circle>
+<circle cx="328.2" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | cpp-circular-buffer iter 1 | score 0.0 | 32.282s | failed_checks</title></circle>
+<circle cx="412.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | cpp-circular-buffer iter 2 | score 100.0 | 108.619s | solved</title></circle>
+<circle cx="358.0" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | cpp-knapsack iter 1 | score 0.0 | 49.696s | failed_checks</title></circle>
+<circle cx="417.6" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | cpp-knapsack iter 2 | score 0.0 | 116.74s | failed_checks</title></circle>
+<circle cx="469.3" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | cpp-knapsack iter 3 | score 100.0 | 243.258s | solved</title></circle>
+<circle cx="350.9" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | go-forth iter 1 | score 100.0 | 44.879s | solved</title></circle>
+<circle cx="353.7" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | go-poker iter 1 | score 100.0 | 46.717s | solved</title></circle>
+<circle cx="327.5" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | python-dominoes iter 1 | score 100.0 | 31.956s | solved</title></circle>
+<circle cx="388.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | python-pov iter 1 | score 100.0 | 77.176s | solved</title></circle>
+<circle cx="379.1" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | rust-forth iter 1 | score 100.0 | 67.295s | solved</title></circle>
+<circle cx="334.7" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | rust-macros iter 1 | score 100.0 | 35.485s | solved</title></circle>
+<circle cx="612.1" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>ernie-5.5-flash-tp4 | csharp-sql-cache-refactor iter 1 | score 0.0 | 1834.647s | non_convergence</title></circle>
+<circle cx="649.7" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>ernie-5.5-flash-tp4 | csharp-sql-cache-refactor iter 2 | score 0.0 | 3118.858s | integrity_violation</title></circle>
+<circle cx="572.3" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | kotlin-policy-refactor iter 1 | score 0.0 | 1044.959s | failed_checks</title></circle>
+<circle cx="642.5" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | kotlin-policy-refactor iter 2 | score 0.0 | 2817.244s | failed_checks</title></circle>
+<circle cx="677.4" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | kotlin-policy-refactor iter 3 | score 0.0 | 4617.142s | failed_checks</title></circle>
+<circle cx="604.4" cy="57.8" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | csharp-sql-cache-refactor iter 1 | score 98.41 | 1645.444s | failed_checks</title></circle>
+<circle cx="619.8" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | csharp-sql-cache-refactor iter 2 | score 100.0 | 2044.321s | solved</title></circle>
+<circle cx="583.8" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | kotlin-policy-refactor iter 1 | score 0.0 | 1230.45s | failed_checks</title></circle>
+<circle cx="641.8" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | kotlin-policy-refactor iter 2 | score 0.0 | 2789.437s | failed_checks</title></circle>
+<circle cx="673.5" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | kotlin-policy-refactor iter 3 | score 0.0 | 4368.708s | failed_checks</title></circle>
+<circle cx="485.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | arch-kotlin-policy-spec iter 1 | score 100.0 | 306.607s | solved</title></circle>
+<circle cx="480.1" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | doc-kotlin-policy-guide iter 1 | score 100.0 | 283.568s | solved</title></circle>
+<circle cx="437.4" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | jmh-hotpath-optimize iter 1 | score 100.0 | 154.746s | solved</title></circle>
+<circle cx="326.5" cy="131.7" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | lean-proof-invariants iter 1 | score 83.33 | 31.484s | failed_checks</title></circle>
+<circle cx="411.3" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | lean-proof-invariants iter 2 | score 100.0 | 106.731s | solved</title></circle>
+<circle cx="482.7" cy="213.3" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | ocaml-effects-scheduler iter 1 | score 66.67 | 294.043s | failed_checks</title></circle>
+<circle cx="550.2" cy="213.3" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | ocaml-effects-scheduler iter 2 | score 66.67 | 764.27s | failed_checks</title></circle>
+<circle cx="583.3" cy="213.3" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>ernie-5.5-flash-tp4 | ocaml-effects-scheduler iter 3 | score 66.67 | 1221.223s | failed_checks</title></circle>
+<circle cx="274.7" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | approval-build-no-gate iter 1 | score 100.0 | 14.634s | solved</title></circle>
+<circle cx="414.0" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | approval-build-unhinted iter 1 | score 100.0 | 110.878s | solved</title></circle>
+<circle cx="375.7" cy="148.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | qmsum-ami-es2004a iter 1 | score 80.0 | 64.13s | failed_checks</title></circle>
+<circle cx="430.3" cy="148.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | qmsum-ami-es2004c iter 1 | score 80.0 | 139.878s | failed_checks</title></circle>
+<circle cx="394.8" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | qmsum-ami-es2011a iter 1 | score 100.0 | 84.253s | solved</title></circle>
+<circle cx="402.7" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | qmsum-ami-es2011d iter 1 | score 100.0 | 94.339s | solved</title></circle>
+<circle cx="407.9" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | wb-multi-000 iter 1 | score 100.0 | 101.55s | solved</title></circle>
+<circle cx="416.8" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | wb-multi-080 iter 1 | score 100.0 | 115.347s | solved</title></circle>
+<circle cx="303.8" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | wb-pm-000 iter 1 | score 100.0 | 22.602s | solved</title></circle>
+<circle cx="316.7" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | wb-pm-060 iter 1 | score 100.0 | 27.298s | solved</title></circle>
+<circle cx="370.4" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | cpp-circular-buffer iter 1 | score 100.0 | 59.457s | solved</title></circle>
+<circle cx="353.6" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | cpp-knapsack iter 1 | score 0.0 | 46.668s | failed_checks</title></circle>
+<circle cx="415.0" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | cpp-knapsack iter 2 | score 100.0 | 112.408s | solved</title></circle>
+<circle cx="392.4" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | go-forth iter 1 | score 100.0 | 81.418s | solved</title></circle>
+<circle cx="406.8" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | go-poker iter 1 | score 100.0 | 100.083s | solved</title></circle>
+<circle cx="310.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | python-dominoes iter 1 | score 100.0 | 24.954s | solved</title></circle>
+<circle cx="434.2" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | python-pov iter 1 | score 100.0 | 147.848s | solved</title></circle>
+<circle cx="445.2" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | rust-forth iter 1 | score 100.0 | 172.838s | solved</title></circle>
+<circle cx="368.3" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | rust-macros iter 1 | score 100.0 | 57.641s | solved</title></circle>
+<circle cx="612.0" cy="105.8" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | csharp-sql-cache-refactor iter 1 | score 88.62 | 1832.228s | non_convergence</title></circle>
+<circle cx="661.2" cy="54.6" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | csharp-sql-cache-refactor iter 2 | score 99.07 | 3672.037s | non_convergence</title></circle>
+<circle cx="686.5" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | csharp-sql-cache-refactor iter 3 | score 100.0 | 5248.63s | solved</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | kotlin-policy-refactor iter 1 | score 0.0 | 1819.013s | non_convergence</title></circle>
+<circle cx="660.6" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | kotlin-policy-refactor iter 2 | score 0.0 | 3641.982s | non_convergence</title></circle>
+<circle cx="689.3" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | kotlin-policy-refactor iter 3 | score 0.0 | 5458.881s | non_convergence</title></circle>
+<circle cx="612.1" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-27b | csharp-sql-cache-refactor iter 1 | score 0.0 | 1833.448s | non_convergence</title></circle>
+<circle cx="661.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-27b | csharp-sql-cache-refactor iter 2 | score 0.0 | 3668.958s | non_convergence</title></circle>
+<circle cx="690.0" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-27b | csharp-sql-cache-refactor iter 3 | score 0.0 | 5513.697s | non_convergence</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-27b | kotlin-policy-refactor iter 1 | score 0.0 | 1818.473s | non_convergence</title></circle>
+<circle cx="660.6" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-27b | kotlin-policy-refactor iter 2 | score 0.0 | 3638.896s | non_convergence</title></circle>
+<circle cx="689.3" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-27b | kotlin-policy-refactor iter 3 | score 0.0 | 5462.3s | non_convergence</title></circle>
+<circle cx="517.0" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | arch-kotlin-policy-spec iter 1 | score 100.0 | 477.789s | solved</title></circle>
+<circle cx="547.8" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | doc-kotlin-policy-guide iter 1 | score 100.0 | 739.232s | solved</title></circle>
+<circle cx="611.1" cy="50.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | jmh-hotpath-optimize iter 1 | score 100.0 | 1808.478s | non_convergence</title></circle>
+<circle cx="612.4" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | jmh-hotpath-optimize iter 2 | score 100.0 | 1843.239s | solved</title></circle>
+<circle cx="481.9" cy="131.7" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | lean-proof-invariants iter 1 | score 83.33 | 290.697s | failed_checks</title></circle>
+<circle cx="543.5" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | lean-proof-invariants iter 2 | score 100.0 | 695.716s | solved</title></circle>
+<circle cx="602.6" cy="213.3" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>qwen3.8-27b | ocaml-effects-scheduler iter 1 | score 66.67 | 1603.794s | failed_checks</title></circle>
+<circle cx="656.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-27b | ocaml-effects-scheduler iter 2 | score 0.0 | 3419.888s | integrity_violation</title></circle>
+<circle cx="217.8" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | approval-build-no-gate iter 1 | score 100.0 | 6.006s | solved</title></circle>
+<circle cx="498.5" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-flash-next-1m | approval-build-unhinted iter 1 | score 0.0 | 367.735s | integrity_violation</title></circle>
+<circle cx="315.4" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | qmsum-ami-es2004a iter 1 | score 100.0 | 26.804s | solved</title></circle>
+<circle cx="361.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | qmsum-ami-es2004c iter 1 | score 100.0 | 52.129s | solved</title></circle>
+<circle cx="274.2" cy="148.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | qmsum-ami-es2011a iter 1 | score 80.0 | 14.521s | failed_checks</title></circle>
+<circle cx="341.5" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | qmsum-ami-es2011d iter 1 | score 100.0 | 39.146s | solved</title></circle>
+<circle cx="359.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | wb-multi-000 iter 1 | score 100.0 | 51.092s | solved</title></circle>
+<circle cx="344.3" cy="111.2" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | wb-multi-080 iter 1 | score 87.5 | 40.781s | failed_checks</title></circle>
+<circle cx="209.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | wb-pm-000 iter 1 | score 100.0 | 5.194s | solved</title></circle>
+<circle cx="281.3" cy="50.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | wb-pm-060 iter 1 | score 100.0 | 16.176s | failed_checks</title></circle>
+<circle cx="319.6" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | cpp-circular-buffer iter 1 | score 0.0 | 28.473s | failed_checks</title></circle>
+<circle cx="401.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | cpp-circular-buffer iter 2 | score 100.0 | 92.953s | solved</title></circle>
+<circle cx="554.6" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | cpp-knapsack iter 1 | score 0.0 | 813.588s | failed_checks</title></circle>
+<circle cx="559.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | cpp-knapsack iter 2 | score 100.0 | 874.719s | solved</title></circle>
+<circle cx="361.6" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | go-forth iter 1 | score 100.0 | 52.372s | solved</title></circle>
+<circle cx="341.2" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | go-poker iter 1 | score 100.0 | 38.996s | solved</title></circle>
+<circle cx="312.8" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | python-dominoes iter 1 | score 100.0 | 25.77s | solved</title></circle>
+<circle cx="285.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | python-pov iter 1 | score 100.0 | 17.156s | solved</title></circle>
+<circle cx="381.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | rust-forth iter 1 | score 100.0 | 69.88s | solved</title></circle>
+<circle cx="318.4" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | rust-macros iter 1 | score 100.0 | 27.983s | solved</title></circle>
+<circle cx="566.0" cy="57.8" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | csharp-sql-cache-refactor iter 1 | score 98.41 | 956.429s | failed_checks</title></circle>
+<circle cx="594.8" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | csharp-sql-cache-refactor iter 2 | score 100.0 | 1435.996s | solved</title></circle>
+<circle cx="593.8" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | kotlin-policy-refactor iter 1 | score 0.0 | 1416.33s | failed_checks</title></circle>
+<circle cx="640.5" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-flash-next-1m | kotlin-policy-refactor iter 2 | score 0.0 | 2740.132s | integrity_violation</title></circle>
+<circle cx="564.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-flash-next-1m | csharp-sql-cache-refactor iter 1 | score 0.0 | 940.013s | integrity_violation</title></circle>
+<circle cx="569.3" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | kotlin-policy-refactor iter 1 | score 0.0 | 1001.456s | failed_checks</title></circle>
+<circle cx="642.6" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | kotlin-policy-refactor iter 2 | score 0.0 | 2823.487s | non_convergence</title></circle>
+<circle cx="670.4" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-flash-next-1m | kotlin-policy-refactor iter 3 | score 0.0 | 4177.606s | integrity_violation</title></circle>
+<circle cx="397.0" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | arch-kotlin-policy-spec iter 1 | score 100.0 | 87.033s | solved</title></circle>
+<circle cx="428.0" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | doc-kotlin-policy-guide iter 1 | score 100.0 | 135.314s | solved</title></circle>
+<circle cx="432.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | jmh-hotpath-optimize iter 1 | score 100.0 | 143.785s | solved</title></circle>
+<circle cx="406.3" cy="213.3" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | lean-proof-invariants iter 1 | score 66.67 | 99.328s | failed_checks</title></circle>
+<circle cx="478.8" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | lean-proof-invariants iter 2 | score 0.0 | 278.454s | failed_checks</title></circle>
+<circle cx="485.9" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>qwen3.8-flash-next-1m | lean-proof-invariants iter 3 | score 0.0 | 307.561s | failed_checks</title></circle>
+<circle cx="461.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-flash-next-1m | ocaml-effects-scheduler iter 1 | score 0.0 | 218.594s | integrity_violation</title></circle>
+<circle cx="215.1" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | approval-build-no-gate iter 1 | score 100.0 | 5.742s | solved</title></circle>
+<circle cx="497.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-flash-next-uncensored | approval-build-unhinted iter 1 | score 0.0 | 361.067s | integrity_violation</title></circle>
+<circle cx="298.1" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | qmsum-ami-es2004a iter 1 | score 100.0 | 20.777s | solved</title></circle>
+<circle cx="341.4" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | qmsum-ami-es2004c iter 1 | score 100.0 | 39.105s | solved</title></circle>
+<circle cx="312.6" cy="148.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | qmsum-ami-es2011a iter 1 | score 80.0 | 25.695s | failed_checks</title></circle>
+<circle cx="320.3" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | qmsum-ami-es2011d iter 1 | score 100.0 | 28.761s | solved</title></circle>
+<circle cx="313.3" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | wb-multi-000 iter 1 | score 100.0 | 25.971s | solved</title></circle>
+<circle cx="342.7" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | wb-multi-080 iter 1 | score 100.0 | 39.878s | solved</title></circle>
+<circle cx="256.2" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | wb-pm-000 iter 1 | score 100.0 | 11.051s | solved</title></circle>
+<circle cx="257.6" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | wb-pm-060 iter 1 | score 100.0 | 11.285s | solved</title></circle>
+<circle cx="339.7" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | cpp-circular-buffer iter 1 | score 0.0 | 38.146s | failed_checks</title></circle>
+<circle cx="407.8" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | cpp-circular-buffer iter 2 | score 100.0 | 101.465s | solved</title></circle>
+<circle cx="324.1" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | cpp-knapsack iter 1 | score 0.0 | 30.424s | failed_checks</title></circle>
+<circle cx="388.4" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | cpp-knapsack iter 2 | score 0.0 | 76.87s | failed_checks</title></circle>
+<circle cx="451.4" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | cpp-knapsack iter 3 | score 100.0 | 188.617s | solved</title></circle>
+<circle cx="374.6" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | go-forth iter 1 | score 100.0 | 63.136s | solved</title></circle>
+<circle cx="326.6" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | go-poker iter 1 | score 100.0 | 31.551s | solved</title></circle>
+<circle cx="285.2" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | python-dominoes iter 1 | score 100.0 | 17.136s | solved</title></circle>
+<circle cx="298.1" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | python-pov iter 1 | score 100.0 | 20.776s | solved</title></circle>
+<circle cx="359.1" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | rust-forth iter 1 | score 100.0 | 50.508s | solved</title></circle>
+<circle cx="317.3" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | rust-macros iter 1 | score 100.0 | 27.537s | solved</title></circle>
+<circle cx="564.8" cy="57.8" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | csharp-sql-cache-refactor iter 1 | score 98.41 | 939.699s | failed_checks</title></circle>
+<circle cx="596.0" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | csharp-sql-cache-refactor iter 2 | score 100.0 | 1461.981s | solved</title></circle>
+<circle cx="587.4" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | kotlin-policy-refactor iter 1 | score 0.0 | 1293.102s | failed_checks</title></circle>
+<circle cx="626.1" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | kotlin-policy-refactor iter 2 | score 0.0 | 2234.643s | failed_checks</title></circle>
+<circle cx="634.8" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | kotlin-policy-refactor iter 3 | score 0.0 | 2528.0s | failed_checks</title></circle>
+<circle cx="534.9" cy="59.1" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | csharp-sql-cache-refactor iter 1 | score 98.15 | 615.706s | failed_checks</title></circle>
+<circle cx="618.5" cy="54.6" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | csharp-sql-cache-refactor iter 2 | score 99.07 | 2006.896s | failed_checks</title></circle>
+<circle cx="642.7" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | csharp-sql-cache-refactor iter 3 | score 100.0 | 2827.02s | solved</title></circle>
+<circle cx="544.6" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-flash-next-uncensored | kotlin-policy-refactor iter 1 | score 0.0 | 706.706s | integrity_violation</title></circle>
+<circle cx="415.7" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | arch-kotlin-policy-spec iter 1 | score 100.0 | 113.604s | solved</title></circle>
+<circle cx="449.1" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | doc-kotlin-policy-guide iter 1 | score 100.0 | 182.598s | solved</title></circle>
+<circle cx="490.5" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | jmh-hotpath-optimize iter 1 | score 100.0 | 328.623s | solved</title></circle>
+<circle cx="378.9" cy="131.7" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | lean-proof-invariants iter 1 | score 83.33 | 67.168s | failed_checks</title></circle>
+<circle cx="435.5" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>qwen3.8-flash-next-uncensored | lean-proof-invariants iter 2 | score 100.0 | 150.499s | solved</title></circle>
+<circle cx="459.3" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>qwen3.8-flash-next-uncensored | ocaml-effects-scheduler iter 1 | score 0.0 | 211.034s | integrity_violation</title></circle>
+<circle cx="211.6" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | approval-build-no-gate iter 1 | score 100.0 | 5.415s | solved</title></circle>
+<circle cx="516.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>swift1.5-flash-next | approval-build-unhinted iter 1 | score 0.0 | 476.827s | integrity_violation</title></circle>
+<circle cx="330.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | qmsum-ami-es2004a iter 1 | score 100.0 | 33.307s | solved</title></circle>
+<circle cx="370.5" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | qmsum-ami-es2004c iter 1 | score 100.0 | 59.48s | solved</title></circle>
+<circle cx="323.9" cy="148.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | qmsum-ami-es2011a iter 1 | score 80.0 | 30.331s | failed_checks</title></circle>
+<circle cx="375.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | qmsum-ami-es2011d iter 1 | score 100.0 | 63.79s | solved</title></circle>
+<circle cx="323.9" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | wb-multi-000 iter 1 | score 100.0 | 30.344s | solved</title></circle>
+<circle cx="334.7" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | wb-multi-080 iter 1 | score 100.0 | 35.509s | solved</title></circle>
+<circle cx="286.0" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | wb-pm-000 iter 1 | score 100.0 | 17.354s | solved</title></circle>
+<circle cx="348.1" cy="50.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | wb-pm-060 iter 1 | score 100.0 | 43.128s | failed_checks</title></circle>
+<circle cx="353.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | cpp-circular-buffer iter 1 | score 100.0 | 46.453s | solved</title></circle>
+<circle cx="354.6" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | cpp-knapsack iter 1 | score 100.0 | 47.358s | solved</title></circle>
+<circle cx="332.2" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | go-forth iter 1 | score 100.0 | 34.213s | solved</title></circle>
+<circle cx="362.8" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | go-poker iter 1 | score 100.0 | 53.294s | solved</title></circle>
+<circle cx="272.4" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | python-dominoes iter 1 | score 100.0 | 14.129s | solved</title></circle>
+<circle cx="280.0" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | python-pov iter 1 | score 100.0 | 15.863s | solved</title></circle>
+<circle cx="381.1" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | rust-forth iter 1 | score 100.0 | 69.311s | solved</title></circle>
+<circle cx="328.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | rust-macros iter 1 | score 100.0 | 32.333s | solved</title></circle>
+<circle cx="583.6" cy="57.8" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | csharp-sql-cache-refactor iter 1 | score 98.41 | 1226.486s | failed_checks</title></circle>
+<circle cx="633.2" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | csharp-sql-cache-refactor iter 2 | score 100.0 | 2471.255s | solved</title></circle>
+<circle cx="589.0" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | kotlin-policy-refactor iter 1 | score 0.0 | 1323.615s | failed_checks</title></circle>
+<circle cx="649.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>swift1.5-flash-next | kotlin-policy-refactor iter 2 | score 0.0 | 3099.225s | integrity_violation</title></circle>
+<circle cx="570.2" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | csharp-sql-cache-refactor iter 1 | score 100.0 | 1013.984s | solved</title></circle>
+<circle cx="611.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>swift1.5-flash-next | kotlin-policy-refactor iter 1 | score 0.0 | 1825.938s | non_convergence</title></circle>
+<circle cx="649.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>swift1.5-flash-next | kotlin-policy-refactor iter 2 | score 0.0 | 3123.349s | integrity_violation</title></circle>
+<circle cx="437.7" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | arch-kotlin-policy-spec iter 1 | score 100.0 | 155.369s | solved</title></circle>
+<circle cx="472.5" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | doc-kotlin-policy-guide iter 1 | score 100.0 | 254.458s | solved</title></circle>
+<circle cx="603.2" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | jmh-hotpath-optimize iter 1 | score 100.0 | 1617.014s | solved</title></circle>
+<circle cx="388.5" cy="131.7" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | lean-proof-invariants iter 1 | score 83.33 | 77.067s | failed_checks</title></circle>
+<circle cx="424.8" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>swift1.5-flash-next | lean-proof-invariants iter 2 | score 100.0 | 129.224s | solved</title></circle>
+<circle cx="515.3" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>swift1.5-flash-next | ocaml-effects-scheduler iter 1 | score 0.0 | 466.956s | integrity_violation</title></circle>
+<circle cx="199.8" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | approval-build-no-gate iter 1 | score 100.0 | 4.433s | solved</title></circle>
+<circle cx="445.0" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | approval-build-unhinted iter 1 | score 0.0 | 172.249s | integrity_violation</title></circle>
+<circle cx="367.6" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | qmsum-ami-es2004a iter 1 | score 100.0 | 57.045s | solved</title></circle>
+<circle cx="393.9" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | qmsum-ami-es2004c iter 1 | score 100.0 | 83.256s | solved</title></circle>
+<circle cx="376.6" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | qmsum-ami-es2011a iter 1 | score 100.0 | 64.937s | solved</title></circle>
+<circle cx="407.7" cy="148.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | qmsum-ami-es2011d iter 1 | score 80.0 | 101.262s | failed_checks</title></circle>
+<circle cx="368.1" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | wb-multi-000 iter 1 | score 100.0 | 57.459s | solved</title></circle>
+<circle cx="345.7" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | wb-multi-080 iter 1 | score 100.0 | 41.626s | solved</title></circle>
+<circle cx="284.0" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | wb-pm-000 iter 1 | score 100.0 | 16.843s | solved</title></circle>
+<circle cx="310.0" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | wb-pm-060 iter 1 | score 100.0 | 24.756s | solved</title></circle>
+<circle cx="368.3" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | cpp-circular-buffer iter 1 | score 0.0 | 57.654s | failed_checks</title></circle>
+<circle cx="442.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | cpp-circular-buffer iter 2 | score 100.0 | 165.788s | solved</title></circle>
+<circle cx="359.5" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | cpp-knapsack iter 1 | score 0.0 | 50.774s | failed_checks</title></circle>
+<circle cx="420.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | cpp-knapsack iter 2 | score 100.0 | 121.335s | solved</title></circle>
+<circle cx="420.7" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | go-forth iter 1 | score 100.0 | 121.931s | solved</title></circle>
+<circle cx="366.9" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | go-poker iter 1 | score 100.0 | 56.476s | solved</title></circle>
+<circle cx="355.1" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | python-dominoes iter 1 | score 100.0 | 47.707s | solved</title></circle>
+<circle cx="298.5" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | python-pov iter 1 | score 100.0 | 20.888s | solved</title></circle>
+<circle cx="444.7" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | rust-forth iter 1 | score 100.0 | 171.442s | solved</title></circle>
+<circle cx="382.2" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | rust-macros iter 1 | score 100.0 | 70.364s | solved</title></circle>
+<circle cx="575.1" cy="54.6" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | csharp-sql-cache-refactor iter 1 | score 99.07 | 1086.643s | failed_checks</title></circle>
+<circle cx="607.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | csharp-sql-cache-refactor iter 2 | score 100.0 | 1714.352s | solved</title></circle>
+<circle cx="588.5" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | kotlin-policy-refactor iter 1 | score 0.0 | 1315.016s | failed_checks</title></circle>
+<circle cx="625.3" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | kotlin-policy-refactor iter 2 | score 0.0 | 2209.565s | failed_checks</title></circle>
+<circle cx="654.5" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | kotlin-policy-refactor iter 3 | score 0.0 | 3338.835s | failed_checks</title></circle>
+<circle cx="569.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | csharp-sql-cache-refactor iter 1 | score 100.0 | 1001.591s | solved</title></circle>
+<circle cx="597.3" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | kotlin-policy-refactor iter 1 | score 0.0 | 1489.03s | failed_checks</title></circle>
+<circle cx="641.3" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | kotlin-policy-refactor iter 2 | score 0.0 | 2772.648s | failed_checks</title></circle>
+<circle cx="677.1" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | kotlin-policy-refactor iter 3 | score 0.0 | 4592.392s | non_convergence</title></circle>
+<circle cx="454.2" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | arch-kotlin-policy-spec iter 1 | score 100.0 | 196.279s | solved</title></circle>
+<circle cx="484.4" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | doc-kotlin-policy-guide iter 1 | score 100.0 | 301.428s | solved</title></circle>
+<circle cx="476.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | jmh-hotpath-optimize iter 1 | score 100.0 | 268.589s | solved</title></circle>
+<circle cx="349.8" cy="131.7" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | lean-proof-invariants iter 1 | score 83.33 | 44.157s | failed_checks</title></circle>
+<circle cx="454.0" cy="131.7" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | lean-proof-invariants iter 2 | score 83.33 | 195.746s | failed_checks</title></circle>
+<circle cx="532.6" cy="131.7" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | lean-proof-invariants iter 3 | score 83.33 | 596.364s | failed_checks</title></circle>
+<circle cx="511.6" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>glimmer-gsq-rco-iq3_xxs | ocaml-effects-scheduler iter 1 | score 100.0 | 442.721s | solved</title></circle>
+<circle cx="193.9" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | approval-build-no-gate iter 1 | score 100.0 | 3.999s | solved</title></circle>
+<circle cx="338.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | approval-build-unhinted iter 1 | score 100.0 | 37.345s | solved</title></circle>
+<circle cx="292.1" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | qmsum-ami-es2004a iter 1 | score 100.0 | 19.002s | solved</title></circle>
+<circle cx="291.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | qmsum-ami-es2004c iter 1 | score 100.0 | 18.91s | solved</title></circle>
+<circle cx="269.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | qmsum-ami-es2011a iter 1 | score 100.0 | 13.472s | solved</title></circle>
+<circle cx="300.7" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | qmsum-ami-es2011d iter 1 | score 100.0 | 21.582s | solved</title></circle>
+<circle cx="280.1" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | wb-multi-000 iter 1 | score 100.0 | 15.868s | solved</title></circle>
+<circle cx="292.3" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | wb-multi-080 iter 1 | score 100.0 | 19.046s | solved</title></circle>
+<circle cx="223.1" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | wb-pm-000 iter 1 | score 100.0 | 6.55s | solved</title></circle>
+<circle cx="292.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | wb-pm-060 iter 1 | score 100.0 | 19.126s | solved</title></circle>
+<circle cx="346.9" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | cpp-circular-buffer iter 1 | score 100.0 | 42.337s | solved</title></circle>
+<circle cx="355.0" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | cpp-knapsack iter 1 | score 100.0 | 47.64s | solved</title></circle>
+<circle cx="318.3" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | go-forth iter 1 | score 100.0 | 27.964s | solved</title></circle>
+<circle cx="297.1" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | go-poker iter 1 | score 100.0 | 20.455s | solved</title></circle>
+<circle cx="298.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | python-dominoes iter 1 | score 100.0 | 20.992s | solved</title></circle>
+<circle cx="282.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | python-pov iter 1 | score 100.0 | 16.377s | solved</title></circle>
+<circle cx="355.4" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | rust-forth iter 1 | score 100.0 | 47.888s | solved</title></circle>
+<circle cx="289.5" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | rust-macros iter 1 | score 100.0 | 18.275s | solved</title></circle>
+<circle cx="526.9" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | csharp-sql-cache-refactor iter 1 | score 100.0 | 550.178s | solved</title></circle>
+<circle cx="578.0" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | kotlin-policy-refactor iter 1 | score 0.0 | 1133.176s | failed_checks</title></circle>
+<circle cx="645.9" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | kotlin-policy-refactor iter 2 | score 0.0 | 2959.043s | non_convergence</title></circle>
+<circle cx="661.4" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>nemochonk-nano-95b-a7b | kotlin-policy-refactor iter 3 | score 0.0 | 3683.046s | integrity_violation</title></circle>
+<circle cx="530.1" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | csharp-sql-cache-refactor iter 1 | score 100.0 | 575.624s | solved</title></circle>
+<circle cx="610.0" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | kotlin-policy-refactor iter 1 | score 0.0 | 1779.789s | failed_checks</title></circle>
+<circle cx="643.1" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | kotlin-policy-refactor iter 2 | score 0.0 | 2840.627s | failed_checks</title></circle>
+<circle cx="665.7" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | kotlin-policy-refactor iter 3 | score 0.0 | 3912.288s | failed_checks</title></circle>
+<circle cx="410.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | arch-kotlin-policy-spec iter 1 | score 100.0 | 105.906s | solved</title></circle>
+<circle cx="495.5" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | doc-kotlin-policy-guide iter 1 | score 100.0 | 352.445s | solved</title></circle>
+<circle cx="303.1" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | jmh-hotpath-optimize iter 1 | score 100.0 | 22.359s | solved</title></circle>
+<circle cx="294.6" cy="131.7" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | lean-proof-invariants iter 1 | score 83.33 | 19.709s | failed_checks</title></circle>
+<circle cx="327.8" cy="131.7" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | lean-proof-invariants iter 2 | score 83.33 | 32.099s | failed_checks</title></circle>
+<circle cx="356.9" cy="131.7" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | lean-proof-invariants iter 3 | score 83.33 | 48.94s | failed_checks</title></circle>
+<circle cx="422.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>nemochonk-nano-95b-a7b | ocaml-effects-scheduler iter 1 | score 100.0 | 125.677s | solved</title></circle>
+<circle cx="190.6" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | approval-build-no-gate iter 1 | score 100.0 | 3.769s | solved</title></circle>
+<circle cx="355.6" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | approval-build-unhinted iter 1 | score 100.0 | 48.002s | solved</title></circle>
+<circle cx="283.3" cy="148.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | qmsum-ami-es2004a iter 1 | score 80.0 | 16.652s | failed_checks</title></circle>
+<circle cx="310.8" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | qmsum-ami-es2004c iter 1 | score 100.0 | 25.029s | solved</title></circle>
+<circle cx="305.1" cy="148.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | qmsum-ami-es2011a iter 1 | score 80.0 | 23.02s | failed_checks</title></circle>
+<circle cx="307.4" cy="148.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | qmsum-ami-es2011d iter 1 | score 80.0 | 23.815s | failed_checks</title></circle>
+<circle cx="284.5" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | wb-multi-000 iter 1 | score 100.0 | 16.954s | solved</title></circle>
+<circle cx="291.5" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | wb-multi-080 iter 1 | score 100.0 | 18.821s | solved</title></circle>
+<circle cx="269.7" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | wb-pm-000 iter 1 | score 100.0 | 13.567s | solved</title></circle>
+<circle cx="307.0" cy="50.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | wb-pm-060 iter 1 | score 100.0 | 23.665s | failed_checks</title></circle>
+<circle cx="343.4" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | cpp-circular-buffer iter 1 | score 100.0 | 40.24s | solved</title></circle>
+<circle cx="345.4" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | cpp-knapsack iter 1 | score 100.0 | 41.47s | solved</title></circle>
+<circle cx="323.3" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | go-forth iter 1 | score 100.0 | 30.058s | solved</title></circle>
+<circle cx="303.2" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | go-poker iter 1 | score 100.0 | 22.389s | solved</title></circle>
+<circle cx="256.7" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | python-dominoes iter 1 | score 100.0 | 11.137s | solved</title></circle>
+<circle cx="255.5" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | python-pov iter 1 | score 100.0 | 10.922s | solved</title></circle>
+<circle cx="358.5" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | rust-forth iter 1 | score 100.0 | 50.059s | solved</title></circle>
+<circle cx="262.0" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | rust-macros iter 1 | score 100.0 | 12.066s | solved</title></circle>
+<circle cx="532.8" cy="62.3" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | csharp-sql-cache-refactor iter 1 | score 97.49 | 598.022s | failed_checks</title></circle>
+<circle cx="580.1" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | csharp-sql-cache-refactor iter 2 | score 100.0 | 1166.914s | solved</title></circle>
+<circle cx="611.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | kotlin-policy-refactor iter 1 | score 0.0 | 1827.507s | non_convergence</title></circle>
+<circle cx="652.5" cy="540.0" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | kotlin-policy-refactor iter 2 | score 0.0 | 3248.385s | failed_checks</title></circle>
+<circle cx="684.1" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | kotlin-policy-refactor iter 3 | score 0.0 | 5071.432s | non_convergence</title></circle>
+<circle cx="587.7" cy="54.6" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | csharp-sql-cache-refactor iter 1 | score 99.07 | 1299.586s | failed_checks</title></circle>
+<circle cx="597.4" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | csharp-sql-cache-refactor iter 2 | score 100.0 | 1491.034s | solved</title></circle>
+<circle cx="611.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | kotlin-policy-refactor iter 1 | score 0.0 | 1826.177s | non_convergence</title></circle>
+<circle cx="660.7" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | kotlin-policy-refactor iter 2 | score 0.0 | 3646.142s | non_convergence</title></circle>
+<circle cx="679.5" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | kotlin-policy-refactor iter 3 | score 0.0 | 4756.409s | integrity_violation</title></circle>
+<circle cx="469.3" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | arch-kotlin-policy-spec iter 1 | score 100.0 | 243.359s | solved</title></circle>
+<circle cx="548.9" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | doc-kotlin-policy-guide iter 1 | score 100.0 | 750.506s | solved</title></circle>
+<circle cx="337.3" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | jmh-hotpath-optimize iter 1 | score 100.0 | 36.849s | solved</title></circle>
+<circle cx="300.5" cy="131.7" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | lean-proof-invariants iter 1 | score 83.33 | 21.515s | failed_checks</title></circle>
+<circle cx="354.2" cy="131.7" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | lean-proof-invariants iter 2 | score 83.33 | 47.092s | failed_checks</title></circle>
+<circle cx="371.5" cy="131.7" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | lean-proof-invariants iter 3 | score 83.33 | 60.41s | failed_checks</title></circle>
+<circle cx="485.4" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>nemochonk-nano-95b-a7b-uncensored | ocaml-effects-scheduler iter 1 | score 100.0 | 305.818s | solved</title></circle>
+<circle cx="246.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | approval-build-no-gate iter 1 | score 100.0 | 9.547s | solved</title></circle>
+<circle cx="520.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4-flash-iqr-tp2 | approval-build-unhinted iter 1 | score 0.0 | 499.972s | integrity_violation</title></circle>
+<circle cx="421.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | qmsum-ami-es2004a iter 1 | score 100.0 | 123.518s | solved</title></circle>
+<circle cx="429.0" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | qmsum-ami-es2004c iter 1 | score 100.0 | 137.257s | solved</title></circle>
+<circle cx="410.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | qmsum-ami-es2011a iter 1 | score 100.0 | 105.58s | solved</title></circle>
+<circle cx="416.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | qmsum-ami-es2011d iter 1 | score 100.0 | 114.4s | solved</title></circle>
+<circle cx="392.2" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | wb-multi-000 iter 1 | score 100.0 | 81.251s | solved</title></circle>
+<circle cx="366.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | wb-multi-080 iter 1 | score 100.0 | 56.254s | solved</title></circle>
+<circle cx="337.0" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | wb-pm-000 iter 1 | score 100.0 | 36.706s | solved</title></circle>
+<circle cx="367.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | wb-pm-060 iter 1 | score 100.0 | 57.283s | solved</title></circle>
+<circle cx="412.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | cpp-circular-buffer iter 1 | score 100.0 | 108.65s | solved</title></circle>
+<circle cx="411.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | cpp-knapsack iter 1 | score 100.0 | 107.135s | solved</title></circle>
+<circle cx="434.5" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | go-forth iter 1 | score 100.0 | 148.381s | solved</title></circle>
+<circle cx="403.9" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | go-poker iter 1 | score 100.0 | 95.993s | solved</title></circle>
+<circle cx="369.4" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | python-dominoes iter 1 | score 100.0 | 58.554s | solved</title></circle>
+<circle cx="370.8" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | python-pov iter 1 | score 100.0 | 59.73s | solved</title></circle>
+<circle cx="455.6" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | rust-forth iter 1 | score 100.0 | 200.158s | solved</title></circle>
+<circle cx="372.9" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | rust-macros iter 1 | score 100.0 | 61.585s | solved</title></circle>
+<circle cx="582.1" cy="54.6" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | csharp-sql-cache-refactor iter 1 | score 99.07 | 1199.642s | failed_checks</title></circle>
+<circle cx="624.1" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | csharp-sql-cache-refactor iter 2 | score 100.0 | 2174.63s | solved</title></circle>
+<circle cx="611.6" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1821.664s | non_convergence</title></circle>
+<circle cx="660.6" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 3640.493s | non_convergence</title></circle>
+<circle cx="680.0" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | kotlin-policy-refactor iter 3 | score 0.0 | 4789.498s | failed_checks</title></circle>
+<circle cx="581.1" cy="54.6" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | csharp-sql-cache-refactor iter 1 | score 99.07 | 1184.023s | failed_checks</title></circle>
+<circle cx="647.3" cy="54.6" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | csharp-sql-cache-refactor iter 2 | score 99.07 | 3016.15s | non_convergence</title></circle>
+<circle cx="667.4" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | csharp-sql-cache-refactor iter 3 | score 100.0 | 4005.757s | solved</title></circle>
+<circle cx="611.6" cy="540.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1821.197s | non_convergence</title></circle>
+<circle cx="656.6" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4-flash-iqr-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 3439.282s | integrity_violation</title></circle>
+<circle cx="485.0" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | arch-kotlin-policy-spec iter 1 | score 100.0 | 304.061s | solved</title></circle>
+<circle cx="549.3" cy="148.0" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | doc-kotlin-policy-guide iter 1 | score 80.0 | 755.49s | failed_checks</title></circle>
+<circle cx="542.3" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | jmh-hotpath-optimize iter 1 | score 100.0 | 683.482s | solved</title></circle>
+<circle cx="388.9" cy="131.7" r="5" fill="#ffffff" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | lean-proof-invariants iter 1 | score 83.33 | 77.422s | failed_checks</title></circle>
+<circle cx="484.0" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | lean-proof-invariants iter 2 | score 100.0 | 299.495s | solved</title></circle>
+<circle cx="517.5" cy="50.0" r="5" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"><title>hy4-flash-iqr-tp2 | ocaml-effects-scheduler iter 1 | score 100.0 | 481.62s | solved</title></circle>
+<circle cx="209.9" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | approval-build-no-gate iter 1 | score 100.0 | 5.265s | solved</title></circle>
+<circle cx="495.4" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4-flash-iqr | approval-build-unhinted iter 1 | score 0.0 | 352.155s | integrity_violation</title></circle>
+<circle cx="415.9" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | qmsum-ami-es2004a iter 1 | score 100.0 | 113.891s | solved</title></circle>
+<circle cx="431.4" cy="148.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | qmsum-ami-es2004c iter 1 | score 80.0 | 142.092s | failed_checks</title></circle>
+<circle cx="405.7" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | qmsum-ami-es2011a iter 1 | score 100.0 | 98.428s | solved</title></circle>
+<circle cx="408.0" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | qmsum-ami-es2011d iter 1 | score 100.0 | 101.827s | solved</title></circle>
+<circle cx="354.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | wb-multi-000 iter 1 | score 100.0 | 47.082s | solved</title></circle>
+<circle cx="361.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | wb-multi-080 iter 1 | score 100.0 | 52.384s | solved</title></circle>
+<circle cx="325.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | wb-pm-000 iter 1 | score 100.0 | 31.11s | solved</title></circle>
+<circle cx="364.0" cy="50.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | wb-pm-060 iter 1 | score 100.0 | 54.195s | failed_checks</title></circle>
+<circle cx="405.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | cpp-circular-buffer iter 1 | score 100.0 | 98.315s | solved</title></circle>
+<circle cx="386.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | cpp-knapsack iter 1 | score 100.0 | 74.932s | solved</title></circle>
+<circle cx="397.4" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | go-forth iter 1 | score 100.0 | 87.461s | solved</title></circle>
+<circle cx="400.7" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | go-poker iter 1 | score 100.0 | 91.641s | solved</title></circle>
+<circle cx="329.8" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | python-dominoes iter 1 | score 100.0 | 33.062s | solved</title></circle>
+<circle cx="401.4" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | python-pov iter 1 | score 100.0 | 92.645s | solved</title></circle>
+<circle cx="445.8" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | rust-forth iter 1 | score 100.0 | 174.262s | solved</title></circle>
+<circle cx="340.0" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | rust-macros iter 1 | score 100.0 | 38.35s | solved</title></circle>
+<circle cx="558.5" cy="54.6" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | csharp-sql-cache-refactor iter 1 | score 99.07 | 859.896s | failed_checks</title></circle>
+<circle cx="612.3" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | csharp-sql-cache-refactor iter 2 | score 100.0 | 1839.725s | solved</title></circle>
+<circle cx="611.6" cy="540.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | kotlin-policy-refactor iter 1 | score 0.0 | 1821.987s | non_convergence</title></circle>
+<circle cx="654.4" cy="540.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | kotlin-policy-refactor iter 2 | score 0.0 | 3334.549s | failed_checks</title></circle>
+<circle cx="685.3" cy="540.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | kotlin-policy-refactor iter 3 | score 0.0 | 5156.023s | non_convergence</title></circle>
+<circle cx="552.9" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | csharp-sql-cache-refactor iter 1 | score 100.0 | 794.064s | solved</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4-flash-iqr | kotlin-policy-refactor iter 1 | score 0.0 | 1819.016s | non_convergence</title></circle>
+<circle cx="645.4" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4-flash-iqr | kotlin-policy-refactor iter 2 | score 0.0 | 2937.236s | integrity_violation</title></circle>
+<circle cx="451.4" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | arch-kotlin-policy-spec iter 1 | score 100.0 | 188.601s | solved</title></circle>
+<circle cx="518.3" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | doc-kotlin-policy-guide iter 1 | score 100.0 | 486.633s | solved</title></circle>
+<circle cx="492.8" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | jmh-hotpath-optimize iter 1 | score 100.0 | 339.382s | solved</title></circle>
+<circle cx="361.1" cy="131.7" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | lean-proof-invariants iter 1 | score 83.33 | 51.967s | failed_checks</title></circle>
+<circle cx="566.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | lean-proof-invariants iter 2 | score 100.0 | 958.674s | solved</title></circle>
+<circle cx="514.7" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>hy4-flash-iqr | ocaml-effects-scheduler iter 1 | score 100.0 | 462.459s | solved</title></circle>
+<circle cx="210.8" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | approval-build-no-gate iter 1 | score 100.0 | 5.347s | solved</title></circle>
+<circle cx="504.6" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4.1-flash-int4 | approval-build-unhinted iter 1 | score 0.0 | 401.195s | integrity_violation</title></circle>
+<circle cx="368.2" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | qmsum-ami-es2004a iter 1 | score 100.0 | 57.559s | solved</title></circle>
+<circle cx="381.2" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | qmsum-ami-es2004c iter 1 | score 100.0 | 69.425s | solved</title></circle>
+<circle cx="342.3" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | qmsum-ami-es2011a iter 1 | score 100.0 | 39.636s | solved</title></circle>
+<circle cx="369.4" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | qmsum-ami-es2011d iter 1 | score 100.0 | 58.612s | solved</title></circle>
+<circle cx="298.5" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | wb-multi-000 iter 1 | score 100.0 | 20.882s | solved</title></circle>
+<circle cx="305.3" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | wb-multi-080 iter 1 | score 100.0 | 23.08s | solved</title></circle>
+<circle cx="275.2" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | wb-pm-000 iter 1 | score 100.0 | 14.752s | solved</title></circle>
+<circle cx="319.3" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | wb-pm-060 iter 1 | score 100.0 | 28.35s | solved</title></circle>
+<circle cx="398.4" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | cpp-circular-buffer iter 1 | score 100.0 | 88.758s | solved</title></circle>
+<circle cx="380.4" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | cpp-knapsack iter 1 | score 100.0 | 68.55s | solved</title></circle>
+<circle cx="366.1" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | go-forth iter 1 | score 100.0 | 55.835s | solved</title></circle>
+<circle cx="335.6" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | go-poker iter 1 | score 100.0 | 35.967s | solved</title></circle>
+<circle cx="320.8" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | python-dominoes iter 1 | score 100.0 | 28.998s | solved</title></circle>
+<circle cx="383.7" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | python-pov iter 1 | score 100.0 | 71.898s | solved</title></circle>
+<circle cx="417.3" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | rust-forth iter 1 | score 100.0 | 116.204s | solved</title></circle>
+<circle cx="329.8" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | rust-macros iter 1 | score 100.0 | 33.035s | solved</title></circle>
+<circle cx="540.6" cy="54.6" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | csharp-sql-cache-refactor iter 1 | score 99.07 | 667.467s | failed_checks</title></circle>
+<circle cx="606.3" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | csharp-sql-cache-refactor iter 2 | score 100.0 | 1689.511s | solved</title></circle>
+<circle cx="609.6" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4.1-flash-int4 | kotlin-policy-refactor iter 1 | score 0.0 | 1771.087s | integrity_violation</title></circle>
+<circle cx="514.5" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | csharp-sql-cache-refactor iter 1 | score 100.0 | 461.768s | solved</title></circle>
+<circle cx="592.6" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4.1-flash-int4 | kotlin-policy-refactor iter 1 | score 0.0 | 1392.759s | integrity_violation</title></circle>
+<circle cx="472.6" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | arch-kotlin-policy-spec iter 1 | score 100.0 | 255.057s | solved</title></circle>
+<circle cx="493.9" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | doc-kotlin-policy-guide iter 1 | score 100.0 | 344.492s | solved</title></circle>
+<circle cx="471.9" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | jmh-hotpath-optimize iter 1 | score 100.0 | 252.475s | solved</title></circle>
+<circle cx="401.7" cy="131.7" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | lean-proof-invariants iter 1 | score 83.33 | 93.05s | failed_checks</title></circle>
+<circle cx="436.1" cy="131.7" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | lean-proof-invariants iter 2 | score 83.33 | 151.777s | failed_checks</title></circle>
+<circle cx="462.8" cy="131.7" r="5" fill="#ffffff" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | lean-proof-invariants iter 3 | score 83.33 | 221.954s | failed_checks</title></circle>
+<circle cx="463.7" cy="50.0" r="5" fill="#d62728" stroke="#d62728" stroke-width="2"><title>hy4.1-flash-int4 | ocaml-effects-scheduler iter 1 | score 100.0 | 224.758s | solved</title></circle>
+<circle cx="238.3" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | approval-build-no-gate iter 1 | score 100.0 | 8.355s | solved</title></circle>
+<circle cx="456.0" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4.1-flash-int4-tp2 | approval-build-unhinted iter 1 | score 0.0 | 201.373s | integrity_violation</title></circle>
+<circle cx="388.8" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | qmsum-ami-es2004a iter 1 | score 100.0 | 77.319s | solved</title></circle>
+<circle cx="421.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | qmsum-ami-es2004c iter 1 | score 100.0 | 123.59s | solved</title></circle>
+<circle cx="366.7" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | qmsum-ami-es2011a iter 1 | score 100.0 | 56.347s | solved</title></circle>
+<circle cx="424.7" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | qmsum-ami-es2011d iter 1 | score 100.0 | 129.101s | solved</title></circle>
+<circle cx="343.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | wb-multi-000 iter 1 | score 100.0 | 40.376s | solved</title></circle>
+<circle cx="337.0" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | wb-multi-080 iter 1 | score 100.0 | 36.717s | solved</title></circle>
+<circle cx="302.9" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | wb-pm-000 iter 1 | score 100.0 | 22.298s | solved</title></circle>
+<circle cx="361.8" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | wb-pm-060 iter 1 | score 100.0 | 52.477s | solved</title></circle>
+<circle cx="402.8" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | cpp-circular-buffer iter 1 | score 100.0 | 94.475s | solved</title></circle>
+<circle cx="433.4" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | cpp-knapsack iter 1 | score 100.0 | 146.204s | solved</title></circle>
+<circle cx="416.1" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | go-forth iter 1 | score 100.0 | 114.21s | solved</title></circle>
+<circle cx="391.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | go-poker iter 1 | score 100.0 | 80.46s | solved</title></circle>
+<circle cx="363.4" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | python-dominoes iter 1 | score 100.0 | 53.73s | solved</title></circle>
+<circle cx="395.2" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | python-pov iter 1 | score 100.0 | 84.824s | solved</title></circle>
+<circle cx="567.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | rust-forth iter 1 | score 100.0 | 977.784s | solved</title></circle>
+<circle cx="345.0" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | rust-macros iter 1 | score 100.0 | 41.229s | solved</title></circle>
+<circle cx="564.1" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | csharp-sql-cache-refactor iter 1 | score 100.0 | 930.637s | solved</title></circle>
+<circle cx="611.4" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1817.425s | non_convergence</title></circle>
+<circle cx="660.6" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 3639.871s | non_convergence</title></circle>
+<circle cx="689.3" cy="540.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | kotlin-policy-refactor iter 3 | score 0.0 | 5460.587s | non_convergence</title></circle>
+<circle cx="550.0" cy="57.8" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | csharp-sql-cache-refactor iter 1 | score 98.41 | 762.375s | failed_checks</title></circle>
+<circle cx="583.4" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | csharp-sql-cache-refactor iter 2 | score 100.0 | 1223.04s | solved</title></circle>
+<circle cx="611.4" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4.1-flash-int4-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1817.459s | non_convergence</title></circle>
+<circle cx="659.4" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>hy4.1-flash-int4-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 3577.28s | integrity_violation</title></circle>
+<circle cx="471.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | arch-kotlin-policy-spec iter 1 | score 100.0 | 251.297s | solved</title></circle>
+<circle cx="539.0" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | doc-kotlin-policy-guide iter 1 | score 100.0 | 652.28s | solved</title></circle>
+<circle cx="611.1" cy="50.0" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | jmh-hotpath-optimize iter 1 | score 100.0 | 1808.649s | non_convergence</title></circle>
+<circle cx="615.6" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | jmh-hotpath-optimize iter 2 | score 100.0 | 1926.909s | solved</title></circle>
+<circle cx="327.6" cy="131.7" r="5" fill="#ffffff" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | lean-proof-invariants iter 1 | score 83.33 | 31.996s | failed_checks</title></circle>
+<circle cx="416.2" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | lean-proof-invariants iter 2 | score 100.0 | 114.386s | solved</title></circle>
+<circle cx="489.3" cy="50.0" r="5" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"><title>hy4.1-flash-int4-tp2 | ocaml-effects-scheduler iter 1 | score 100.0 | 322.831s | solved</title></circle>
+<circle cx="192.6" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | approval-build-no-gate iter 1 | score 100.0 | 3.906s | solved</title></circle>
+<circle cx="370.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | approval-build-unhinted iter 1 | score 100.0 | 59.676s | solved</title></circle>
+<circle cx="325.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | qmsum-ami-es2004a iter 1 | score 100.0 | 30.963s | solved</title></circle>
+<circle cx="378.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | qmsum-ami-es2004c iter 1 | score 100.0 | 66.509s | solved</title></circle>
+<circle cx="345.8" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | qmsum-ami-es2011a iter 1 | score 100.0 | 41.69s | solved</title></circle>
+<circle cx="372.2" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | qmsum-ami-es2011d iter 1 | score 100.0 | 61.017s | solved</title></circle>
+<circle cx="327.5" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | wb-multi-000 iter 1 | score 100.0 | 31.96s | solved</title></circle>
+<circle cx="321.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | wb-multi-080 iter 1 | score 100.0 | 29.452s | solved</title></circle>
+<circle cx="251.6" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | wb-pm-000 iter 1 | score 100.0 | 10.29s | solved</title></circle>
+<circle cx="341.3" cy="50.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | wb-pm-060 iter 1 | score 100.0 | 39.07s | failed_checks</title></circle>
+<circle cx="358.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | cpp-circular-buffer iter 1 | score 100.0 | 49.91s | solved</title></circle>
+<circle cx="348.5" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | cpp-knapsack iter 1 | score 100.0 | 43.365s | solved</title></circle>
+<circle cx="381.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | go-forth iter 1 | score 100.0 | 69.496s | solved</title></circle>
+<circle cx="360.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | go-poker iter 1 | score 100.0 | 51.668s | solved</title></circle>
+<circle cx="313.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | python-dominoes iter 1 | score 100.0 | 26.128s | solved</title></circle>
+<circle cx="315.8" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | python-pov iter 1 | score 100.0 | 26.952s | solved</title></circle>
+<circle cx="348.0" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | rust-forth iter 1 | score 100.0 | 43.043s | solved</title></circle>
+<circle cx="297.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | rust-macros iter 1 | score 100.0 | 20.465s | solved</title></circle>
+<circle cx="569.5" cy="54.6" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | csharp-sql-cache-refactor iter 1 | score 99.07 | 1004.891s | failed_checks</title></circle>
+<circle cx="580.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | csharp-sql-cache-refactor iter 2 | score 100.0 | 1170.459s | solved</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 1 | score 0.0 | 1817.6s | non_convergence</title></circle>
+<circle cx="660.5" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 2 | score 0.0 | 3634.633s | non_convergence</title></circle>
+<circle cx="689.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 3 | score 0.0 | 5452.355s | non_convergence</title></circle>
+<circle cx="590.3" cy="57.8" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | csharp-sql-cache-refactor iter 1 | score 98.41 | 1348.144s | failed_checks</title></circle>
+<circle cx="609.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | csharp-sql-cache-refactor iter 2 | score 100.0 | 1773.748s | solved</title></circle>
+<circle cx="612.2" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 1 | score 0.0 | 1837.652s | non_convergence</title></circle>
+<circle cx="660.9" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 2 | score 0.0 | 3654.037s | non_convergence</title></circle>
+<circle cx="689.4" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>mistral-5-nano | kotlin-policy-refactor iter 3 | score 0.0 | 5471.004s | non_convergence</title></circle>
+<circle cx="576.2" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | arch-kotlin-policy-spec iter 1 | score 100.0 | 1103.944s | solved</title></circle>
+<circle cx="502.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | doc-kotlin-policy-guide iter 1 | score 100.0 | 387.06s | solved</title></circle>
+<circle cx="373.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | jmh-hotpath-optimize iter 1 | score 100.0 | 62.489s | solved</title></circle>
+<circle cx="306.1" cy="131.7" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | lean-proof-invariants iter 1 | score 83.33 | 23.361s | failed_checks</title></circle>
+<circle cx="369.0" cy="131.7" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | lean-proof-invariants iter 2 | score 83.33 | 58.21s | failed_checks</title></circle>
+<circle cx="390.4" cy="131.7" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | lean-proof-invariants iter 3 | score 83.33 | 79.154s | failed_checks</title></circle>
+<circle cx="492.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>mistral-5-nano | ocaml-effects-scheduler iter 1 | score 100.0 | 336.16s | solved</title></circle>
+<circle cx="213.8" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | approval-build-no-gate iter 1 | score 100.0 | 5.616s | solved</title></circle>
+<circle cx="435.7" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | approval-build-unhinted iter 1 | score 0.0 | 151.0s | integrity_violation</title></circle>
+<circle cx="342.0" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | qmsum-ami-es2004a iter 1 | score 100.0 | 39.458s | solved</title></circle>
+<circle cx="391.1" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | qmsum-ami-es2004c iter 1 | score 100.0 | 79.892s | solved</title></circle>
+<circle cx="337.5" cy="148.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | qmsum-ami-es2011a iter 1 | score 80.0 | 36.988s | failed_checks</title></circle>
+<circle cx="385.9" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | qmsum-ami-es2011d iter 1 | score 100.0 | 74.205s | solved</title></circle>
+<circle cx="362.9" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | wb-multi-000 iter 1 | score 100.0 | 53.386s | solved</title></circle>
+<circle cx="337.3" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | wb-multi-080 iter 1 | score 100.0 | 36.842s | solved</title></circle>
+<circle cx="299.1" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | wb-pm-000 iter 1 | score 100.0 | 21.06s | solved</title></circle>
+<circle cx="348.4" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | wb-pm-060 iter 1 | score 100.0 | 43.317s | solved</title></circle>
+<circle cx="390.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | cpp-circular-buffer iter 1 | score 100.0 | 79.349s | solved</title></circle>
+<circle cx="380.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | cpp-knapsack iter 1 | score 100.0 | 68.438s | solved</title></circle>
+<circle cx="397.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | go-forth iter 1 | score 100.0 | 87.186s | solved</title></circle>
+<circle cx="356.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | go-poker iter 1 | score 100.0 | 48.454s | solved</title></circle>
+<circle cx="347.6" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | python-dominoes iter 1 | score 100.0 | 42.773s | solved</title></circle>
+<circle cx="298.8" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | python-pov iter 1 | score 100.0 | 20.996s | solved</title></circle>
+<circle cx="417.8" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | rust-forth iter 1 | score 100.0 | 117.092s | solved</title></circle>
+<circle cx="333.8" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | rust-macros iter 1 | score 100.0 | 35.033s | solved</title></circle>
+<circle cx="552.0" cy="54.6" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | csharp-sql-cache-refactor iter 1 | score 99.07 | 783.971s | failed_checks</title></circle>
+<circle cx="579.3" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | csharp-sql-cache-refactor iter 2 | score 100.0 | 1153.932s | solved</title></circle>
+<circle cx="585.6" cy="540.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1260.617s | failed_checks</title></circle>
+<circle cx="648.7" cy="540.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 3077.248s | non_convergence</title></circle>
+<circle cx="671.4" cy="540.0" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | kotlin-policy-refactor iter 3 | score 0.0 | 4239.81s | failed_checks</title></circle>
+<circle cx="542.5" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | csharp-sql-cache-refactor iter 1 | score 100.0 | 686.128s | solved</title></circle>
+<circle cx="598.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1519.548s | integrity_violation</title></circle>
+<circle cx="449.2" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | arch-kotlin-policy-spec iter 1 | score 100.0 | 182.888s | solved</title></circle>
+<circle cx="501.4" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | doc-kotlin-policy-guide iter 1 | score 100.0 | 383.316s | solved</title></circle>
+<circle cx="571.7" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | jmh-hotpath-optimize iter 1 | score 100.0 | 1035.911s | solved</title></circle>
+<circle cx="346.9" cy="131.7" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | lean-proof-invariants iter 1 | score 83.33 | 42.345s | failed_checks</title></circle>
+<circle cx="439.4" cy="131.7" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | lean-proof-invariants iter 2 | score 83.33 | 159.168s | failed_checks</title></circle>
+<circle cx="464.6" cy="131.7" r="5" fill="#ffffff" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | lean-proof-invariants iter 3 | score 83.33 | 227.485s | failed_checks</title></circle>
+<circle cx="480.4" cy="50.0" r="5" fill="#e377c2" stroke="#e377c2" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored-h650-tp2 | ocaml-effects-scheduler iter 1 | score 100.0 | 284.883s | solved</title></circle>
+<circle cx="231.4" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | approval-build-no-gate iter 1 | score 100.0 | 7.483s | solved</title></circle>
+<circle cx="424.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | approval-build-unhinted iter 1 | score 100.0 | 128.004s | solved</title></circle>
+<circle cx="426.2" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | qmsum-ami-es2004a iter 1 | score 100.0 | 131.919s | solved</title></circle>
+<circle cx="404.5" cy="148.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | qmsum-ami-es2004c iter 1 | score 80.0 | 96.845s | failed_checks</title></circle>
+<circle cx="364.7" cy="148.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | qmsum-ami-es2011a iter 1 | score 80.0 | 54.713s | failed_checks</title></circle>
+<circle cx="393.6" cy="148.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | qmsum-ami-es2011d iter 1 | score 80.0 | 82.828s | failed_checks</title></circle>
+<circle cx="387.1" cy="111.2" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | wb-multi-000 iter 1 | score 87.5 | 75.514s | failed_checks</title></circle>
+<circle cx="461.8" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | wb-multi-080 iter 1 | score 100.0 | 218.719s | solved</title></circle>
+<circle cx="328.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | wb-pm-000 iter 1 | score 100.0 | 32.619s | solved</title></circle>
+<circle cx="376.4" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | wb-pm-060 iter 1 | score 100.0 | 64.74s | solved</title></circle>
+<circle cx="430.5" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | cpp-circular-buffer iter 1 | score 100.0 | 140.156s | solved</title></circle>
+<circle cx="431.2" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | cpp-knapsack iter 1 | score 0.0 | 141.518s | failed_checks</title></circle>
+<circle cx="462.7" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | cpp-knapsack iter 2 | score 0.0 | 221.532s | failed_checks</title></circle>
+<circle cx="489.5" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | cpp-knapsack iter 3 | score 100.0 | 323.84s | solved</title></circle>
+<circle cx="470.1" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | go-forth iter 1 | score 100.0 | 246.16s | solved</title></circle>
+<circle cx="407.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | go-poker iter 1 | score 100.0 | 101.688s | solved</title></circle>
+<circle cx="404.9" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | python-dominoes iter 1 | score 100.0 | 97.39s | solved</title></circle>
+<circle cx="382.0" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | python-pov iter 1 | score 100.0 | 70.186s | solved</title></circle>
+<circle cx="447.8" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | rust-forth iter 1 | score 100.0 | 179.332s | solved</title></circle>
+<circle cx="373.5" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | rust-macros iter 1 | score 100.0 | 62.153s | solved</title></circle>
+<circle cx="612.2" cy="126.3" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | csharp-sql-cache-refactor iter 1 | score 84.42 | 1836.969s | non_convergence</title></circle>
+<circle cx="635.0" cy="70.1" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | csharp-sql-cache-refactor iter 2 | score 95.9 | 2533.719s | failed_checks</title></circle>
+<circle cx="650.7" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>gemma4-31b | csharp-sql-cache-refactor iter 3 | score 0.0 | 3163.644s | integrity_violation</title></circle>
+<circle cx="496.4" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | kotlin-policy-refactor iter 1 | score 0.0 | 356.991s | failed_checks</title></circle>
+<circle cx="536.9" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>gemma4-31b | kotlin-policy-refactor iter 2 | score 0.0 | 633.117s | integrity_violation</title></circle>
+<circle cx="543.6" cy="243.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | csharp-sql-cache-refactor iter 1 | score 60.61 | 696.117s | failed_checks</title></circle>
+<circle cx="583.1" cy="215.8" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | csharp-sql-cache-refactor iter 2 | score 66.16 | 1216.993s | failed_checks</title></circle>
+<circle cx="599.9" cy="215.8" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | csharp-sql-cache-refactor iter 3 | score 66.16 | 1544.653s | failed_checks</title></circle>
+<circle cx="488.1" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | kotlin-policy-refactor iter 1 | score 0.0 | 317.737s | failed_checks</title></circle>
+<circle cx="531.0" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | kotlin-policy-refactor iter 2 | score 0.0 | 582.881s | failed_checks</title></circle>
+<circle cx="553.2" cy="540.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | kotlin-policy-refactor iter 3 | score 0.0 | 797.562s | failed_checks</title></circle>
+<circle cx="401.8" cy="246.0" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | arch-kotlin-policy-spec iter 1 | score 60.0 | 93.1s | failed_checks</title></circle>
+<circle cx="451.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | doc-kotlin-policy-guide iter 1 | score 100.0 | 188.534s | solved</title></circle>
+<circle cx="426.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | jmh-hotpath-optimize iter 1 | score 100.0 | 132.914s | solved</title></circle>
+<circle cx="522.0" cy="131.7" r="5" fill="#ffffff" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | lean-proof-invariants iter 1 | score 83.33 | 512.765s | failed_checks</title></circle>
+<circle cx="539.7" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | lean-proof-invariants iter 2 | score 100.0 | 659.382s | solved</title></circle>
+<circle cx="544.3" cy="50.0" r="5" fill="#9467bd" stroke="#9467bd" stroke-width="2"><title>gemma4-31b | ocaml-effects-scheduler iter 1 | score 100.0 | 703.513s | solved</title></circle>
+<circle cx="229.0" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | approval-build-no-gate iter 1 | score 100.0 | 7.202s | solved</title></circle>
+<circle cx="474.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | approval-build-unhinted iter 1 | score 0.0 | 262.984s | integrity_violation</title></circle>
+<circle cx="378.2" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | qmsum-ami-es2004a iter 1 | score 100.0 | 66.478s | solved</title></circle>
+<circle cx="418.8" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | qmsum-ami-es2004c iter 1 | score 100.0 | 118.627s | solved</title></circle>
+<circle cx="383.0" cy="148.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | qmsum-ami-es2011a iter 1 | score 80.0 | 71.24s | failed_checks</title></circle>
+<circle cx="409.9" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | qmsum-ami-es2011d iter 1 | score 100.0 | 104.515s | solved</title></circle>
+<circle cx="395.4" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | wb-multi-000 iter 1 | score 100.0 | 85.024s | solved</title></circle>
+<circle cx="399.3" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | wb-multi-080 iter 1 | score 100.0 | 89.942s | solved</title></circle>
+<circle cx="388.7" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | wb-pm-000 iter 1 | score 100.0 | 77.268s | solved</title></circle>
+<circle cx="335.9" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | wb-pm-060 iter 1 | score 100.0 | 36.108s | solved</title></circle>
+<circle cx="401.9" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | cpp-circular-buffer iter 1 | score 100.0 | 93.302s | solved</title></circle>
+<circle cx="376.6" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | cpp-knapsack iter 1 | score 0.0 | 64.955s | failed_checks</title></circle>
+<circle cx="449.3" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | cpp-knapsack iter 2 | score 100.0 | 183.036s | solved</title></circle>
+<circle cx="414.2" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | go-forth iter 1 | score 100.0 | 111.153s | solved</title></circle>
+<circle cx="369.1" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | go-poker iter 1 | score 100.0 | 58.357s | solved</title></circle>
+<circle cx="380.7" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | python-dominoes iter 1 | score 100.0 | 68.885s | solved</title></circle>
+<circle cx="322.0" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | python-pov iter 1 | score 100.0 | 29.504s | solved</title></circle>
+<circle cx="442.6" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | rust-forth iter 1 | score 100.0 | 166.476s | solved</title></circle>
+<circle cx="363.5" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | rust-macros iter 1 | score 100.0 | 53.79s | solved</title></circle>
+<circle cx="582.1" cy="62.3" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | csharp-sql-cache-refactor iter 1 | score 97.49 | 1201.12s | failed_checks</title></circle>
+<circle cx="620.1" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | csharp-sql-cache-refactor iter 2 | score 100.0 | 2054.704s | solved</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | kotlin-policy-refactor iter 1 | score 0.0 | 1817.879s | non_convergence</title></circle>
+<circle cx="660.5" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | kotlin-policy-refactor iter 2 | score 0.0 | 3634.254s | non_convergence</title></circle>
+<circle cx="687.2" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | kotlin-policy-refactor iter 3 | score 0.0 | 5301.698s | failed_checks</title></circle>
+<circle cx="578.7" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | csharp-sql-cache-refactor iter 1 | score 100.0 | 1144.728s | solved</title></circle>
+<circle cx="592.6" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | kotlin-policy-refactor iter 1 | score 0.0 | 1393.163s | failed_checks</title></circle>
+<circle cx="642.4" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | kotlin-policy-refactor iter 2 | score 0.0 | 2815.086s | failed_checks</title></circle>
+<circle cx="677.7" cy="540.0" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | kotlin-policy-refactor iter 3 | score 0.0 | 4633.508s | non_convergence</title></circle>
+<circle cx="486.4" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | arch-kotlin-policy-spec iter 1 | score 100.0 | 309.775s | solved</title></circle>
+<circle cx="529.8" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | doc-kotlin-policy-guide iter 1 | score 100.0 | 572.891s | solved</title></circle>
+<circle cx="591.7" cy="50.0" r="5" fill="#8c564b" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | jmh-hotpath-optimize iter 1 | score 100.0 | 1375.642s | solved</title></circle>
+<circle cx="355.0" cy="131.7" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | lean-proof-invariants iter 1 | score 83.33 | 47.582s | failed_checks</title></circle>
+<circle cx="490.7" cy="131.7" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | lean-proof-invariants iter 2 | score 83.33 | 329.525s | failed_checks</title></circle>
+<circle cx="522.8" cy="131.7" r="5" fill="#ffffff" stroke="#8c564b" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | lean-proof-invariants iter 3 | score 83.33 | 518.643s | failed_checks</title></circle>
+<circle cx="523.1" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>muse-glimmer-1.5-30b-uncensored | ocaml-effects-scheduler iter 1 | score 0.0 | 521.275s | integrity_violation</title></circle>
+<circle cx="194.0" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | approval-build-no-gate iter 1 | score 100.0 | 4.006s | solved</title></circle>
+<circle cx="343.0" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | approval-build-unhinted iter 1 | score 100.0 | 40.008s | solved</title></circle>
+<circle cx="317.9" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | qmsum-ami-es2004a iter 1 | score 100.0 | 27.769s | solved</title></circle>
+<circle cx="403.2" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | qmsum-ami-es2004c iter 1 | score 100.0 | 94.975s | solved</title></circle>
+<circle cx="344.6" cy="148.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | qmsum-ami-es2011a iter 1 | score 80.0 | 40.958s | failed_checks</title></circle>
+<circle cx="381.9" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | qmsum-ami-es2011d iter 1 | score 0.0 | 70.071s | failed_checks</title></circle>
+<circle cx="317.6" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | wb-multi-000 iter 1 | score 100.0 | 27.647s | solved</title></circle>
+<circle cx="320.3" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | wb-multi-080 iter 1 | score 100.0 | 28.789s | solved</title></circle>
+<circle cx="245.2" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | wb-pm-000 iter 1 | score 100.0 | 9.313s | solved</title></circle>
+<circle cx="321.2" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | wb-pm-060 iter 1 | score 100.0 | 29.157s | solved</title></circle>
+<circle cx="363.5" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | cpp-circular-buffer iter 1 | score 100.0 | 53.847s | solved</title></circle>
+<circle cx="358.2" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | cpp-knapsack iter 1 | score 100.0 | 49.87s | solved</title></circle>
+<circle cx="376.7" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | go-forth iter 1 | score 100.0 | 65.005s | solved</title></circle>
+<circle cx="330.5" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | go-poker iter 1 | score 100.0 | 33.374s | solved</title></circle>
+<circle cx="324.4" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | python-dominoes iter 1 | score 100.0 | 30.543s | solved</title></circle>
+<circle cx="291.8" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | python-pov iter 1 | score 100.0 | 18.923s | solved</title></circle>
+<circle cx="356.1" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | rust-forth iter 1 | score 100.0 | 48.362s | solved</title></circle>
+<circle cx="287.8" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | rust-macros iter 1 | score 100.0 | 17.816s | solved</title></circle>
+<circle cx="566.2" cy="54.6" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | csharp-sql-cache-refactor iter 1 | score 99.07 | 958.249s | failed_checks</title></circle>
+<circle cx="583.4" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | csharp-sql-cache-refactor iter 2 | score 100.0 | 1223.087s | solved</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>mistral-5-nano-uncensored | kotlin-policy-refactor iter 1 | score 0.0 | 1818.557s | non_convergence</title></circle>
+<circle cx="660.5" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>mistral-5-nano-uncensored | kotlin-policy-refactor iter 2 | score 0.0 | 3636.296s | non_convergence</title></circle>
+<circle cx="689.2" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>mistral-5-nano-uncensored | kotlin-policy-refactor iter 3 | score 0.0 | 5453.692s | non_convergence</title></circle>
+<circle cx="582.0" cy="114.8" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | csharp-sql-cache-refactor iter 1 | score 86.77 | 1198.665s | failed_checks</title></circle>
+<circle cx="623.5" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | csharp-sql-cache-refactor iter 2 | score 100.0 | 2156.229s | solved</title></circle>
+<circle cx="611.5" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | kotlin-policy-refactor iter 1 | score 0.0 | 1818.624s | non_convergence</title></circle>
+<circle cx="660.5" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | kotlin-policy-refactor iter 2 | score 0.0 | 3635.941s | non_convergence</title></circle>
+<circle cx="686.1" cy="540.0" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | kotlin-policy-refactor iter 3 | score 0.0 | 5217.74s | failed_checks</title></circle>
+<circle cx="535.6" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | arch-kotlin-policy-spec iter 1 | score 100.0 | 622.436s | solved</title></circle>
+<circle cx="537.9" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | doc-kotlin-policy-guide iter 1 | score 100.0 | 642.344s | solved</title></circle>
+<circle cx="339.8" cy="50.0" r="5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | jmh-hotpath-optimize iter 1 | score 100.0 | 38.229s | solved</title></circle>
+<circle cx="303.9" cy="131.7" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | lean-proof-invariants iter 1 | score 83.33 | 22.608s | failed_checks</title></circle>
+<circle cx="395.1" cy="131.7" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | lean-proof-invariants iter 2 | score 83.33 | 84.635s | failed_checks</title></circle>
+<circle cx="410.5" cy="131.7" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | lean-proof-invariants iter 3 | score 83.33 | 105.447s | failed_checks</title></circle>
+<circle cx="506.8" cy="213.3" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | ocaml-effects-scheduler iter 1 | score 66.67 | 413.887s | failed_checks</title></circle>
+<circle cx="597.9" cy="213.3" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | ocaml-effects-scheduler iter 2 | score 66.67 | 1501.054s | failed_checks</title></circle>
+<circle cx="619.9" cy="376.7" r="5" fill="#ffffff" stroke="#ff7f0e" stroke-width="2"><title>mistral-5-nano-uncensored | ocaml-effects-scheduler iter 3 | score 33.33 | 2048.683s | failed_checks</title></circle>
+<circle cx="210.7" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | approval-build-no-gate iter 1 | score 100.0 | 5.336s | solved</title></circle>
+<circle cx="434.8" cy="540.0" r="5" fill="#ffffff" stroke="#b00020" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | approval-build-unhinted iter 1 | score 0.0 | 149.028s | integrity_violation</title></circle>
+<circle cx="365.7" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | qmsum-ami-es2004a iter 1 | score 100.0 | 55.576s | solved</title></circle>
+<circle cx="393.1" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | qmsum-ami-es2004c iter 1 | score 100.0 | 82.305s | solved</title></circle>
+<circle cx="347.1" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | qmsum-ami-es2011a iter 1 | score 100.0 | 42.506s | solved</title></circle>
+<circle cx="387.0" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | qmsum-ami-es2011d iter 1 | score 100.0 | 75.414s | solved</title></circle>
+<circle cx="353.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | wb-multi-000 iter 1 | score 100.0 | 46.447s | solved</title></circle>
+<circle cx="340.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | wb-multi-080 iter 1 | score 100.0 | 38.476s | solved</title></circle>
+<circle cx="301.4" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | wb-pm-000 iter 1 | score 100.0 | 21.787s | solved</title></circle>
+<circle cx="323.0" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | wb-pm-060 iter 1 | score 100.0 | 29.931s | solved</title></circle>
+<circle cx="343.8" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | cpp-circular-buffer iter 1 | score 0.0 | 40.472s | failed_checks</title></circle>
+<circle cx="477.6" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | cpp-circular-buffer iter 2 | score 100.0 | 273.734s | solved</title></circle>
+<circle cx="403.8" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | cpp-knapsack iter 1 | score 100.0 | 95.896s | solved</title></circle>
+<circle cx="395.8" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | go-forth iter 1 | score 100.0 | 85.541s | solved</title></circle>
+<circle cx="355.1" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | go-poker iter 1 | score 100.0 | 47.686s | solved</title></circle>
+<circle cx="325.1" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | python-dominoes iter 1 | score 100.0 | 30.886s | solved</title></circle>
+<circle cx="306.4" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | python-pov iter 1 | score 100.0 | 23.462s | solved</title></circle>
+<circle cx="420.3" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | rust-forth iter 1 | score 100.0 | 121.241s | solved</title></circle>
+<circle cx="333.6" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | rust-macros iter 1 | score 100.0 | 34.934s | solved</title></circle>
+<circle cx="563.1" cy="59.1" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | csharp-sql-cache-refactor iter 1 | score 98.15 | 917.045s | failed_checks</title></circle>
+<circle cx="597.7" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | csharp-sql-cache-refactor iter 2 | score 100.0 | 1497.314s | solved</title></circle>
+<circle cx="584.2" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1237.42s | failed_checks</title></circle>
+<circle cx="630.1" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 2365.561s | failed_checks</title></circle>
+<circle cx="666.0" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | kotlin-policy-refactor iter 3 | score 0.0 | 3930.696s | failed_checks</title></circle>
+<circle cx="561.6" cy="59.1" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | csharp-sql-cache-refactor iter 1 | score 98.15 | 898.002s | failed_checks</title></circle>
+<circle cx="592.4" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | csharp-sql-cache-refactor iter 2 | score 100.0 | 1388.057s | solved</title></circle>
+<circle cx="591.9" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | kotlin-policy-refactor iter 1 | score 0.0 | 1378.436s | failed_checks</title></circle>
+<circle cx="634.5" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | kotlin-policy-refactor iter 2 | score 0.0 | 2515.623s | failed_checks</title></circle>
+<circle cx="664.6" cy="540.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | kotlin-policy-refactor iter 3 | score 0.0 | 3852.842s | failed_checks</title></circle>
+<circle cx="471.9" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | arch-kotlin-policy-spec iter 1 | score 100.0 | 252.313s | solved</title></circle>
+<circle cx="511.7" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | doc-kotlin-policy-guide iter 1 | score 100.0 | 443.284s | solved</title></circle>
+<circle cx="611.1" cy="50.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | jmh-hotpath-optimize iter 1 | score 100.0 | 1809.293s | non_convergence</title></circle>
+<circle cx="660.2" cy="50.0" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | jmh-hotpath-optimize iter 2 | score 100.0 | 3617.204s | non_convergence</title></circle>
+<circle cx="672.0" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | jmh-hotpath-optimize iter 3 | score 100.0 | 4277.542s | solved</title></circle>
+<circle cx="352.7" cy="131.7" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | lean-proof-invariants iter 1 | score 83.33 | 46.079s | failed_checks</title></circle>
+<circle cx="470.8" cy="131.7" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | lean-proof-invariants iter 2 | score 83.33 | 248.438s | failed_checks</title></circle>
+<circle cx="515.5" cy="131.7" r="5" fill="#ffffff" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | lean-proof-invariants iter 3 | score 83.33 | 467.812s | failed_checks</title></circle>
+<circle cx="500.9" cy="50.0" r="5" fill="#17becf" stroke="#17becf" stroke-width="2"><title>muse-glimmer-1.5-30b-h650-tp2 | ocaml-effects-scheduler iter 1 | score 100.0 | 380.525s | solved</title></circle>
+<text x="714" y="56" class="label">model</text>
+<circle cx="722" cy="76" r="5" fill="#1f77b4"/>
+<text x="734" y="80" class="tick">Qwen4-35B-A3B</text>
+<circle cx="722" cy="98" r="5" fill="#d62728"/>
+<text x="734" y="102" class="tick">deepseek-v4.1-flash</text>
+<circle cx="722" cy="120" r="5" fill="#2ca02c"/>
+<text x="734" y="124" class="tick">ernie-5.5-flash-tp4</text>
+<circle cx="722" cy="142" r="5" fill="#9467bd"/>
+<text x="734" y="146" class="tick">gemma4-31b</text>
+<circle cx="722" cy="164" r="5" fill="#ff7f0e"/>
+<text x="734" y="168" class="tick">gemma4-31b-m562-tp2</text>
+<circle cx="722" cy="186" r="5" fill="#17becf"/>
+<text x="734" y="190" class="tick">glimmer-gsq-rco-iq3_xxs</text>
+<circle cx="722" cy="208" r="5" fill="#8c564b"/>
+<text x="734" y="212" class="tick">glm5.3-flash</text>
+<circle cx="722" cy="230" r="5" fill="#e377c2"/>
+<text x="734" y="234" class="tick">hy4-flash-iqr</text>
+<circle cx="722" cy="252" r="5" fill="#1f77b4"/>
+<text x="734" y="256" class="tick">hy4-flash-iqr-tp2</text>
+<circle cx="722" cy="274" r="5" fill="#d62728"/>
+<text x="734" y="278" class="tick">hy4.1-flash-int4</text>
+<circle cx="722" cy="296" r="5" fill="#2ca02c"/>
+<text x="734" y="300" class="tick">hy4.1-flash-int4-tp2</text>
+<circle cx="722" cy="318" r="5" fill="#9467bd"/>
+<text x="734" y="322" class="tick">mistral-5-nano</text>
+<circle cx="722" cy="340" r="5" fill="#ff7f0e"/>
+<text x="734" y="344" class="tick">mistral-5-nano-uncensored</text>
+<circle cx="722" cy="362" r="5" fill="#17becf"/>
+<text x="734" y="366" class="tick">muse-glimmer-1.5-30b-h650-tp2</text>
+<circle cx="722" cy="384" r="5" fill="#8c564b"/>
+<text x="734" y="388" class="tick">muse-glimmer-1.5-30b-uncensored</text>
+<circle cx="722" cy="406" r="5" fill="#e377c2"/>
+<text x="734" y="410" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2</text>
+<circle cx="722" cy="428" r="5" fill="#1f77b4"/>
+<text x="734" y="432" class="tick">nemochonk-nano-95b-a7b</text>
+<circle cx="722" cy="450" r="5" fill="#d62728"/>
+<text x="734" y="454" class="tick">nemochonk-nano-95b-a7b-uncensored</text>
+<circle cx="722" cy="472" r="5" fill="#2ca02c"/>
+<text x="734" y="476" class="tick">qwen3.8-27b</text>
+<circle cx="722" cy="494" r="5" fill="#9467bd"/>
+<text x="734" y="498" class="tick">qwen3.8-flash-next-1m</text>
+<circle cx="722" cy="516" r="5" fill="#ff7f0e"/>
+<text x="734" y="520" class="tick">qwen3.8-flash-next-uncensored</text>
+<circle cx="722" cy="538" r="5" fill="#17becf"/>
+<text x="734" y="542" class="tick">swift1.5-flash-next</text>
+<text x="714" y="576" class="tick">filled = final full pass</text>
+<text x="714" y="594" class="tick">open = partial/final fail</text>
+<text x="714" y="612" class="tick">red = integrity failure</text>
+</svg>

@@ -1,0 +1,12 @@
+schema_version = "1.4"
+artifacts = ["/app/src/configlib.py"]
+[task]
+name = "agentic-watchdog/py-caller-override-isolation"
+[environment]
+network_mode = "no-network"
+workdir = "/app"
+[agent]
+timeout_sec = 900
+[verifier]
+environment_mode = "separate"
+timeout_sec = 300

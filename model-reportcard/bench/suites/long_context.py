@@ -1,0 +1,646 @@
+#!/usr/bin/env python3
+"""Fail-closed long-context capacity probe for model-reportcard iteration-6.
+
+Measures actual tokenized prompt length, TTFT, decode throughput, multi-needle
+cross-file recall (start/middle/end), and live VRAM/host-RAM headroom across
+target context bands:
+  - Implementer / Bug-Fixer target: 150k-250k tokens
+  - Other roles target:             250k-500k tokens
+
+Safety rules:
+  - Reserves explicit generation + tool-feedback headroom (default 16,384 tokens).
+  - Starts strictly at c=1; increases concurrency only after stable c=1 with
+    verified VRAM headroom.
+  - Never unloads, unpins, or interrupts other models.
+  - Fails closed on HTTP 400/413/500/503, OOM, silent truncation, queue stalls,
+    or low VRAM headroom, marking higher bands unsupported explicitly.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import concurrent.futures
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_OUT_DIR = Path(os.environ.get("BENCH_LONG_CONTEXT_OUT", "long-context-results"))
+DEFAULT_BANDS = [64000, 128000, 150000, 200000, 250000, 384000, 500000]
+ROLE_BANDS = {
+    "implementer_bugfixer": [150000, 200000, 250000],
+    "other_roles": [250000, 384000, 500000],
+}
+DEFAULT_RESERVE_TOKENS = 16384
+DEFAULT_MIN_VRAM_FREE_C1_GB = 1.0
+DEFAULT_MIN_VRAM_FREE_MULTI_C_GB = 2.5
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def build_synthetic_codebase(
+    target_tokens: int,
+    seed_tag: str,
+    chars_per_token: float = 3.8,
+    role: str = "other_roles",
+) -> tuple[str, dict[str, str]]:
+    """Build deterministic synthetic multi-file repo context with 3 positional needles."""
+    def stable_number(suffix: str) -> int:
+        digest = hashlib.sha256((seed_tag + suffix).encode("utf-8")).hexdigest()
+        return int(digest[:16], 16)
+
+    needles = {
+        "alpha_port": f"48{stable_number(':a') % 900 + 100}",
+        "beta_code": f"ERR_INV_{stable_number(':b') % 9000 + 1000}",
+        "gamma_date": f"2027-{(stable_number(':c') % 9) + 1:02d}-{(stable_number(':d') % 20) + 5:02d}",
+    }
+
+    target_chars = max(8000, int(target_tokens * chars_per_token))
+    # Each filler block is ~640 chars (~165-175 tokens) of realistic repository code/docs
+    block_template = (
+        "# File: pkg/module_{idx:05d}/handler.py\n"
+        "def process_batch_{idx:05d}(records: list[dict], limit: int = 256) -> dict:\n"
+        "    \"\"\"Validate payload schema, normalize keys, and compute deterministic summary.\"\"\"\n"
+        "    accepted = 0\n"
+        "    rejected = 0\n"
+        "    checksum = {chk}\n"
+        "    for item in records[:limit]:\n"
+        "        if item.get('status') in ('ok', 'queued') and item.get('version', 0) >= 2:\n"
+        "            accepted += 1\n"
+        "            checksum = (checksum * 31 + len(str(item.get('id', '')))) & 0xFFFFFF\n"
+        "        else:\n"
+        "            rejected += 1\n"
+        "    return {{'module': {idx}, 'accepted': accepted, 'rejected': rejected, 'checksum': checksum}}\n\n"
+    )
+    sample_block = block_template.format(idx=1, chk=1001)
+    n_blocks = max(12, target_chars // len(sample_block))
+
+    pos_a = max(1, int(n_blocks * 0.12))
+    pos_b = max(pos_a + 1, int(n_blocks * 0.50))
+    pos_c = max(pos_b + 1, int(n_blocks * 0.88))
+
+    needle_a_block = (
+        "# File: config/config_alpha.toml\n"
+        "[service.alpha]\n"
+        f"listen_port = {needles['alpha_port']}\n"
+        "tls_required = true\n"
+        "notes = \"Primary ingress listener port for alpha gateway.\"\n\n"
+    )
+    needle_b_block = (
+        "# File: services/service_beta.py\n"
+        "# Invariant guard for cache reconciliation\n"
+        f"INVARIANT_FAILURE_CODE = \"{needles['beta_code']}\"\n"
+        "def assert_cache_invariant(epoch: int) -> None:\n"
+        "    if epoch < 0:\n"
+        "        raise RuntimeError(INVARIANT_FAILURE_CODE)\n\n"
+    )
+    needle_c_block = (
+        "# File: docs/release_gamma.md\n"
+        "## Deprecation Schedule\n"
+        f"- Legacy v1 webhook removal deadline: `{needles['gamma_date']}`\n"
+        "- Owner: Platform Core\n\n"
+    )
+
+    if role == "implementer_bugfixer":
+        intro = (
+            "You are acting as an Implementer / Bug-Fixer. Read the repository snapshot carefully "
+            "before planning a code change, then answer the final question strictly as JSON.\n\n"
+        )
+    else:
+        intro = (
+            "You are acting as an Architect, Reviewer, or Project Manager. Read the repository "
+            "snapshot carefully for a handoff report, then answer the final question strictly as JSON.\n\n"
+        )
+    chunks: list[str] = [intro]
+    for i in range(n_blocks):
+        if i == pos_a:
+            chunks.append(needle_a_block)
+        elif i == pos_b:
+            chunks.append(needle_b_block)
+        elif i == pos_c:
+            chunks.append(needle_c_block)
+        chunks.append(block_template.format(idx=i, chk=(i * 7919) % 100000))
+
+    chunks.append(
+        "\n--- QUESTION ---\n"
+        "From the repository snapshot above, extract these exact three values and return ONLY a valid JSON object with keys "
+        "`alpha_port`, `beta_code`, and `gamma_date` (no markdown fences, no extra text):\n"
+        "1. `alpha_port`: the `listen_port` in `config/config_alpha.toml` (as a string)\n"
+        "2. `beta_code`: the `INVARIANT_FAILURE_CODE` string in `services/service_beta.py`\n"
+        "3. `gamma_date`: the legacy v1 webhook removal deadline date in `docs/release_gamma.md`\n"
+    )
+    return "".join(chunks), needles
+
+
+def grade_needles(response_text: str, needles: dict[str, str]) -> dict[str, Any]:
+    """Check whether all 3 needles were accurately recalled."""
+    text = response_text or ""
+    parsed: dict[str, Any] | None = None
+    m = re.search(r"\{[^{}]*\}", text, flags=re.S)
+    if m:
+        try:
+            parsed = json.loads(m.group(0))
+        except json.JSONDecodeError:
+            parsed = None
+
+    hits: dict[str, bool] = {}
+    for k, expected in needles.items():
+        if isinstance(parsed, dict) and str(parsed.get(k, "")).strip() == expected:
+            hits[k] = True
+        else:
+            hits[k] = expected in text
+
+    hit_count = sum(1 for v in hits.values() if v)
+    return {
+        "json_parsed": parsed is not None,
+        "hits": hits,
+        "needles_hit": hit_count,
+        "needles_total": len(needles),
+        "recall_pass": hit_count == len(needles),
+    }
+
+
+def query_models_info(base_url: str, api_key: str, model_id: str) -> dict[str, Any]:
+    """Fetch /models metadata (e.g., max_model_len) without raising on optional fields."""
+    req = urllib.request.Request(
+        base_url.rstrip("/") + "/models",
+        headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            doc = json.loads(resp.read().decode("utf-8", errors="replace"))
+        for m in doc.get("data", []):
+            if m.get("id") == model_id:
+                return m
+    except Exception:
+        pass
+    return {}
+
+
+def admin_req(base_url: str, api_key: str, path: str, timeout: int = 20) -> tuple[int, str]:
+    root = base_url.rstrip("/")
+    if root.endswith("/v1"):
+        root = root[:-3]
+    headers = {"X-Api-Key": api_key} if api_key else {}
+    req = urllib.request.Request(root + path, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode("utf-8", errors="replace")
+    except Exception:
+        return 0, ""
+
+
+def get_radiance_fleet_snapshot(base_url: str, api_key: str, model_id: str) -> dict[str, Any] | None:
+    """Read the Radiance fleet snapshot for live VRAM and residency checks."""
+    code, body = admin_req(base_url, api_key, "/admin/fleet", timeout=20)
+    if code != 200:
+        return None
+    try:
+        fleet = json.loads(body)
+    except json.JSONDecodeError:
+        return None
+
+    models = fleet.get("models") or []
+    if isinstance(models, dict):
+        iter_models = list(models.items())
+    else:
+        iter_models = [
+            (item.get("id", ""), item) for item in models if isinstance(item, dict)
+        ]
+    m_info = next((info for mid, info in iter_models if mid == model_id), None)
+    cards_used = (m_info or {}).get("cards") or (m_info or {}).get("gpus") or []
+    gpus = fleet.get("gpus") or fleet.get("cards") or []
+    card_free_gb: dict[str, float] = {}
+    for idx, g in enumerate(gpus):
+        if not isinstance(g, dict):
+            continue
+        gid = str(g.get("card", g.get("index", g.get("id", idx))))
+        free_gb = g.get("vram_free_gb")
+        if free_gb is None and g.get("free_bytes") is not None:
+            free_gb = float(g["free_bytes"]) / (1024 ** 3)
+        if free_gb is None and g.get("vram_total_gb") is not None and g.get("vram_used_gb") is not None:
+            free_gb = float(g["vram_total_gb"]) - float(g["vram_used_gb"])
+        if free_gb is not None:
+            card_free_gb[gid] = round(float(free_gb), 3)
+
+    busy_others: list[str] = []
+    for mid, info in iter_models:
+        if mid == model_id or not isinstance(info, dict):
+            continue
+        active = int(info.get("active_requests", info.get("active", info.get("in_flight", 0))) or 0)
+        queued = int(info.get("queued_requests", info.get("queued", info.get("waiting", 0))) or 0)
+        if active > 0 or queued > 0:
+            busy_others.append(mid)
+
+    min_free_on_model_cards = None
+    if cards_used:
+        vals = [card_free_gb[str(c)] for c in cards_used if str(c) in card_free_gb]
+        if vals:
+            min_free_on_model_cards = min(vals)
+    elif card_free_gb:
+        min_free_on_model_cards = min(card_free_gb.values())
+
+    host_mem = fleet.get("host_memory") or fleet.get("host") or {}
+    held = host_mem.get("held_gb")
+    budget = host_mem.get("budget_gb")
+    if held is None and host_mem.get("held_bytes") is not None:
+        held = round(float(host_mem["held_bytes"]) / (1024 ** 3), 3)
+    if budget is None and host_mem.get("budget_bytes") is not None:
+        budget = round(float(host_mem["budget_bytes"]) / (1024 ** 3), 3)
+    return {
+        "utc": utc_now(),
+        "state": (m_info or {}).get("state"),
+        "cards": cards_used,
+        "loads": (m_info or {}).get("loads"),
+        "unloads": (m_info or {}).get("unloads"),
+        "max_model_len": (m_info or {}).get("max_model_len") or (m_info or {}).get("context_length"),
+        "card_free_gb": card_free_gb,
+        "min_free_gb": min_free_on_model_cards,
+        "host_held_gb": held,
+        "host_budget_gb": budget,
+        "busy_other_models": busy_others,
+    }
+
+
+def stream_chat_probe(
+    base_url: str,
+    api_key: str,
+    model_id: str,
+    prompt: str,
+    max_tokens: int = 256,
+    timeout_s: int = 1200,
+) -> dict[str, Any]:
+    """Send a single streaming chat completion request and measure TTFT + tokens."""
+    payload = {
+        "model": model_id,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.0,
+        "max_tokens": max_tokens,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+    }
+    data = json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    req = urllib.request.Request(base_url.rstrip("/") + "/chat/completions", data=data, headers=headers, method="POST")
+    t0 = time.monotonic()
+    ttft_ms: float | None = None
+    content_parts: list[str] = []
+    usage: dict[str, Any] = {}
+    finish_reason: str | None = None
+
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            http_status = resp.status
+            for raw_line in resp:
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if not line or not line.startswith("data:"):
+                    continue
+                body = line[5:].strip()
+                if body == "[DONE]":
+                    break
+                try:
+                    ev = json.loads(body)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(ev.get("usage"), dict) and ev["usage"]:
+                    usage = ev["usage"]
+                choices = ev.get("choices") or []
+                if choices:
+                    delta = choices[0].get("delta") or {}
+                    tok = delta.get("content") or ""
+                    if tok:
+                        if ttft_ms is None:
+                            ttft_ms = round((time.monotonic() - t0) * 1000.0, 1)
+                        content_parts.append(tok)
+                    if choices[0].get("finish_reason"):
+                        finish_reason = choices[0]["finish_reason"]
+        wall_s = round(time.monotonic() - t0, 3)
+        text = "".join(content_parts)
+        prompt_tokens = usage.get("prompt_tokens")
+        completion_tokens = usage.get("completion_tokens")
+        decode_s = max(0.001, wall_s - (ttft_ms / 1000.0)) if ttft_ms is not None else wall_s
+        decode_tps = round(float(completion_tokens) / decode_s, 2) if completion_tokens else None
+        return {
+            "ok": True,
+            "http_status": http_status,
+            "wall_s": wall_s,
+            "ttft_ms": ttft_ms,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "decode_tps": decode_tps,
+            "finish_reason": finish_reason,
+            "response_excerpt": text[:400],
+            "error": None,
+        }
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")[:300]
+        return {
+            "ok": False,
+            "http_status": exc.code,
+            "wall_s": round(time.monotonic() - t0, 3),
+            "ttft_ms": ttft_ms,
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "decode_tps": None,
+            "finish_reason": None,
+            "response_excerpt": "",
+            "error": f"HTTP {exc.code}: {err_body}",
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "http_status": None,
+            "wall_s": round(time.monotonic() - t0, 3),
+            "ttft_ms": ttft_ms,
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "decode_tps": None,
+            "finish_reason": None,
+            "response_excerpt": "",
+            "error": f"{type(exc).__name__}: {str(exc)[:240]}",
+        }
+
+
+def resolve_host_creds(host: str, base_url_arg: str | None, model_arg: str | None, api_key_file: str | None = None) -> tuple[str, str, str]:
+    url = base_url_arg or os.environ.get("BENCH_BASE_URL")
+    key = os.environ.get("PI_API_KEY", "")
+    if api_key_file:
+        key = Path(api_key_file).read_text(encoding="utf-8").strip()
+    if not url:
+        raise ValueError("--base-url or BENCH_BASE_URL is required")
+    if not model_arg:
+        raise ValueError("--model is required")
+    return url, key, model_arg
+
+
+def run_probe(args: argparse.Namespace) -> int:
+    role = args.role
+    if args.bands:
+        bands = [int(x.strip()) for x in args.bands.split(",") if x.strip()]
+    else:
+        bands = list(ROLE_BANDS[role])
+    bands.sort()
+
+    if args.dry_run:
+        print("[dry-run] verifying synthetic prompt builder + needle grader")
+        for b in bands:
+            prompt, needles = build_synthetic_codebase(
+                b, seed_tag=f"dry-{role}-{b}", role=role
+            )
+            fake_resp = json.dumps(needles)
+            graded = grade_needles(fake_resp, needles)
+            assert graded["recall_pass"], f"dry-run grading failed for {b}"
+            print(f"  band={b:>7d} chars={len(prompt):>9d} needles={needles} recall_pass={graded['recall_pass']}")
+        print("[dry-run] OK")
+        return 0
+
+    base_url, api_key, model_id = resolve_host_creds(args.host, args.base_url, args.model, args.api_key_file)
+    host_group = "radiance" if args.host == "radiance" else "local"
+    model_key = args.model_key or ("gaming-strata" if args.host == "strata" else "legion-basalt" if args.host == "basalt" else model_id)
+    out_dir = Path(args.out_dir) / host_group / model_key if args.out_dir else DEFAULT_OUT_DIR / host_group / model_key
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"long-context-{args.role}-c{args.concurrency}.json"
+
+    min_vram_req = args.min_vram_free_gb
+    if min_vram_req is None:
+        min_vram_req = DEFAULT_MIN_VRAM_FREE_C1_GB if args.concurrency == 1 else DEFAULT_MIN_VRAM_FREE_MULTI_C_GB
+
+    # Check advertised context limit
+    model_meta = query_models_info(base_url, api_key, model_id)
+    advertised_max_len = model_meta.get("max_model_len") or model_meta.get("context_length")
+
+    fleet_init = None
+    if args.host == "radiance":
+        fleet_init = get_radiance_fleet_snapshot(base_url, api_key, model_id)
+        if fleet_init is None:
+            print("FAIL-CLOSED: could not read Radiance /admin/fleet", file=sys.stderr)
+            return 3
+        if fleet_init["state"] not in ("resident", "warm", "loaded", "ready"):
+            print(f"FAIL-CLOSED: model {model_id} is not loaded on Radiance (state={fleet_init['state']})", file=sys.stderr)
+            return 3
+        if fleet_init["busy_other_models"]:
+            print(f"FAIL-CLOSED: other Radiance models busy: {fleet_init['busy_other_models']}", file=sys.stderr)
+            return 3
+        if advertised_max_len is None and fleet_init.get("max_model_len"):
+            advertised_max_len = fleet_init["max_model_len"]
+
+    # Calibrate chars_per_token using a tiny 4k probe
+    cal_prompt, _ = build_synthetic_codebase(4096, seed_tag=f"cal-{model_key}", role=role)
+    cal_res = stream_chat_probe(base_url, api_key, model_id, cal_prompt, max_tokens=64, timeout_s=180)
+    chars_per_token = 3.8
+    if cal_res["ok"] and cal_res.get("prompt_tokens") and cal_res["prompt_tokens"] > 500:
+        chars_per_token = round(len(cal_prompt) / float(cal_res["prompt_tokens"]), 3)
+        chars_per_token = max(2.0, min(6.0, chars_per_token))
+
+    band_results: list[dict[str, Any]] = []
+    stopped_reason: str | None = None
+    max_passed_tokens = 0
+
+    for band in bands:
+        if stopped_reason is not None:
+            band_results.append({
+                "target_tokens": band,
+                "status": "unsupported",
+                "reason": f"skipped_after_prior_stop: {stopped_reason}",
+            })
+            continue
+
+        if advertised_max_len is not None and (band + args.reserve_tokens) > int(advertised_max_len):
+            band_results.append({
+                "target_tokens": band,
+                "status": "unsupported",
+                "reason": f"exceeds_advertised_max_len ({band}+{args.reserve_tokens} > {advertised_max_len})",
+            })
+            continue
+
+        fleet_before = None
+        if args.host == "radiance":
+            fleet_before = get_radiance_fleet_snapshot(base_url, api_key, model_id)
+            if fleet_before is None:
+                stopped_reason = "fleet_api_unreachable"
+                band_results.append({"target_tokens": band, "status": "aborted_fail_closed", "reason": stopped_reason})
+                continue
+            if fleet_before["busy_other_models"]:
+                stopped_reason = f"other_models_busy:{fleet_before['busy_other_models']}"
+                band_results.append({"target_tokens": band, "status": "aborted_fail_closed", "reason": stopped_reason})
+                continue
+            if fleet_before["min_free_gb"] is None:
+                stopped_reason = "pre_band_vram_headroom_unknown"
+                band_results.append({
+                    "target_tokens": band,
+                    "status": "aborted_fail_closed",
+                    "reason": stopped_reason,
+                })
+                continue
+            if fleet_before["min_free_gb"] < min_vram_req:
+                stopped_reason = f"low_vram_headroom ({fleet_before['min_free_gb']}G < {min_vram_req}G)"
+                band_results.append({
+                    "target_tokens": band,
+                    "status": "unsupported",
+                    "reason": stopped_reason,
+                    "vram_free_gb_before": fleet_before["min_free_gb"],
+                })
+                continue
+
+        # Run c requests concurrently (c=1 by default)
+        t_band = time.monotonic()
+        worker_results: list[dict[str, Any]] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as ex:
+            futs = []
+            for slot in range(args.concurrency):
+                prompt, needles = build_synthetic_codebase(
+                    band,
+                    seed_tag=f"{model_key}-{args.role}-{band}-s{slot}",
+                    chars_per_token=chars_per_token,
+                    role=role,
+                )
+                futs.append((slot, needles, ex.submit(stream_chat_probe, base_url, api_key, model_id, prompt, 256, args.timeout)))
+            for slot, needles, fut in futs:
+                res = fut.result()
+                grade = grade_needles(res.get("response_excerpt", ""), needles) if res["ok"] else {
+                    "json_parsed": False, "hits": {}, "needles_hit": 0, "needles_total": 3, "recall_pass": False,
+                }
+                res["slot"] = slot
+                res["grade"] = grade
+                worker_results.append(res)
+        band_wall_s = round(time.monotonic() - t_band, 3)
+
+        fleet_after = get_radiance_fleet_snapshot(base_url, api_key, model_id) if args.host == "radiance" else None
+        post_fleet_missing = args.host == "radiance" and fleet_after is None
+        residency_changed = False
+        if fleet_before and fleet_after:
+            if fleet_before.get("loads") != fleet_after.get("loads") or fleet_before.get("cards") != fleet_after.get("cards"):
+                residency_changed = True
+
+        all_ok = all(r["ok"] for r in worker_results)
+        actual_tokens = [r["prompt_tokens"] for r in worker_results if r.get("prompt_tokens") is not None]
+        min_actual_tokens = min(actual_tokens) if actual_tokens else None
+        truncated = (min_actual_tokens is not None) and (min_actual_tokens < int(band * 0.90))
+        all_recalled = all(r["grade"]["recall_pass"] for r in worker_results)
+
+        if post_fleet_missing:
+            status = "aborted_fail_closed"
+            reason = "post_band_fleet_snapshot_missing"
+            stopped_reason = reason
+        elif args.host == "radiance" and (fleet_after or {}).get("min_free_gb") is None:
+            status = "aborted_fail_closed"
+            reason = "post_band_vram_headroom_unknown"
+            stopped_reason = reason
+        elif not all_ok:
+            err_msg = "; ".join(r["error"] for r in worker_results if r.get("error"))
+            status = "unsupported"
+            reason = f"request_failed: {err_msg}"
+            stopped_reason = reason
+        elif truncated:
+            status = "unsupported"
+            reason = f"silent_truncation (actual_prompt_tokens={min_actual_tokens} < 90% of {band})"
+            stopped_reason = reason
+        elif residency_changed:
+            status = "attribution_uncertain"
+            reason = "residency_changed_during_probe"
+            stopped_reason = reason
+        elif not all_recalled:
+            status = "degraded_recall"
+            hits_str = ",".join(f"{r['grade']['needles_hit']}/{r['grade']['needles_total']}" for r in worker_results)
+            reason = f"needle_recall_failed ({hits_str})"
+            # Continue or stop? Stop climbing if recall completely collapsed (0/3)
+            if all(r["grade"]["needles_hit"] == 0 for r in worker_results):
+                stopped_reason = reason
+        else:
+            status = "supported"
+            reason = "pass"
+            max_passed_tokens = band
+
+        rec = {
+            "target_tokens": band,
+            "reserve_tokens": args.reserve_tokens,
+            "concurrency": args.concurrency,
+            "status": status,
+            "reason": reason,
+            "band_wall_s": band_wall_s,
+            "min_actual_prompt_tokens": min_actual_tokens,
+            "ttft_ms": [r["ttft_ms"] for r in worker_results],
+            "decode_tps": [r["decode_tps"] for r in worker_results],
+            "needles_hit": [f"{r['grade']['needles_hit']}/{r['grade']['needles_total']}" for r in worker_results],
+            "residency_changed": residency_changed,
+            "vram_free_gb_before": fleet_before["min_free_gb"] if fleet_before else None,
+            "vram_free_gb_after": fleet_after["min_free_gb"] if fleet_after else None,
+            "host_held_gb_after": fleet_after["host_held_gb"] if fleet_after else None,
+            "workers": worker_results,
+        }
+        band_results.append(rec)
+        print(
+            f"[long-ctx] {model_key} c={args.concurrency} band={band:>7d} -> {status} "
+            f"(actual={min_actual_tokens}, ttft={rec['ttft_ms']}, needles={rec['needles_hit']}, "
+            f"vram_after={rec['vram_free_gb_after']})",
+            flush=True,
+        )
+
+    summary = {
+        "schema_version": 1,
+        "utc": utc_now(),
+        "host": args.host,
+        "host_group": host_group,
+        "model_key": model_key,
+        "model_id": model_id,
+        "role": args.role,
+        "concurrency": args.concurrency,
+        "execution_mode": args.execution_mode,
+        "advertised_max_model_len": advertised_max_len,
+        "reserve_tokens": args.reserve_tokens,
+        "calibrated_chars_per_token": chars_per_token,
+        "max_supported_tokens": max_passed_tokens,
+        "role_verdicts": (
+            {
+                "implementer_bugfixer_150k_250k": "supported" if max_passed_tokens >= 150000 else "unsupported",
+                "implementer_full_250k": "supported" if max_passed_tokens >= 250000 else "unsupported",
+            }
+            if args.role == "implementer_bugfixer"
+            else {
+                "other_roles_250k_500k": "supported" if max_passed_tokens >= 250000 else "unsupported",
+                "other_roles_full_500k": "supported" if max_passed_tokens >= 500000 else "unsupported",
+            }
+        ),
+        "bands": band_results,
+    }
+    out_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(f"[long-ctx] saved {out_path} (max_supported={max_passed_tokens})", flush=True)
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description="Fail-closed long-context capacity probe")
+    p.add_argument("--host", choices=["radiance", "strata", "basalt"], default="radiance")
+    p.add_argument("--base-url", default=None)
+    p.add_argument("--api-key-file", default=None)
+    p.add_argument("--out-dir", default=None)
+    p.add_argument("--execution-mode", choices=["solo", "packed", "unrecorded"], default="unrecorded")
+    p.add_argument("--model", default=None)
+    p.add_argument("--model-key", default=None)
+    p.add_argument("--role", choices=sorted(ROLE_BANDS), default="other_roles")
+    p.add_argument("--bands", default=None)
+    p.add_argument("--reserve-tokens", type=int, default=DEFAULT_RESERVE_TOKENS)
+    p.add_argument("--concurrency", type=int, default=1)
+    p.add_argument("--min-vram-free-gb", type=float, default=None)
+    p.add_argument("--timeout", type=int, default=1200)
+    p.add_argument("--dry-run", action="store_true")
+    return run_probe(p.parse_args())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

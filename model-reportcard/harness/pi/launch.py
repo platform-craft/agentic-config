@@ -1,15 +1,22 @@
 """Run one Pi validation task and write sanitized evidence with stdlib only."""
 
 import argparse
+import fnmatch
+import glob
 import hashlib
 import json
 import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
+import uuid
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -30,7 +37,12 @@ DEFAULT_MAX_TOKENS = 32768
 DEFAULT_TOOLS = "none"
 POLL_SECONDS = 0.5
 TERMINATE_GRACE_POLLS = 10
+SANDBOX_ROOT = Path("/tmp/model-reportcard")
+SANDBOX_AGENT_DIR = "/pi-agent"
+SANDBOX_HOME = "/home/candidate"
 GIT_STATUS_TIMEOUT_SECONDS = 30
+REDACTED_SECRET = "[REDACTED:PI_API_KEY]"
+LEAN_STACK_SIZE_KB = "131072"
 # Flags present on every dispatch, whatever the tool mode.
 PI_FLAGS = (
     "--mode",
@@ -38,11 +50,10 @@ PI_FLAGS = (
     "--no-session",
     "--no-approve",
     "--no-context-files",
-    "--no-mcp",
     "--no-prompt-templates",
 )
 # Flags present only when the tool mode is "none".
-NO_TOOLS_FLAGS = ("--no-tools", "--no-builtin-tools")
+NO_TOOLS_FLAGS = ("--no-tools", "--no-builtin-tools", "--no-mcp")
 SYSTEM_PROMPT = (
     "You are answering one evaluation task directly in text. "
     "No filesystem, shell, or external tools are available in this session. "
@@ -131,11 +142,81 @@ class RunRecord:
     attached_assets: tuple[str, ...]
     tools: str
     max_turns: int
+    timeout: int
     files_modified: tuple[str, ...]
+    model: str = ""
+    secret_redactions: int = 0
+
+
+def fleet_guard_error(base_url: str, model: str, api_key: str | None) -> str | None:
+    """Return a fail-closed Radiance fleet error, or None when safe to launch."""
+    if not api_key:
+        return "missing Radiance API key for fleet guard"
+    root = base_url.rstrip("/")
+    if root.endswith("/v1"):
+        root = root[:-3]
+    request = urllib.request.Request(
+        root + "/admin/fleet",
+        headers={"X-Api-Key": api_key},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            if response.status != 200:
+                return f"fleet read returned HTTP {response.status}"
+            doc = json.loads(response.read().decode("utf-8", errors="replace"))
+    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
+        return f"fleet read failed: {exc.__class__.__name__}"
+    models = doc.get("models") or []
+    if isinstance(models, dict):
+        items = list(models.items())
+    else:
+        items = [
+            (item.get("id", ""), item) for item in models if isinstance(item, dict)
+        ]
+    target = next((info for mid, info in items if mid == model), None)
+    if not isinstance(target, dict):
+        return f"target model {model} is not present in fleet"
+    state = target.get("state")
+    if state not in ("resident", "warm", "loaded", "ready"):
+        return f"target model {model} is not resident (state={state})"
+    pack_allowed = {
+        item.strip()
+        for item in os.environ.get("BENCH_PACK_MODELS", "").split(",")
+        if item.strip()
+    }
+    busy: list[str] = []
+    for mid, info in items:
+        if mid == model or not isinstance(info, dict):
+            continue
+        if mid in pack_allowed:
+            if info.get("state") not in ("resident", "warm", "loaded", "ready"):
+                return (
+                    f"allowed pack model {mid} is not resident "
+                    f"(state={info.get('state')})"
+                )
+            continue
+        active = int(
+            info.get("active_requests", info.get("active", info.get("in_flight", 0)))
+            or 0
+        )
+        queued = int(
+            info.get("queued_requests", info.get("queued", info.get("waiting", 0))) or 0
+        )
+        if active > 0 or queued > 0:
+            busy.append(str(mid))
+    if busy:
+        return f"other Radiance models are busy: {busy}"
+    return None
 
 
 def extract_candidate_prompt(text: str) -> str:
-    """Return only the body of the Candidate section as the prompt."""
+    """Return only the body of the Candidate section as the prompt.
+
+    Candidate bodies can contain Markdown subsections such as
+    ``## Architect Brief`` and ``## Repair Iteration``.  Only the trailing
+    ``## Grading`` section terminates extraction.
+    """
     lines = text.splitlines()
     try:
         start = lines.index(CANDIDATE_HEADING)
@@ -143,9 +224,163 @@ def extract_candidate_prompt(text: str) -> str:
         message = f"task has no {CANDIDATE_HEADING!r} heading"
         raise ValueError(message) from None
     end = start + 1
-    while end < len(lines) and not lines[end].startswith("## "):
+    while end < len(lines) and lines[end].strip() != "## Grading":
         end += 1
     return "\n".join(lines[start + 1 : end]).strip()
+
+
+def find_bubblewrap() -> str | None:
+    """Return the bubblewrap binary, or None when isolation is unavailable."""
+    override = os.environ.get("PI_BWRAP")
+    if override:
+        return override if Path(override).is_file() else None
+    matches = sorted(glob.glob("/nix/store/*-bubblewrap-*/bin/bwrap"))
+    return matches[-1] if matches else None
+
+
+def create_attempt_dir() -> Path:
+    """Create the unique attempt directory for one run under the configured root."""
+    override = os.environ.get("PI_SANDBOX_ROOT", "").strip()
+    root = Path(override) if override else SANDBOX_ROOT
+    if root.is_symlink():
+        raise ValueError(f"sandbox root must not be a symlink: {root}")
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    attempt = root / str(uuid.uuid4())
+    attempt.mkdir(mode=0o700)
+    return attempt
+
+
+def sandbox_env(base: dict[str, str], *, lean_spec: bool = False) -> dict[str, str]:
+    """Return the child environment adapted to the isolated filesystem."""
+    env = dict(base)
+    env["HOME"] = SANDBOX_HOME
+    env["XDG_RUNTIME_DIR"] = f"{SANDBOX_HOME}/.run"
+    env["GRADLE_USER_HOME"] = f"{SANDBOX_HOME}/.gradle"
+    if (Path.home() / ".nuget" / "packages").is_dir():
+        env["NUGET_PACKAGES"] = "/opt/nuget-packages"
+    env.setdefault("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+    env.setdefault("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1")
+    if lean_spec:
+        env["LEAN_STACK_SIZE_KB"] = LEAN_STACK_SIZE_KB
+    return env
+
+
+def sandbox_command(
+    pi_argv: list[str],
+    workspace: Path,
+    agent_dir: Path,
+    attempt: Path,
+    bwrap: str,
+    readonly_globs: tuple[str, ...] | list[str] = (),
+) -> list[str]:
+    """Wrap a Pi argv in a bubblewrap sandbox with only the attempt workspace."""
+    destination = f"/tmp/model-reportcard/{attempt.name}"
+    argv = [
+        bwrap,
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-all",
+        "--share-net",
+        "--ro-bind",
+        "/nix/store",
+        "/nix/store",
+        "--ro-bind-try",
+        "/run/current-system",
+        "/run/current-system",
+        "--ro-bind-try",
+        "/run/wrappers",
+        "/run/wrappers",
+        "--ro-bind-try",
+        "/nix/var/nix/profiles",
+        "/nix/var/nix/profiles",
+        "--ro-bind-try",
+        "/etc",
+        "/etc",
+        "--ro-bind-try",
+        "/bin",
+        "/bin",
+        "--ro-bind-try",
+        "/usr",
+        "/usr",
+        "--ro-bind-try",
+        "/lib64",
+        "/lib64",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/home",
+        "--dir",
+        f"{SANDBOX_HOME}",
+        "--dir",
+        f"{SANDBOX_HOME}/.run",
+        "--dir",
+        f"{SANDBOX_HOME}/.gradle",
+        "--dir",
+        f"{SANDBOX_HOME}/.nuget",
+        "--tmpfs",
+        "/tmp",
+        "--dir",
+        "/tmp/model-reportcard",
+        "--dir",
+        destination,
+    ]
+    gradle_wrapper = Path.home() / ".gradle" / "wrapper"
+    if gradle_wrapper.is_dir():
+        argv.extend(
+            [
+                "--ro-bind",
+                str(gradle_wrapper),
+                f"{SANDBOX_HOME}/.gradle/wrapper",
+            ]
+        )
+    nuget_packages = Path.home() / ".nuget" / "packages"
+    if nuget_packages.is_dir():
+        argv.extend(
+            [
+                "--ro-bind",
+                str(nuget_packages),
+                "/opt/nuget-packages",
+            ]
+        )
+    argv.extend(
+        [
+            "--bind",
+            str(agent_dir),
+            SANDBOX_AGENT_DIR,
+            "--bind",
+            str(workspace),
+            destination,
+        ]
+    )
+    readonly_paths: list[str] = []
+    for rel in sorted(workspace.rglob("*")):
+        if not rel.is_file() or rel.is_symlink():
+            continue
+        relative = rel.relative_to(workspace).as_posix()
+        if any(
+            fnmatch.fnmatchcase(relative, str(pattern)) for pattern in readonly_globs
+        ):
+            readonly_paths.append(relative)
+    for relative in readonly_paths:
+        argv.extend(
+            [
+                "--ro-bind",
+                str(workspace / relative),
+                f"{destination}/{relative}",
+            ]
+        )
+    argv.extend(
+        [
+            "--chdir",
+            destination,
+            "--",
+            *pi_argv,
+        ]
+    )
+    return argv
 
 
 def attach_linked_assets(prompt: str, task_dir: Path) -> tuple[str, tuple[str, ...]]:
@@ -179,7 +414,7 @@ def build_argv(
     model: str,
     prompt: str,
     pi_command: str = PI_COMMAND,
-    tools: str = DEFAULT_TOOLS,
+    tools: str = DEFAULT_TOOLS, *, no_mcp: bool = False,
 ) -> list[str]:
     """Return the exact Pi argv for one non-interactive dispatch."""
     flags = list(PI_FLAGS)
@@ -187,6 +422,8 @@ def build_argv(
     if tools == DEFAULT_TOOLS:
         flags.extend(NO_TOOLS_FLAGS)
     else:
+        if no_mcp:
+            flags.append("--no-mcp")
         flags.extend(("--tools", tools))
         system_prompt = TOOL_SYSTEM_PROMPT
     return [
@@ -216,11 +453,26 @@ def digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def redact_secret(text: str, secret_value: str | None) -> tuple[str, int]:
+    """Redact JSON-escaped and literal secret occurrences from one stream."""
+    total = 0
+    for n in dict.fromkeys((json.dumps(secret_value)[1:-1], secret_value)) if secret_value else ():
+        if hits := text.count(n):
+            text, total = text.replace(n, REDACTED_SECRET), total + hits
+    return text, total
+def _redact_obj(obj: object, secret: str) -> tuple[object, int]:
+    if isinstance(obj, str):
+        return redact_secret(obj, secret)
+    if isinstance(obj, list):
+        p = [_redact_obj(x, secret) for x in obj]
+        return [x for x, _ in p], sum(n for _, n in p)
+    if isinstance(obj, dict):
+        it = [(redact_secret(k, secret) if isinstance(k, str) else (k, 0), _redact_obj(v, secret)) for k, v in obj.items()]
+        return {rk: rv for (rk, _), (rv, _) in it}, sum(nk + nv for (_, nk), (_, nv) in it)
+    return obj, 0
 def secret_in_streams(*streams: str, secret_value: str | None) -> bool:
     """Report whether a resolved secret appears in any captured stream."""
-    if not secret_value:
-        return False
-    return any(secret_value in stream for stream in streams)
+    return bool(secret_value) and any(n in s for s in streams for n in dict.fromkeys((json.dumps(secret_value)[1:-1], secret_value)))
 
 
 def select_json_events(stdout: str, limit: int) -> tuple[list[dict[str, object]], int]:
@@ -361,6 +613,26 @@ def is_turn_end_line(line: str) -> bool:
     return event is not None and event.get("type") == "turn_end"
 
 
+def signal_process_group(process: subprocess.Popen[str], sig: int) -> None:
+    """Signal Pi and every tool/test process it spawned.
+
+    Pi runs in its own session, so its process group id is its pid.  Killing
+    only the Pi pid can leave hung model-authored test processes behind.
+    """
+    try:
+        os.killpg(process.pid, sig)
+        return
+    except (AttributeError, OSError, ValueError):
+        pass
+    try:
+        if sig == signal.SIGKILL:
+            process.kill()
+        else:
+            process.terminate()
+    except OSError:
+        pass
+
+
 class StreamCollector:
     """Collect child streams and enforce the live turn cap."""
 
@@ -393,7 +665,7 @@ class StreamCollector:
                 seen_turns += 1
                 if seen_turns >= self.max_turns:
                     self.turn_limit_hit = True
-                    self.process.terminate()
+                    signal_process_group(self.process, signal.SIGTERM)
                     break
 
     def read_stderr(self) -> None:
@@ -424,6 +696,7 @@ def dispatch(
             encoding="utf-8",
             cwd=str(cwd),
             env=env,
+            start_new_session=True,
         )
     except OSError as exc:
         return Completion(
@@ -454,14 +727,14 @@ def dispatch(
             if grace_polls > 0:
                 grace_polls -= 1
                 if grace_polls == 0:
-                    process.kill()
+                    signal_process_group(process, signal.SIGKILL)
                     process.wait()
                     break
                 continue
             if polls_left > 0:
                 polls_left -= 1
                 if polls_left == 0:
-                    process.kill()
+                    signal_process_group(process, signal.SIGKILL)
                     process.wait()
                     status = "launch-timeout"
                     break
@@ -561,7 +834,7 @@ def check_args(args: argparse.Namespace) -> str | None:
 
 
 def run(args: argparse.Namespace, template_dir: Path) -> int:
-    """Dispatch one task and persist evidence only after secret validation."""
+    """Dispatch one task in an isolated attempt directory and persist evidence."""
     problem = check_args(args)
     if problem is not None:
         print(problem)
@@ -569,91 +842,142 @@ def run(args: argparse.Namespace, template_dir: Path) -> int:
     workspace = args.workspace.resolve() if args.workspace is not None else None
     prompt = extract_candidate_prompt(args.task.read_text(encoding="utf-8"))
     prompt, attached_assets = attach_linked_assets(prompt, args.task.parent)
+    if (args.out / METADATA_NAME).exists() or (args.out / EVIDENCE_NAME).exists():
+        print(f"FAIL-CLOSED: output directory already contains evidence: {args.out}")
+        return 2
     args.out.mkdir(parents=True, exist_ok=True, mode=0o700)
     secret_value = os.environ.get(PI_ENV_NAME)
-    with tempfile.TemporaryDirectory(prefix="pi-run-") as temp:
-        agent_dir = Path(temp) / "agent"
-        cwd = workspace if workspace is not None else Path(temp) / "workspace"
-        if workspace is None:
-            cwd.mkdir(parents=True, exist_ok=True)
-        checked = write_run_config(
-            template_dir,
-            agent_dir,
-            args.base_url,
-            args.model,
-            args.max_tokens,
-            secret_value,
-        )
-        if not checked.ok:
-            for problem in checked.problems:
-                print(problem)
+    if os.environ.get("BENCH_FLEET_GUARD") == "radiance":
+        guard_error = fleet_guard_error(args.base_url, args.model, secret_value)
+        if guard_error is not None:
+            print(f"FAIL-CLOSED: Radiance fleet guard: {guard_error}")
             return 2
-        argv = build_argv(agent_dir, args.model, prompt, tools=args.tools)
-        env = build_child_env()
-        completion = dispatch(
-            argv,
-            env,
-            cwd,
-            timeout=args.timeout,
-            max_turns=args.max_turns,
-        )
-        modified = git_modified_paths(cwd)
-        if secret_in_streams(
-            completion.stdout,
-            completion.stderr,
-            secret_value=secret_value,
-        ):
-            print("resolved secret in captured streams; no evidence written")
-            return 3
-        events, dropped = select_json_events(completion.stdout, args.limit)
-        metrics = summarize_events(events)
-        config_text = (agent_dir / "models.json").read_text(encoding="utf-8")
-        record = RunRecord(
-            task=args.task.name,
-            argv=tuple(argv),
-            env_names=tuple(sorted(env)),
-            prompt_sha256=digest(prompt),
-            config_sha256=digest(
-                config_text + args.model + str(args.limit) + digest(prompt),
-            ),
-            limit=args.limit,
-            max_tokens=args.max_tokens,
-            status=completion.status,
-            returncode=completion.returncode,
-            stdout_events=len(events),
-            stdout_dropped=dropped,
-            stderr_lines=len(completion.stderr.splitlines()),
-            started_utc=completion.started_utc,
-            finished_utc=completion.finished_utc,
-            elapsed_ms=completion.elapsed_ms,
-            ttft_ms=completion.ttft_ms,
-            turns=metrics.turns,
-            duration_ms=metrics.duration_ms,
-            input_tokens=metrics.input_tokens,
-            output_tokens=metrics.output_tokens,
-            reasoning_tokens=metrics.reasoning_tokens,
-            cache_read_tokens=metrics.cache_read_tokens,
-            cache_write_tokens=metrics.cache_write_tokens,
-            total_tokens=metrics.total_tokens,
-            cost_usd=metrics.cost_usd,
-            tool_calls=metrics.tool_calls,
-            tool_errors=metrics.tool_errors,
-            output_tok_per_s=metrics.output_tok_per_s,
-            stop_reason=metrics.stop_reason,
-            served_model=metrics.served_model,
-            attached_assets=attached_assets,
-            tools=args.tools,
-            max_turns=args.max_turns,
-            files_modified=modified,
-        )
-        evidence = "".join(f"{json.dumps(event, sort_keys=True)}\n" for event in events)
-        write_private(args.out / EVIDENCE_NAME, evidence)
-        write_private(
-            args.out / METADATA_NAME,
-            f"{json.dumps(asdict(record), sort_keys=True)}\n",
-        )
+    attempt: Path | None = None
+    completion: Completion | None = None
+    try:
+        with tempfile.TemporaryDirectory(prefix="pi-run-") as temp:
+            agent_dir = Path(temp) / "agent"
+            cwd = workspace if workspace is not None else Path(temp) / "workspace"
+            if workspace is None:
+                cwd.mkdir(parents=True, exist_ok=True)
+            checked = write_run_config(
+                template_dir,
+                agent_dir,
+                args.base_url,
+                args.model,
+                args.max_tokens,
+                secret_value,
+            )
+            if not checked.ok:
+                for problem in checked.problems:
+                    print(problem)
+                return 2
+            bwrap = find_bubblewrap()
+            if bwrap is None:
+                print("FAIL-CLOSED: bubblewrap is unavailable for candidate isolation")
+                return 2
+            try:
+                attempt = create_attempt_dir()
+            except (OSError, ValueError) as exc:
+                print(f"FAIL-CLOSED: cannot create attempt directory: {exc}")
+                return 2
+            pi_argv = build_argv(
+                Path(SANDBOX_AGENT_DIR), args.model, prompt, tools=args.tools, no_mcp=bool(getattr(args, "no_mcp", False))
+            )
+            argv = sandbox_command(
+                pi_argv,
+                cwd,
+                agent_dir,
+                attempt,
+                bwrap,
+                tuple(args.readonly_glob),
+            )
+            env = sandbox_env(build_child_env(), lean_spec=bool(getattr(args, "lean_spec", False)))
+            completion = dispatch(
+                argv,
+                env,
+                cwd,
+                timeout=args.timeout,
+                max_turns=args.max_turns,
+            )
+            modified = git_modified_paths(cwd)
+            redacted_stdout, out_redactions = redact_secret(completion.stdout, secret_value)
+            redacted_stderr, err_redactions = redact_secret(completion.stderr, secret_value)
+            if secret_in_streams(
+                redacted_stdout,
+                redacted_stderr,
+                secret_value=secret_value,
+            ):
+                print("resolved secret in captured streams; no evidence written")
+                return 3
+            events, dropped = select_json_events(redacted_stdout, args.limit)
+            red_pairs = [_redact_obj(ev, secret_value) for ev in events] if secret_value else []
+            ev_redactions, events = sum(n for _, n in red_pairs), [x for x, _ in red_pairs if isinstance(x, dict)] if red_pairs else events
+            metrics = summarize_events(events)
+            config_text = (agent_dir / "models.json").read_text(encoding="utf-8")
+            record = RunRecord(
+                task=args.task.name,
+                argv=tuple(pi_argv),
+                env_names=tuple(sorted(env)),
+                prompt_sha256=digest(prompt),
+                config_sha256=digest(
+                    config_text + args.model + str(args.limit) + digest(prompt),
+                ),
+                limit=args.limit,
+                max_tokens=args.max_tokens,
+                status=completion.status,
+                returncode=completion.returncode,
+                stdout_events=len(events),
+                stdout_dropped=dropped,
+                stderr_lines=len(redacted_stderr.splitlines()),
+                started_utc=completion.started_utc,
+                finished_utc=completion.finished_utc,
+                elapsed_ms=completion.elapsed_ms,
+                ttft_ms=completion.ttft_ms,
+                turns=metrics.turns,
+                duration_ms=metrics.duration_ms,
+                input_tokens=metrics.input_tokens,
+                output_tokens=metrics.output_tokens,
+                reasoning_tokens=metrics.reasoning_tokens,
+                cache_read_tokens=metrics.cache_read_tokens,
+                cache_write_tokens=metrics.cache_write_tokens,
+                total_tokens=metrics.total_tokens,
+                cost_usd=metrics.cost_usd,
+                tool_calls=metrics.tool_calls,
+                tool_errors=metrics.tool_errors,
+                output_tok_per_s=metrics.output_tok_per_s,
+                stop_reason=metrics.stop_reason,
+                served_model=metrics.served_model,
+                attached_assets=attached_assets,
+                tools=args.tools,
+                max_turns=args.max_turns,
+                timeout=args.timeout,
+                files_modified=modified,
+                model=args.model,
+                secret_redactions=out_redactions + err_redactions + ev_redactions,
+            )
+            evidence = "".join(
+                f"{json.dumps(event, sort_keys=True)}\n" for event in events
+            )
+            if secret_in_streams(evidence, json.dumps(asdict(record), sort_keys=True), secret_value=secret_value):
+                print("resolved secret in serialized evidence; no evidence written")
+                return 3
+            write_private(args.out / EVIDENCE_NAME, evidence)
+            write_private(
+                args.out / METADATA_NAME,
+                f"{json.dumps(asdict(record), sort_keys=True)}\n",
+            )
+    finally:
+        if attempt is not None:
+            shutil.rmtree(attempt, ignore_errors=True)
     print(f"pi evidence: {args.out / EVIDENCE_NAME}, {args.out / METADATA_NAME}")
-    return 0 if completion.status == "completed" and completion.returncode == 0 else 1
+    return (
+        0
+        if completion is not None
+        and completion.status == "completed"
+        and completion.returncode == 0
+        else 1
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -669,6 +993,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument("--timeout", type=int, default=0)
     parser.add_argument("--max-turns", type=int, default=0)
+    parser.add_argument("--readonly-glob", action="append", default=[])
+    parser.add_argument("--no-mcp", action="store_true")
+    parser.add_argument("--lean-spec", action="store_true")
     args = parser.parse_args(argv)
     template_dir = Path(__file__).resolve().parent / "agent"
     try:

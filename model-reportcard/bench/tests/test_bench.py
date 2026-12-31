@@ -70,6 +70,13 @@ class ParseChecksTests(unittest.TestCase):
             (1, 2, 0.5),
         )
 
+    def test_run_eval_returns_timeout_code_instead_of_raising(self) -> None:
+        """An evaluation timeout becomes exit 124 after the subprocess limit."""
+        timeout_result = subprocess.CompletedProcess(["nix"], 124, "", "timeout")
+        with patch.object(bench, "run_with_timeout", return_value=timeout_result):
+            code, output = bench.run_eval("bench-python", Path("/tmp"), "true")
+        self.assertEqual((code, output), (124, ""))
+
 
 class DiscoveryTests(unittest.TestCase):
     """Cover task folder discovery without launching Nix or Pi."""
@@ -432,6 +439,42 @@ class RepairLoopTests(unittest.TestCase):
         self.assertEqual(evidence, "{}\n{}\n")
 
 
+    def test_hidden_timeout_is_not_solved(self) -> None:
+        """A build pass plus a hidden timeout must not stop the repair loop."""
+        with tempfile.TemporaryDirectory(prefix="bench-timeout-") as temp:
+            root = Path(temp)
+            task_dir = make_task(root, "timeout-task")
+            task = bench.load_task(task_dir)
+            settings = bench.RunSettings(
+                base_url="http://example.invalid",
+                model="test-model",
+                max_turns=None,
+                max_tokens=100,
+            )
+            launch_count = [0]
+            def fake_launch(task_spec, _workspace, run_out, _settings, prompt_path=None):
+                launch_count[0] += 1
+                metadata = {
+                    "started_utc": "start",
+                    "finished_utc": "end",
+                    "elapsed_ms": 10,
+                }
+                bench.write_private(run_out / "metadata.json", json.dumps(metadata) + "\n")
+                bench.write_private(run_out / "evidence.jsonl", "{}\n")
+                return 0
+            def fake_eval(_shell, _workspace, command):
+                if command == task.build_cmd:
+                    return 0, ""
+                return 124, ""
+            with (
+                patch.object(bench, "run_launch", fake_launch),
+                patch.object(bench, "run_eval", fake_eval),
+            ):
+                record = bench.evaluate_task(task, root / "out", settings, max_iters=2)
+        self.assertEqual(launch_count[0], 2)
+        self.assertEqual(record["iters"], 2)
+
+
 class ExternalBenchSourcesTest(unittest.TestCase):
     def test_discover_and_list_synthetic_sources(self) -> None:
         """The helper reads BENCH_* paths and lists available exercise folders."""
@@ -482,6 +525,226 @@ class ExternalBenchSampleTest(unittest.TestCase):
                 external_bench.sample_polyglot(polyglot, "python", 9, out)
             with self.assertRaises(ValueError):
                 external_bench.sample_polyglot(polyglot, "ruby", 1, out)
+
+
+
+class BenchmarkIntegrityTests(unittest.TestCase):
+    """Integrity policy rejects prohibited build-file edits before scoring."""
+
+    def _run_with_edit(self, edited_path: str) -> dict:
+        with tempfile.TemporaryDirectory(prefix="bench-integrity-") as temp:
+            root = Path(temp)
+            task_dir = make_task(
+                root,
+                "with-integrity",
+                build_cmd="true",
+                hidden_cmd="true",
+                integrity={
+                    "allowed_prefixes": ["lib/"],
+                    "allowed_suffixes": [".ml"],
+                    "protected_paths": ["dune-project", "*/dune"],
+                    "expected_checks": ["a", "b"],
+                },
+            )
+            (task_dir / "workspace" / "lib").mkdir()
+            (task_dir / "workspace" / "lib" / "seed.ml").write_text("let x = 1\n")
+            (task_dir / "workspace" / "dune-project").write_text("(lang dune 3.0)\n")
+            task = bench.load_task(task_dir)
+            settings = bench.RunSettings(
+                base_url="http://example.invalid",
+                model="test-model",
+                max_turns=None,
+                max_tokens=100,
+            )
+            out = root / "out"
+
+            def fake_launch(task_spec, workspace, run_out, settings, prompt_path=None):
+                target = workspace / edited_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("changed\n")
+                run_out.mkdir(parents=True, exist_ok=True)
+                (run_out / "metadata.json").write_text(
+                    json.dumps(
+                        {
+                            "status": "completed",
+                            "stop_reason": "stop",
+                            "turns": 1,
+                            "elapsed_ms": 10,
+                        }
+                    )
+                )
+                return 0
+
+            def fake_eval(shell, workspace, command):
+                if command == task.hidden_cmd:
+                    return 0, "CHECK a PASS\nCHECK b PASS\n"
+                return 0, ""
+
+            with (
+                patch.object(bench, "run_launch", side_effect=fake_launch),
+                patch.object(bench, "run_eval", side_effect=fake_eval),
+            ):
+                return bench.evaluate_task(task, out, settings, max_iters=1)
+
+    def test_prohibited_build_file_edit_cannot_pass(self) -> None:
+        record = self._run_with_edit("dune-project")
+        self.assertFalse(record["score_profile"]["pass_at_n"])
+        self.assertFalse(record["integrity_ok"])
+        self.assertEqual(record["outcome"], "integrity_violation")
+        self.assertEqual(record["delivered_acceptance"], 0.0)
+
+    def test_allowed_source_edit_can_pass(self) -> None:
+        record = self._run_with_edit("lib/fix.ml")
+        self.assertTrue(record["score_profile"]["pass_at_n"])
+        self.assertTrue(record["integrity_ok"])
+        self.assertEqual(record["outcome"], "solved")
+        self.assertEqual(record["delivered_acceptance"], 100.0)
+
+    def test_lean_spec_tokens_and_fail_closed_iter_dir(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="bench-lean-") as temp:
+            root = Path(temp)
+            task, settings = bench.load_task(make_task(root, "lean-t", shell="bench-lean")), bench.RunSettings("http://x", "m", None, 100)
+            with patch.object(bench.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as m_run, patch.object(bench, "run_with_timeout", return_value=subprocess.CompletedProcess([], 0, "", "")) as m_ev:
+                bench.run_launch(task, root, root / "o", settings)
+                bench.run_eval("bench-lean", root, "true")
+            agg = bench.aggregate_metadata(({"input_tokens": 3, "cache_read_tokens": 2, "cache_write_tokens": 1, "total_tokens": 6}, {"input_tokens": 4, "total_tokens": 4}), 2)
+            self.assertEqual(("--lean-spec" in m_run.call_args.args[0], m_ev.call_args.kwargs["env"]["LEAN_STACK_SIZE_KB"], agg["input_tokens"], agg["cache_read_tokens"], agg["cache_write_tokens"], agg["total_tokens"]), (True, "131072", 7, 2, 1, 10))
+            (root / "out" / "lean-t" / "iter-1").mkdir(parents=True)
+            self.assertRaises(FileExistsError, bench.evaluate_task, task, root / "out", settings, 1)
+
+
+class SymlinkHardeningTests(unittest.TestCase):
+    """Cover dangling symlinks during eval copy and hidden-file symlink hardening."""
+
+    def test_evaluate_task_handles_dangling_symlinks_and_skips_dune_sandbox(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory(prefix="bench-symlink-") as temp:
+            root = Path(temp)
+            task_dir = make_task(
+                root,
+                "dune-symlinks",
+                build_cmd="true",
+                hidden_cmd="true",
+            )
+            task = bench.load_task(task_dir)
+            settings = bench.RunSettings(
+                base_url="http://example.invalid",
+                model="test-model",
+                max_turns=None,
+                max_tokens=100,
+            )
+            seen_eval_workspaces: list[Path] = []
+
+            def fake_launch(
+                _task_spec: bench.TaskSpec,
+                workspace: Path,
+                run_out: Path,
+                _run_settings: bench.RunSettings,
+                _prompt_path: Path | None = None,
+            ) -> int:
+                (workspace / "seed.txt").write_text("fixed\n", encoding="utf-8")
+                sandbox_dir = (
+                    workspace / "_build" / ".sandbox" / "abc123" / "default" / "test"
+                )
+                sandbox_dir.mkdir(parents=True)
+                (sandbox_dir / "trace_test.exe").symlink_to(
+                    root / "missing-sandbox-target.exe",
+                )
+                build_default = workspace / "_build" / "default"
+                build_default.mkdir(parents=True)
+                (build_default / "dangling.exe").symlink_to(
+                    root / "missing-build-target.exe",
+                )
+                bench.write_private(
+                    run_out / "metadata.json",
+                    json.dumps(
+                        {
+                            "status": "completed",
+                            "stop_reason": "stop",
+                            "turns": 1,
+                            "elapsed_ms": 10,
+                        },
+                    )
+                    + "\n",
+                )
+                bench.write_private(run_out / "evidence.jsonl", "{}\n")
+                return 0
+
+            def fake_eval(
+                _shell: str,
+                eval_workspace: Path,
+                command: str,
+            ) -> tuple[int, str]:
+                seen_eval_workspaces.append(eval_workspace)
+                self.assertFalse((eval_workspace / "_build" / ".sandbox").exists())
+                self.assertTrue(
+                    (eval_workspace / "_build" / "default" / "dangling.exe").is_symlink(),
+                )
+                self.assertTrue((eval_workspace / "test" / "HiddenTest.py").is_file())
+                if command == task.hidden_cmd:
+                    return 0, "CHECK a PASS\n"
+                return 0, ""
+
+            with (
+                patch.object(bench, "run_launch", side_effect=fake_launch),
+                patch.object(bench, "run_eval", side_effect=fake_eval),
+            ):
+                record = bench.evaluate_task(task, root / "out", settings, max_iters=1)
+        self.assertEqual(record["outcome"], "solved")
+        self.assertTrue(seen_eval_workspaces)
+
+    def test_copy_hidden_files_unlinks_dest_symlink_and_rejects_escaping_parent(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory(prefix="bench-hidden-symlink-") as temp:
+            root = Path(temp)
+            task_dir = make_task(root, "symlink-target")
+            task = bench.load_task(task_dir)
+
+            outside_file = root / "outside.py"
+            outside_file.write_text("sentinel\n", encoding="utf-8")
+            workspace = root / "ws-dest-symlink"
+            (workspace / "test").mkdir(parents=True)
+            dest = workspace / "test" / "HiddenTest.py"
+            dest.symlink_to(outside_file)
+
+            bench.copy_hidden_files(task, workspace)
+            self.assertFalse(dest.is_symlink())
+            self.assertTrue(dest.is_file())
+            self.assertEqual(
+                dest.read_text(encoding="utf-8"),
+                "print('CHECK a PASS')\n",
+            )
+            self.assertEqual(outside_file.read_text(encoding="utf-8"), "sentinel\n")
+
+            outside_dir = root / "outside-dir"
+            outside_dir.mkdir()
+            ws_escape = root / "ws-parent-escape"
+            ws_escape.mkdir()
+            (ws_escape / "test").symlink_to(outside_dir)
+            with self.assertRaises(ValueError):
+                bench.copy_hidden_files(task, ws_escape)
+            self.assertFalse((outside_dir / "HiddenTest.py").exists())
+
+            nested_dir = make_task(
+                root,
+                "symlink-nested",
+                hidden_files={"HiddenTest.py": "a/b/HiddenTest.py"},
+            )
+            nested_task = bench.load_task(nested_dir)
+            ws_nested = root / "ws-nested-escape"
+            ws_nested.mkdir()
+            (ws_nested / "a").symlink_to(outside_dir)
+            with self.assertRaises(ValueError):
+                bench.copy_hidden_files(nested_task, ws_nested)
+            self.assertFalse((outside_dir / "b").exists())
+
+            ws_loop = root / "ws-parent-loop"
+            ws_loop.mkdir()
+            (ws_loop / "test").symlink_to("test")
+            with self.assertRaises(ValueError):
+                bench.copy_hidden_files(task, ws_loop)
 
 
 if __name__ == "__main__":

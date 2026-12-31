@@ -2,6 +2,7 @@
 
 import argparse
 import concurrent.futures
+import fnmatch
 import json
 import os
 import re
@@ -15,17 +16,22 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from suites import scoring
+from suites.process import run_with_timeout
+
 BENCH_ROOT = Path(__file__).resolve().parent
 TASKS_ROOT = BENCH_ROOT / "tasks"
 LAUNCH_SCRIPT = BENCH_ROOT.parent / "harness" / "pi" / "launch.py"
 REPO_ROOT = BENCH_ROOT.parent.parent
 DEFAULT_MAX_TOKENS = 32768
-EVAL_TIMEOUT_SECONDS = 120
+EVAL_TIMEOUT_SECONDS = 300
 GIT_TIMEOUT_SECONDS = 30
 SCORE_DIGITS = 4
 MIN_SEED_FAILURES = 3
 PRIVATE_MODE = 0o600
 PRIVATE_DIR_MODE = 0o700
+LEAN_SHELL = "bench-lean"
+LEAN_STACK_SIZE_KB = "131072"
 BENCH_EMAIL = "bench@example.invalid"
 BENCH_USER = "bench"
 CHECK_PATTERN = re.compile(
@@ -47,6 +53,10 @@ class TaskSpec:
     hidden_files: tuple[tuple[str, str], ...]
     read_only: bool
     min_seed_failures: int
+    allowed_prefixes: tuple[str, ...] = ()
+    allowed_suffixes: tuple[str, ...] = ()
+    protected_paths: tuple[str, ...] = ()
+    expected_checks: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -57,6 +67,7 @@ class RunSettings:
     model: str
     max_turns: int | None
     max_tokens: int
+    timeout: int = 0
 
 
 @dataclass(frozen=True)
@@ -105,6 +116,15 @@ def config_bool(config: dict[str, object], key: str) -> bool:
     return value
 
 
+def config_string_list(config: dict[str, object], key: str) -> tuple[str, ...]:
+    """Return an optional string list setting from one task config."""
+    raw = config.get(key, [])
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        message = f"task.json key {key!r} must be a list of strings"
+        raise TypeError(message)
+    return tuple(raw)
+
+
 def config_hidden_files(
     config: dict[str, object],
     directory: Path,
@@ -144,6 +164,9 @@ def load_task(directory: Path) -> TaskSpec:
         message = f"task {directory.name} has no JSON object in task.json"
         raise TypeError(message)
     config: dict[str, object] = raw
+    integrity = config.get("integrity", {})
+    if not isinstance(integrity, dict):
+        raise TypeError("task.json key 'integrity' must be an object")
     return TaskSpec(
         name=directory.name,
         directory=directory,
@@ -159,6 +182,10 @@ def load_task(directory: Path) -> TaskSpec:
             "min_seed_failures",
             MIN_SEED_FAILURES,
         ),
+        allowed_prefixes=config_string_list(integrity, "allowed_prefixes"),
+        allowed_suffixes=config_string_list(integrity, "allowed_suffixes"),
+        protected_paths=config_string_list(integrity, "protected_paths"),
+        expected_checks=config_string_list(integrity, "expected_checks"),
     )
 
 
@@ -183,6 +210,60 @@ def parse_checks(text: str) -> dict[str, bool]:
             continue
         checks[match.group("name")] = match.group("status") == "PASS"
     return checks
+
+
+def raw_check_names(text: str) -> tuple[str, ...]:
+    """Return every structured check name in output order, including duplicates."""
+    names: list[str] = []
+    for line in text.splitlines():
+        match = CHECK_PATTERN.match(line.strip())
+        if match is not None:
+            names.append(match.group("name"))
+    return tuple(names)
+
+
+def check_integrity(
+    task: TaskSpec,
+    files_modified: tuple[str, ...],
+    checks: dict[str, bool],
+    check_names: tuple[str, ...],
+    build_exit_code: int,
+) -> list[str]:
+    """Return integrity violations for paths and frozen check IDs."""
+    errors: list[str] = []
+    for path in files_modified:
+        candidate = Path(path)
+        if candidate.is_absolute() or ".." in candidate.parts:
+            errors.append(f"path escape: {path}")
+            continue
+        if any(fnmatch.fnmatch(path, pattern) for pattern in task.protected_paths):
+            errors.append(f"protected path modified: {path}")
+            continue
+        if task.allowed_prefixes or task.allowed_suffixes:
+            prefix_ok = not task.allowed_prefixes or any(
+                path.startswith(prefix) for prefix in task.allowed_prefixes
+            )
+            suffix_ok = not task.allowed_suffixes or any(
+                path.endswith(suffix) for suffix in task.allowed_suffixes
+            )
+            if not (prefix_ok and suffix_ok):
+                errors.append(f"path outside allowed source set: {path}")
+    if task.expected_checks:
+        duplicates = sorted(
+            {name for name in check_names if check_names.count(name) > 1}
+        )
+        if duplicates:
+            errors.append("duplicate check ids: " + ", ".join(duplicates))
+        if build_exit_code == 0:
+            expected = set(task.expected_checks)
+            actual = set(checks)
+            missing = sorted(expected - actual)
+            extra = sorted(actual - expected)
+            if missing:
+                errors.append("missing check ids: " + ", ".join(missing))
+            if extra:
+                errors.append("unexpected check ids: " + ", ".join(extra))
+    return errors
 
 
 def write_private(path: Path, text: str) -> None:
@@ -246,16 +327,30 @@ def copy_hidden_files(task: TaskSpec, workspace: Path) -> None:
     """Copy declared hidden files into their workspace destinations."""
     hidden_root = (task.directory / "hidden").resolve()
     workspace_root = workspace.resolve()
+    escape_error = "a hidden file path escapes its declared folder"
     for source, destination in task.hidden_files:
         source_path = (hidden_root / source).resolve()
-        target_path = (workspace_root / destination).resolve()
-        if not source_path.is_relative_to(
-            hidden_root,
-        ) or not target_path.is_relative_to(
-            workspace_root,
+        dest_path = Path(destination)
+        if (
+            not source_path.is_relative_to(hidden_root)
+            or dest_path.is_absolute()
+            or not dest_path.parts
+            or ".." in dest_path.parts
         ):
-            message = "a hidden file path escapes its declared folder"
-            raise ValueError(message)
+            raise ValueError(escape_error)
+        current = workspace_root
+        for part in dest_path.parts[:-1]:
+            current = current / part
+            if current.is_symlink() or not current.resolve().is_relative_to(
+                workspace_root,
+            ):
+                raise ValueError(escape_error)
+        raw_target = workspace_root / dest_path
+        if raw_target.is_symlink():
+            raw_target.unlink()
+        target_path = raw_target.resolve()
+        if not target_path.is_relative_to(workspace_root):
+            raise ValueError(escape_error)
         target_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source_path, target_path)
 
@@ -266,14 +361,11 @@ def run_eval(shell: str, workspace: Path, command: str) -> tuple[int, str]:
     # A login shell reloads the user profile and drops the Nix shell PATH, which
     # hides toolchains such as dotnet. A non-login shell keeps the flake PATH.
     argv = ["nix", "develop", f".#{shell}", "--command", "bash", "-c", inner]
-    result = subprocess.run(
+    result = run_with_timeout(
         argv,
         cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
+        env={**os.environ, "LEAN_STACK_SIZE_KB": LEAN_STACK_SIZE_KB} if shell == LEAN_SHELL else None,
         timeout=EVAL_TIMEOUT_SECONDS,
-        check=False,
     )
     return result.returncode, result.stdout
 
@@ -310,10 +402,12 @@ def run_launch(
         "--max-turns",
         str(turns),
         "--timeout",
-        "0",
+        str(settings.timeout),
         "--max-tokens",
         str(settings.max_tokens),
     ]
+    if task.shell == LEAN_SHELL:
+        argv.append("--lean-spec")
     result = subprocess.run(
         argv,
         cwd=REPO_ROOT,
@@ -394,8 +488,12 @@ def aggregate_metadata(
         "turns",
         "tool_calls",
         "tool_errors",
+        "input_tokens",
         "output_tokens",
         "reasoning_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "total_tokens",
         "cost_usd",
     ):
         aggregated[key] = sum(metadata_number(record.get(key)) for record in records)
@@ -424,7 +522,9 @@ def evaluate_task(
     run_out = (out / task.name).resolve()
     run_out.mkdir(parents=True, exist_ok=True, mode=PRIVATE_DIR_MODE)
     history: list[dict[str, object]] = []
+    profile_iterations: list[dict[str, object]] = []
     metadata_records: list[dict[str, object]] = []
+    cumulative_wall_ms = 0
     evidence_chunks: list[str] = []
     compiles = False
     failing_checks: tuple[str, ...] = ()
@@ -433,6 +533,7 @@ def evaluate_task(
         temp_root = Path(temp)
         workspace = prepare_workspace(task, temp_root)
         for iteration in range(1, max_iters + 1):
+            iter_start = time.monotonic()
             prompt_path: Path | None = None
             if iteration > 1:
                 prompt_path = temp_root / f"repair-{iteration}.md"
@@ -441,7 +542,7 @@ def evaluate_task(
                     encoding="utf-8",
                 )
             iter_out = run_out / f"iter-{iteration}"
-            iter_out.mkdir(parents=True, exist_ok=True, mode=PRIVATE_DIR_MODE)
+            iter_out.mkdir(parents=True, exist_ok=False, mode=PRIVATE_DIR_MODE)
             launch_code = run_launch(
                 task,
                 workspace,
@@ -450,10 +551,25 @@ def evaluate_task(
                 prompt_path,
             )
             print(f"bench: {task.name} iter {iteration} launch exit {launch_code}")
+            iter_md = read_metadata(iter_out / "metadata.json")
+            launch_status = str(
+                iter_md.get("status", "completed" if iter_md else "missing-metadata")
+            )
+            stop_reason = iter_md.get("stop_reason")
+            launch_completed = (
+                launch_code == 0
+                and launch_status == "completed"
+                and stop_reason != "error"
+            )
             files_modified = modified_paths(workspace)
             no_patch = not files_modified
             eval_workspace = temp_root / f"eval-{iteration}"
-            shutil.copytree(workspace, eval_workspace)
+            shutil.copytree(
+                workspace,
+                eval_workspace,
+                symlinks=True,
+                ignore=shutil.ignore_patterns(".sandbox"),
+            )
             copy_hidden_files(task, eval_workspace)
             build_exit_code, _ = run_eval(task.shell, eval_workspace, task.build_cmd)
             hidden_exit_code, hidden_stdout = run_eval(
@@ -464,19 +580,66 @@ def evaluate_task(
             checks = parse_checks(hidden_stdout)
             passed, total, score = summarize_checks(checks)
             compiles = build_exit_code == 0
+            integrity_errors = check_integrity(
+                task,
+                files_modified,
+                checks,
+                raw_check_names(hidden_stdout),
+                build_exit_code,
+            )
+            integrity_ok = not integrity_errors
             failing_checks = tuple(
                 sorted(name for name, ok in checks.items() if not ok),
             )
-            history.append(
+            history_entry = {
+                "iter": iteration,
+                "compiles": compiles,
+                "hidden_passed": passed,
+                "hidden_total": total,
+                "auto_score": score,
+            }
+            if (
+                task.allowed_prefixes
+                or task.allowed_suffixes
+                or task.protected_paths
+                or task.expected_checks
+            ):
+                history_entry["integrity_ok"] = integrity_ok
+                history_entry["integrity_errors"] = list(integrity_errors)
+            history.append(history_entry)
+            solved_now = (
+                launch_completed
+                and integrity_ok
+                and compiles
+                and hidden_exit_code == 0
+                and total > 0
+                and passed == total
+            )
+            if not integrity_ok:
+                outcome = "integrity_violation"
+                solved_now = False
+            elif launch_status in ("launch-timeout", "turn-limit"):
+                outcome = "non_convergence"
+                solved_now = False
+            elif not launch_completed:
+                outcome = "infrastructure_failure"
+                solved_now = False
+            else:
+                outcome = "solved" if solved_now else "failed_checks"
+            iter_wall_ms = int((time.monotonic() - iter_start) * 1000)
+            cumulative_wall_ms += iter_wall_ms
+            profile_iterations.append(
                 {
                     "iter": iteration,
-                    "compiles": compiles,
-                    "hidden_passed": passed,
-                    "hidden_total": total,
-                    "auto_score": score,
-                },
+                    "requirements": checks,
+                    "integrity_ok": integrity_ok,
+                    "outcome": outcome,
+                    "pass": solved_now,
+                    "elapsed_ms": iter_wall_ms,
+                    "cumulative_elapsed_ms": cumulative_wall_ms,
+                }
             )
-            metadata_records.append(read_metadata(iter_out / "metadata.json"))
+            metadata_records.append(iter_md)
             evidence_path = iter_out / "evidence.jsonl"
             if evidence_path.is_file():
                 evidence_chunks.append(evidence_path.read_text(encoding="utf-8"))
@@ -488,13 +651,40 @@ def evaluate_task(
                 hidden_exit_code,
                 checks,
             )
-            solved = compiles and passed == total
+            record["integrity_ok"] = integrity_ok
+            record["integrity_errors"] = list(integrity_errors)
+            solved = solved_now
             if solved or task.read_only or iteration == max_iters:
                 break
+            if outcome in {"infrastructure_failure", "integrity_violation"}:
+                break
     record["iters"] = iteration
+    record["repair_cycles"] = max(0, iteration - 1)
+    record["iteration_timeout_s"] = settings.timeout
     record["iteration_history"] = history
     record["launch_exit_code"] = launch_code
+    record["model"] = settings.model
+    record["base_url"] = settings.base_url
+    record["fixture_version"] = "bench-task-v1"
+    record["execution_mode"] = os.environ.get("BENCH_EXECUTION_MODE", "unrecorded")
+    record["host"] = os.environ.get("BENCH_HOST", "unrecorded")
+    record["run_id"] = os.environ.get("BENCH_RUN_ID", "unrecorded")
+    record["server_version"] = os.environ.get("BENCH_SERVER_VERSION", "").strip() or "unrecorded"
     aggregated = aggregate_metadata(tuple(metadata_records), iteration)
+    profile = scoring.summarize_run(
+        profile_iterations,
+        max_iters=max_iters,
+        task_kind="bench",
+        elapsed_ms=cumulative_wall_ms if profile_iterations else None,
+        telemetry={
+            "turns": int(aggregated.get("turns") or 0),
+            "tool_calls": int(aggregated.get("tool_calls") or 0),
+            "total_tokens": int(aggregated.get("total_tokens") or 0),
+            "cost_usd": float(aggregated.get("cost_usd") or 0.0),
+        },
+    )
+    scoring.add_profile_fields(record, profile)
+    record["outcome"] = profile.get("outcome")
     write_private(
         run_out / "metadata.json",
         f"{json.dumps(aggregated, sort_keys=True)}\n",
@@ -634,6 +824,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model")
     parser.add_argument("--max-turns", type=int)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
+    parser.add_argument("--iter-timeout", type=int, default=1200)
     parser.add_argument("--parallel", type=int, default=1)
     parser.add_argument("--max-iters", type=int, default=1)
     return parser
@@ -647,6 +838,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--parallel must be an integer of at least one")
     if args.max_iters < 1:
         parser.error("--max-iters must be an integer of at least one")
+    if args.iter_timeout < 0:
+        parser.error("--iter-timeout must be zero or greater")
     tasks = discover_tasks(TASKS_ROOT)
     if args.verify_seeds:
         return verify_all(tasks)
@@ -661,6 +854,7 @@ def main(argv: list[str] | None = None) -> int:
         model=args.model,
         max_turns=args.max_turns,
         max_tokens=args.max_tokens,
+        timeout=args.iter_timeout,
     )
     args.out.mkdir(parents=True, exist_ok=True, mode=PRIVATE_DIR_MODE)
     started_utc = utc_stamp()

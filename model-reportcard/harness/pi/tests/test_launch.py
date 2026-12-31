@@ -1,9 +1,12 @@
 """Tests for the Pi launch supervisor with subprocess mocked."""
 
 import json
+import shlex
+import signal
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +14,7 @@ from unittest.mock import patch
 
 from launch import (
     DEFAULT_MAX_TOKENS,
+    SANDBOX_AGENT_DIR,
     DEFAULT_TOOLS,
     NO_TOOLS_FLAGS,
     PI_ENV_NAME,
@@ -22,9 +26,13 @@ from launch import (
     attach_linked_assets,
     build_argv,
     build_child_env,
+    create_attempt_dir,
     dispatch,
     extract_candidate_prompt,
+    find_bubblewrap,
     run,
+    sandbox_command,
+    sandbox_env,
     secret_in_streams,
     select_json_events,
     summarize_events,
@@ -39,7 +47,7 @@ TASK = (
     "## Grading\n\n1. First check.\n\n"
     "## Notes\n\nA note stays out.\n"
 )
-SUPPRESSION_FLAGS = ("--no-context-files", "--no-mcp", "--no-prompt-templates")
+SUPPRESSION_FLAGS = ("--no-context-files", "--no-prompt-templates")
 
 
 def arguments(
@@ -64,6 +72,7 @@ def arguments(
         workspace=workspace,
         timeout=timeout,
         max_turns=max_turns,
+        readonly_glob=[],
     )
 
 
@@ -157,6 +166,9 @@ class ArgvTest(unittest.TestCase):
         )
         for flag in PI_FLAGS:
             self.assertIn(flag, tooled)
+        self.assertNotIn("--no-mcp", tooled)
+        self.assertIn("--no-mcp", build_argv(Path("agent-dir"), "student-model", "Do the work.", tools="read", no_mcp=True))
+        self.assertEqual(sandbox_env({"PATH": "/bin"}, lean_spec=True)["LEAN_STACK_SIZE_KB"], "131072")
 
     def test_no_session_directory_flag(self) -> None:
         """No session-dir flag appears anywhere in the argv."""
@@ -201,6 +213,22 @@ class PromptTest(unittest.TestCase):
         self.assertEqual(prompt, "First line.\n\nSecond line.")
         self.assertNotIn("Preamble", prompt)
         self.assertNotIn("Grading", prompt)
+
+    def test_extract_preserves_candidate_subsections(self) -> None:
+        """Architect briefs and repair feedback remain in the dispatched prompt."""
+        task = (
+            "# Sample task\n\n## Candidate\n\nBase request.\n\n"
+            "## Architect Brief\n\nKeep the brief.\n\n"
+            "## Repair Iteration 2/3\n\nFix the failed check.\n\n"
+            "## Grading\n\nCheck.\n"
+        )
+        prompt = extract_candidate_prompt(task)
+        self.assertIn("Base request.", prompt)
+        self.assertIn("## Architect Brief", prompt)
+        self.assertIn("Keep the brief.", prompt)
+        self.assertIn("## Repair Iteration 2/3", prompt)
+        self.assertIn("Fix the failed check.", prompt)
+        self.assertNotIn("## Grading", prompt)
 
     def test_extract_missing_heading_raises(self) -> None:
         """A task without Candidate fails with a named error."""
@@ -361,6 +389,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(mocked.call_args.args[0], argv)
         self.assertEqual(mocked.call_args.kwargs["cwd"], "workspace")
         self.assertTrue(mocked.call_args.kwargs["text"])
+        self.assertTrue(mocked.call_args.kwargs["start_new_session"])
         self.assertEqual(mocked.call_args.kwargs["encoding"], "utf-8")
         self.assertNotIn("shell", mocked.call_args.kwargs)
         self.assertEqual(fake.wait_timeouts, [POLL_SECONDS])
@@ -428,6 +457,27 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(completion.status, "launch-failed")
         self.assertEqual(completion.stdout, "")
         self.assertTrue(completion.finished_utc.endswith("Z"))
+
+    def test_dispatch_kills_process_group_at_deadline(self) -> None:
+        """A timed-out child group is signalled, including its tool processes."""
+        fake = FakeProcess('{"type": "message_end"}\n', timeout_calls=20)
+        fake.pid = 4242
+
+        def kill_group(_pid: int, sig: int) -> None:
+            if sig == signal.SIGKILL:
+                fake.killed = True
+                fake.returncode = -9
+            else:
+                fake.terminated = True
+
+        with (
+            patch("launch.subprocess.Popen", return_value=fake),
+            patch("launch.os.killpg", side_effect=kill_group) as mocked_kill,
+        ):
+            completion = dispatch(["pi"], {}, Path("workspace"), timeout=1)
+        mocked_kill.assert_called_once_with(4242, signal.SIGKILL)
+        self.assertEqual(completion.status, "launch-timeout")
+        self.assertTrue(fake.killed)
 
 
 class RunTest(unittest.TestCase):
@@ -584,6 +634,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(metadata["files_modified"], ["a.txt", "b.txt"])
         self.assertEqual(metadata["tools"], "read,bash")
         self.assertEqual(metadata["max_turns"], 7)
+        self.assertEqual(metadata["timeout"], 0)
 
     def test_run_rejects_missing_workspace(self) -> None:
         """A workspace path that is not a directory stops before dispatch."""
@@ -601,21 +652,22 @@ class RunTest(unittest.TestCase):
         self.assertEqual(code, 2)
 
     def test_run_refuses_to_write_on_secret_in_stream(self) -> None:
-        """A secret in either captured stream stops all persistence."""
+        """Secrets are redacted; occupied out or post-redaction secret fails closed."""
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             task = root / "task.md"
             task.write_text(TASK, encoding="utf-8")
             out = root / "out"
-            done = Completion("ok", f"error {SAMPLE_VALUE}", 0, "completed")
-            with (
-                patch.dict("launch.os.environ", {PI_ENV_NAME: SAMPLE_VALUE}),
-                patch("launch.dispatch", return_value=done),
-            ):
+            tok, esc = 'sk-"q"\\s', json.dumps('sk-"q"\\s')[1:-1]
+            done = Completion(json.dumps({"type": "ok", "nested": {"k": esc, "raw": tok}}) + "\n", f"error {tok}", 0, "completed")
+            with patch.dict("launch.os.environ", {PI_ENV_NAME: tok}), patch("launch.dispatch", return_value=done):
                 code = run(arguments(out, task), TEMPLATE_DIR)
-            written = tuple(out.iterdir())
-        self.assertEqual(code, 3)
-        self.assertEqual(written, ())
+            md, ev = json.loads((out / "metadata.json").read_text(encoding="utf-8")), (out / "evidence.jsonl").read_text(encoding="utf-8")
+            self.assertEqual((secret_in_streams(f"x {esc}", secret_value=tok), code, md["model"], md["secret_redactions"] >= 3, tok in ev, esc in ev), (True, 0, "student-model", True, False, False))
+            with patch("launch.dispatch") as mocked:
+                self.assertEqual((run(arguments(out, task), TEMPLATE_DIR), mocked.called), (2, False))
+            with patch.dict("launch.os.environ", {PI_ENV_NAME: tok}), patch("launch.dispatch", return_value=done), patch("launch.secret_in_streams", return_value=True):
+                self.assertEqual((run(arguments(root / "out2", task), TEMPLATE_DIR), tuple((root / "out2").iterdir())), (3, ()))
 
     def test_run_rejects_non_positive_max_tokens(self) -> None:
         """A max-tokens value below one stops before dispatch."""
@@ -630,6 +682,292 @@ class RunTest(unittest.TestCase):
             written = tuple(out.iterdir()) if out.exists() else ()
         self.assertEqual(code, 2)
         self.assertEqual(written, ())
+
+
+class FleetGuardTest(unittest.TestCase):
+    """Radiance launches fail closed unless the target is resident and idle elsewhere."""
+
+    class Response:
+        status = 200
+
+        def __init__(self, doc: dict[str, object]) -> None:
+            self.body = json.dumps(doc).encode("utf-8")
+
+        def read(self) -> bytes:
+            return self.body
+
+        def __enter__(self) -> "FleetGuardTest.Response":
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    def _guard(self, models: list[dict[str, object]]) -> str | None:
+        from launch import fleet_guard_error
+
+        with patch(
+            "launch.urllib.request.urlopen",
+            return_value=self.Response({"models": models}),
+        ):
+            return fleet_guard_error("https://radiance.invalid/v1", "target", "key")
+
+    def test_resident_target_with_idle_others_is_allowed(self) -> None:
+        self.assertIsNone(
+            self._guard(
+                [
+                    {"id": "target", "state": "resident", "in_flight": 0},
+                    {"id": "other", "state": "cold", "in_flight": 0, "waiting": 0},
+                ]
+            )
+        )
+
+    def test_cold_target_is_rejected(self) -> None:
+        error = self._guard([{"id": "target", "state": "cold", "in_flight": 0}])
+        self.assertIn("not resident", error or "")
+
+    def test_busy_other_model_is_rejected(self) -> None:
+        error = self._guard(
+            [
+                {"id": "target", "state": "resident", "in_flight": 0},
+                {"id": "other", "state": "resident", "in_flight": 1},
+            ]
+        )
+        self.assertIn("other Radiance models are busy", error or "")
+
+    def test_packed_sibling_may_be_busy_but_must_be_resident(self) -> None:
+        import os
+
+        with patch.dict(os.environ, {"BENCH_PACK_MODELS": "target,sibling"}):
+            self.assertIsNone(
+                self._guard(
+                    [
+                        {"id": "target", "state": "resident", "in_flight": 0},
+                        {"id": "sibling", "state": "resident", "in_flight": 2},
+                        {"id": "external", "state": "cold", "in_flight": 0},
+                    ]
+                )
+            )
+            error = self._guard(
+                [
+                    {"id": "target", "state": "resident", "in_flight": 0},
+                    {"id": "sibling", "state": "cold", "in_flight": 0},
+                ]
+            )
+            self.assertIn("allowed pack model sibling is not resident", error or "")
+            error = self._guard(
+                [
+                    {"id": "target", "state": "resident", "in_flight": 0},
+                    {"id": "sibling", "state": "resident", "in_flight": 0},
+                    {"id": "external", "state": "resident", "in_flight": 1},
+                ]
+            )
+            self.assertIn("other Radiance models are busy", error or "")
+
+    def test_fleet_guard_failure_stops_before_dispatch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            task = root / "task.md"
+            task.write_text(TASK, encoding="utf-8")
+            out = root / "out"
+            with (
+                patch.dict(
+                    "launch.os.environ",
+                    {PI_ENV_NAME: SAMPLE_VALUE, "BENCH_FLEET_GUARD": "radiance"},
+                ),
+                patch(
+                    "launch.fleet_guard_error", return_value="target is cold"
+                ) as guard,
+                patch("launch.dispatch") as mocked,
+            ):
+                code = run(arguments(out, task), TEMPLATE_DIR)
+                mocked.assert_not_called()
+        self.assertEqual(code, 2)
+        guard.assert_called_once()
+
+
+class SandboxTest(unittest.TestCase):
+    """Each attempt is isolated in a unique /tmp/model-reportcard directory."""
+
+    def test_sandbox_command_hides_host_and_binds_workspace(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            agent = root / "agent"
+            agent.mkdir()
+            attempt = create_attempt_dir()
+            try:
+                argv = sandbox_command(
+                    ["pi", "--model", "m"], workspace, agent, attempt, "/bin/bwrap"
+                )
+                env = sandbox_env({"PATH": "/bin", "HOME": "/home/alice"})
+            finally:
+                attempt.rmdir()
+        self.assertIn("--unshare-all", argv)
+        self.assertIn("--share-net", argv)
+        destination = f"/tmp/model-reportcard/{attempt.name}"
+        binds = [
+            (argv[index + 1], argv[index + 2])
+            for index, value in enumerate(argv)
+            if value == "--bind"
+        ]
+        self.assertIn((str(workspace), destination), binds)
+        self.assertIn((str(agent), SANDBOX_AGENT_DIR), binds)
+        self.assertEqual(SANDBOX_AGENT_DIR, "/pi-agent")
+        self.assertIn(SANDBOX_AGENT_DIR, argv)
+        home_index = argv.index("--tmpfs")
+        self.assertEqual(argv[home_index + 1], "/home")
+        self.assertNotIn("/home/alice/dev", " ".join(argv))
+        self.assertNotIn("/home/alice/.config", " ".join(argv))
+        self.assertNotIn("/home/alice/agent-artifacts", " ".join(argv))
+        self.assertEqual(env["HOME"], "/home/candidate")
+        self.assertEqual(env["XDG_RUNTIME_DIR"], "/home/candidate/.run")
+        self.assertEqual(argv[-1], "m")
+
+    def test_run_creates_and_deletes_attempt_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            task = root / "task.md"
+            task.write_text(TASK, encoding="utf-8")
+            out = root / "out"
+            done = Completion('{"type": "ok"}\n', "", 0, "completed")
+            seen: list[Path] = []
+
+            def fake_dispatch(
+                argv: list[str],
+                _env: dict[str, str],
+                _cwd: Path,
+                timeout: int = 0,
+                max_turns: int = 0,
+            ) -> Completion:
+                destinations = [
+                    argv[index + 2]
+                    for index, value in enumerate(argv)
+                    if value == "--bind" and argv[index + 1] == str(_cwd.resolve())
+                ]
+                self.assertEqual(len(destinations), 1)
+                destination = destinations[0]
+                seen.append(Path(destination))
+                self.assertTrue(Path(destination).exists())
+                self.assertEqual(
+                    Path(destination).parent, Path("/tmp/model-reportcard")
+                )
+                return done
+
+            with (
+                patch.dict("launch.os.environ", {PI_ENV_NAME: SAMPLE_VALUE}),
+                patch("launch.dispatch", side_effect=fake_dispatch),
+            ):
+                code = run(arguments(out, task), TEMPLATE_DIR)
+            self.assertEqual(code, 0)
+            self.assertEqual(len(seen), 1)
+            self.assertFalse(seen[0].exists())
+
+    def test_real_bubblewrap_hides_private_directories(self) -> None:
+        """An actual sandbox cannot see the host home or private fixture paths."""
+        bwrap = find_bubblewrap()
+        if bwrap is None:
+            self.skipTest("bubblewrap is unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            (workspace / "marker.txt").write_text("visible\n", encoding="utf-8")
+            agent = root / "agent"
+            agent.mkdir()
+            attempt = create_attempt_dir()
+            try:
+                argv = sandbox_command(
+                    [
+                        "/run/current-system/sw/bin/bash",
+                        "-lc",
+                        f"test ! -e {shlex.quote(str(Path.home()))} && test ! -e "
+                        f"{shlex.quote(str(root))} && cat marker.txt",
+                    ],
+                    workspace,
+                    agent,
+                    attempt,
+                    bwrap,
+                )
+                result = subprocess.run(
+                    argv,
+                    env=sandbox_env(
+                        {"PATH": "/run/current-system/sw/bin", "PI_API_KEY": "x"}
+                    ),
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+            finally:
+                attempt.rmdir()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "visible")
+
+    def test_bubblewrap_readonly_glob_denies_protected_writes(self) -> None:
+        bwrap = find_bubblewrap()
+        if bwrap is None:
+            self.skipTest("bubblewrap is unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workspace = root / "workspace"
+            workspace.mkdir()
+            protected = workspace / "sub"
+            protected.mkdir()
+            target = protected / "build.lockfile"
+            target.write_text("original\n", encoding="utf-8")
+            agent = root / "agent"
+            agent.mkdir()
+            attempt = create_attempt_dir()
+            try:
+                argv = sandbox_command(
+                    [
+                        "/run/current-system/sw/bin/bash",
+                        "-c",
+                        "echo changed > sub/build.lockfile",
+                    ],
+                    workspace,
+                    agent,
+                    attempt,
+                    bwrap,
+                    ("*.lockfile",),
+                )
+                result = subprocess.run(
+                    argv,
+                    env=sandbox_env({"PATH": "/run/current-system/sw/bin"}),
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                original = target.read_text(encoding="utf-8")
+            finally:
+                attempt.rmdir()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(original, "original\n")
+
+    def test_dispatch_timeout_kills_descendant_tool_processes(self) -> None:
+        """An actual descendant process does not survive a timed-out attempt."""
+        with tempfile.TemporaryDirectory() as temp:
+            result = dispatch(
+                [
+                    "/run/current-system/sw/bin/bash",
+                    "-c",
+                    "sleep 30 & echo $!; wait",
+                ],
+                {"PATH": "/run/current-system/sw/bin"},
+                Path(temp),
+                timeout=1,
+            )
+            child_pid = int(result.stdout.strip().splitlines()[0])
+            alive = True
+            for _ in range(20):
+                if not Path(f"/proc/{child_pid}").exists():
+                    alive = False
+                    break
+                time.sleep(0.1)
+        self.assertEqual(result.status, "launch-timeout")
+        self.assertFalse(alive, "descendant process survived timeout cleanup")
 
 
 if __name__ == "__main__":

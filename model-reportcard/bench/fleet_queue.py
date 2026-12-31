@@ -1,0 +1,2371 @@
+"""Fail-closed queue for loading, running, and unloading one Radiance model.
+
+The queue owns fleet transitions around the mainline suite commands.  It checks
+fleet state, disk headroom, and checkpoints before each transition, refuses to
+unload busy or pinned models, and always attempts cleanup for a model it loaded.
+Credentials are read at runtime and never printed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import http.client
+import json
+import math
+import os
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Literal
+
+try:
+    import matrix
+    import relay
+    import validate_results
+except ImportError:  # pragma: no cover - direct script execution path
+    from . import matrix  # type: ignore
+    from . import relay  # type: ignore
+    from . import validate_results  # type: ignore
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BENCH_DIR = Path(__file__).resolve().parent
+SANDBOX_ROOT = Path("/tmp/model-reportcard")
+RESIDENT_STATES = {"resident", "warm", "loaded", "ready"}
+COLD_STATES = {"cold", "failed"}
+IDLE_STATES = {"cold"} | RESIDENT_STATES
+DEFAULT_MIN_FREE_GB = 2.0
+DEFAULT_MIN_TMP_MB = 50.0
+DEFAULT_LOAD_TIMEOUT_S = 900
+DEFAULT_UNLOAD_TIMEOUT_S = 300
+_MAX_RESPONSE_BYTES = 1024 * 1024
+_TERMINATION_GRACE_S = 12.0
+HostName = Literal["radiance", "strata", "basalt"]
+RelayFactory = Callable[[str], relay.ScopedRelay]
+
+def _finite_number(value: Any, name: str) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+    ):
+        raise QueueError(f"{name} must be a finite number") from None
+    return float(value)
+
+
+_CLIENT_CHILD_CODE = r"""
+import http.client
+import json
+import sys
+import urllib.error
+import urllib.request
+
+def _expected_length(headers, method, status):
+    if method.upper() == "HEAD" or status in (204, 304):
+        return None
+    raw = headers.get("Content-Length") if headers is not None else None
+    if raw is None:
+        return None
+    try:
+        val = int(str(raw).strip())
+        return val if val >= 0 else None
+    except ValueError:
+        return None
+
+def _read_bounded(stream, max_bytes, expected_len):
+    chunks = []
+    total = 0
+    while True:
+        chunk = stream.read(min(65536, max_bytes + 1 - total))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            return "overflow", None
+        chunks.append(chunk)
+    if expected_len is not None and total < expected_len:
+        return "eof", None
+    return "ok", b"".join(chunks).decode("utf-8", errors="replace")
+
+def main():
+    payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    max_bytes = int(payload["max_bytes"])
+    method = payload["method"]
+    req = urllib.request.Request(
+        payload["url"],
+        method=method,
+        headers={"X-Api-Key": payload["token"]},
+    )
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        type("_NoRedirect", (urllib.request.HTTPRedirectHandler,), {
+            "redirect_request": lambda self, *a: None
+        })(),
+    )
+    try:
+        with opener.open(req, timeout=float(payload["timeout"])) as resp:
+            exp = _expected_length(resp.headers, method, resp.status)
+            kind, body = _read_bounded(resp, max_bytes, exp)
+            if kind == "overflow":
+                out = {"error": "overflow", "status": resp.status}
+            elif kind == "eof":
+                out = {"error": "transport", "type": "IncompleteRead"}
+            else:
+                out = {"status": resp.status, "body": body}
+    except urllib.error.HTTPError as exc:
+        try:
+            exp = _expected_length(exc.headers, method, exc.code)
+            if getattr(exc, "fp", None) is None:
+                kind, body = ("eof", None) if exp else ("ok", "")
+            else:
+                kind, body = _read_bounded(exc, max_bytes, exp)
+        finally:
+            exc.close()
+        if kind == "overflow":
+            out = {"error": "overflow", "status": exc.code}
+        elif kind == "eof":
+            out = {"error": "transport", "type": "IncompleteRead"}
+        else:
+            out = {"status": exc.code, "body": body}
+    except (OSError, urllib.error.URLError, http.client.HTTPException, ValueError) as exc:
+        out = {"error": "transport", "type": exc.__class__.__name__}
+    sys.stdout.write(json.dumps(out))
+
+main()
+"""
+
+
+class QueueError(RuntimeError):
+    """The queue refused a state transition or another safety check failed."""
+
+
+class ModelUnavailable(QueueError):
+    """A model load failed with an explicit out-of-memory unavailable state."""
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def strip_comments(text: str) -> str:
+    out: list[str] = []
+    index = 0
+    in_string = False
+    escaped = False
+    while index < len(text):
+        char = text[index]
+        if in_string:
+            out.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            index += 1
+        elif char == '"':
+            in_string = True
+            out.append(char)
+            index += 1
+        elif char == "/" and index + 1 < len(text) and text[index + 1] == "/":
+            while index < len(text) and text[index] != "\n":
+                index += 1
+        elif char == "/" and index + 1 < len(text) and text[index + 1] == "*":
+            index += 2
+            while index + 1 < len(text) and not (
+                text[index] == "*" and text[index + 1] == "/"
+            ):
+                index += 1
+            index += 2
+        else:
+            out.append(char)
+            index += 1
+    return re.sub(r",(?=\s*[}\]])", "", "".join(out))
+
+
+def load_radiance_endpoint() -> tuple[str, str]:
+    """Read the Radiance URL and token from runtime configuration only."""
+    override_file = os.environ.get("RADIANCE_API_KEY_FILE")
+    override_url = os.environ.get("RADIANCE_BASE_URL")
+    token = ""
+    url = override_url or ""
+    if override_file:
+        token = Path(override_file).read_text(encoding="utf-8").strip()
+    if not token or not url:
+        cfg_path = Path.home() / ".config" / "opencode" / "opencode.jsonc"
+        if not cfg_path.is_file():
+            raise QueueError("Radiance endpoint configuration is unavailable")
+        doc = json.loads(strip_comments(cfg_path.read_text(encoding="utf-8")))
+        settings = doc["providers"]["ai-server"]["settings"]
+        url = url or str(settings["baseURL"])
+        token = token or str(settings["apiKey"])
+    if not url or not token:
+        raise QueueError("Radiance endpoint URL or token is empty")
+    root = url.rstrip("/")
+    if root.endswith("/v1"):
+        root = root[:-3]
+    return root, token
+
+
+class RadianceClient:
+    """Minimal admin client for the Radiance fleet API."""
+
+    def __init__(
+        self,
+        root_url: str,
+        token: str,
+        timeout: int = 30,
+        *,
+        deadline: float | None = None,
+    ) -> None:
+        self.root_url = root_url.rstrip("/")
+        self._token = token
+        self.timeout = _finite_number(timeout, "timeout")
+        if self.timeout <= 0:
+            raise QueueError("timeout must be positive") from None
+        self.deadline: float | None = (
+            _finite_number(deadline, "deadline") if deadline is not None else None
+        )
+
+    def request(
+        self, method: str, path: str, timeout: float | int | None = None
+    ) -> tuple[int, str]:
+        base_timeout = _finite_number(
+            self.timeout if timeout is None else timeout, "timeout"
+        )
+        if base_timeout <= 0:
+            raise QueueError("fleet request timeout must be positive") from None
+        req_deadline = time.monotonic() + base_timeout
+        if self.deadline is not None:
+            client_deadline = _finite_number(self.deadline, "deadline")
+            req_deadline = min(req_deadline, client_deadline)
+        remaining = req_deadline - time.monotonic()
+        if remaining <= 0:
+            raise QueueError("fleet request deadline expired") from None
+        payload = json.dumps(
+            {
+                "method": method,
+                "url": self.root_url + path,
+                "token": self._token,
+                "timeout": remaining,
+                "max_bytes": _MAX_RESPONSE_BYTES,
+            }
+        ).encode("utf-8")
+        proc = subprocess.Popen(
+            [sys.executable, "-I", "-S", "-c", _CLIENT_CHILD_CODE],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={},
+            start_new_session=True,
+        )
+        try:
+            remaining = req_deadline - time.monotonic()
+            if remaining <= 0:
+                _kill_process_group(proc, grace_s=0.2)
+                raise QueueError("fleet request deadline expired") from None
+            stdout_bytes, _ = proc.communicate(input=payload, timeout=remaining)
+            if time.monotonic() > req_deadline:
+                raise QueueError("fleet request deadline expired") from None
+        except subprocess.TimeoutExpired:
+            _kill_process_group(proc, grace_s=0.2)
+            raise QueueError("fleet request timed out") from None
+        except QueueError:
+            if proc.poll() is None:
+                _kill_process_group(proc, grace_s=0.2)
+            raise
+        except BaseException as exc:
+            if proc.poll() is None:
+                _kill_process_group(proc, grace_s=0.2)
+            if isinstance(exc, OSError):
+                raise QueueError(
+                    f"fleet request failed: {exc.__class__.__name__}"
+                ) from None
+            raise
+        finally:
+            for stream in (proc.stdin, proc.stdout, proc.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+        if proc.returncode != 0:
+            raise QueueError("fleet request child failed") from None
+        try:
+            doc = json.loads(stdout_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise QueueError("fleet request returned invalid response") from None
+        if not isinstance(doc, dict):
+            raise QueueError("fleet request returned invalid response") from None
+        if doc.get("error") == "overflow":
+            raise QueueError(
+                f"fleet response exceeded 1 MiB limit (HTTP {doc.get('status')})"
+            ) from None
+        if doc.get("error"):
+            err_type = str(doc.get("type") or "transport")
+            raise QueueError(f"fleet request failed: {err_type}") from None
+        return int(doc["status"]), str(doc["body"])
+
+    def fleet(self) -> dict[str, Any]:
+        code, body = self.request("GET", "/admin/fleet", timeout=30)
+        if code != 200:
+            raise QueueError(f"fleet read failed: HTTP {code}") from None
+        try:
+            doc = json.loads(body)
+        except json.JSONDecodeError:
+            raise QueueError("fleet response is not valid JSON") from None
+        if not isinstance(doc, dict):
+            raise QueueError("fleet response is not an object") from None
+        return doc
+
+
+def _fleet_server_version(*docs: dict[str, Any] | None) -> str:
+    for doc in docs:
+        if isinstance(doc, dict):
+            val = doc.get("version")
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    return ""
+
+
+def model_items(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    models = doc.get("models") or []
+    if isinstance(models, dict):
+        return {
+            str(mid): info for mid, info in models.items() if isinstance(info, dict)
+        }
+    return {
+        str(item.get("id")): item
+        for item in models
+        if isinstance(item, dict) and item.get("id")
+    }
+
+
+def summary(doc: dict[str, Any]) -> dict[str, Any]:
+    models = model_items(doc)
+    return {
+        "version": doc.get("version"),
+        "models": {
+            mid: {
+                key: info.get(key)
+                for key in (
+                    "state",
+                    "tp",
+                    "in_flight",
+                    "waiting",
+                    "pinned",
+                    "cards",
+                    "gpus",
+                )
+                if key in info
+            }
+            for mid, info in models.items()
+        },
+        "cards": [
+            {
+                "card": card.get("card"),
+                "free_gb": round(card.get("free_bytes", 0) / 1024**3, 3)
+                if card.get("free_bytes") is not None
+                else None,
+                "queues": card.get("queues"),
+            }
+            for card in (doc.get("cards") or [])
+            if isinstance(card, dict)
+        ],
+    }
+
+
+def assert_fleet_idle(
+    doc: dict[str, Any],
+    *,
+    allow_resident: frozenset[str] = frozenset(),
+) -> None:
+    models = model_items(doc)
+    if not models:
+        raise QueueError("fleet reports no models")
+    busy: list[str] = []
+    pinned: list[str] = []
+    for mid, info in models.items():
+        if mid in allow_resident:
+            continue
+        active = int(info.get("in_flight") or 0)
+        queued = int(info.get("waiting") or 0)
+        if active or queued:
+            busy.append(f"{mid}(in_flight={active},waiting={queued})")
+        if info.get("pinned"):
+            pinned.append(mid)
+    if busy:
+        raise QueueError("fleet is busy: " + ", ".join(busy))
+    if pinned:
+        raise QueueError("fleet has pinned models: " + ", ".join(pinned))
+
+
+def check_disk(
+    paths: list[Path],
+    *,
+    min_free_gb: float = DEFAULT_MIN_FREE_GB,
+    min_tmp_mb: float = DEFAULT_MIN_TMP_MB,
+    require_clean_sandbox: bool = True,
+    sandbox_root: Path | None = None,
+) -> dict[str, Any]:
+    report: dict[str, Any] = {}
+    for path in paths:
+        target = path if path.exists() else path.parent
+        target.mkdir(parents=True, exist_ok=True) if not target.exists() else None
+        free = shutil.disk_usage(target).free
+        report[str(path)] = round(free / 1024**3, 3)
+        if free < min_free_gb * 1024**3:
+            raise QueueError(
+                f"disk headroom at {path} is {free / 1024**3:.2f} GB, "
+                f"below {min_free_gb:.2f} GB"
+            )
+    tmp_free = shutil.disk_usage(Path("/tmp")).free
+    report["/tmp"] = round(tmp_free / 1024**3, 3)
+    if tmp_free < min_tmp_mb * 1024**2:
+        raise QueueError(
+            f"/tmp headroom is {tmp_free / 1024**2:.1f} MB, below {min_tmp_mb:.1f} MB"
+        )
+    sandbox = sandbox_root if sandbox_root is not None else SANDBOX_ROOT
+    if require_clean_sandbox and sandbox.exists():
+        leftovers = [path.name for path in sandbox.iterdir()]
+        if leftovers:
+            raise QueueError(
+                "sandbox root is not clean: " + ", ".join(sorted(leftovers)[:10])
+            )
+    return report
+
+
+def wait_for_state(
+    client: RadianceClient,
+    model: str,
+    wanted: set[str],
+    timeout_s: float | int,
+) -> dict[str, Any]:
+    timeout_val = _finite_number(timeout_s, "timeout_s")
+    if timeout_val < 0:
+        raise QueueError("wait_for_state timeout must be non-negative")
+    deadline = time.monotonic() + timeout_val
+    client_deadline = getattr(client, "deadline", None)
+    if client_deadline is not None:
+        deadline = min(deadline, _finite_number(client_deadline, "client.deadline"))
+    last: dict[str, Any] | None = None
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        doc = client.fleet()
+        info = model_items(doc).get(model)
+        if not isinstance(info, dict):
+            raise QueueError(f"model {model} disappeared from fleet")
+        if info.get("state") in wanted and not int(info.get("in_flight") or 0):
+            return doc
+        last = info
+        sleep_for = min(5.0, deadline - time.monotonic())
+        if sleep_for <= 0:
+            break
+        time.sleep(sleep_for)
+    state = (last or {}).get("state")
+    raise QueueError(
+        f"timeout waiting for {model} state {sorted(wanted)}; last={state}"
+    )
+
+
+def assert_can_load(
+    doc: dict[str, Any],
+    model: str,
+    *,
+    allow_resident: frozenset[str] = frozenset(),
+) -> str:
+    if model in allow_resident:
+        msg = f"target model {model} cannot also be in allow_resident"
+        raise QueueError(msg)
+    assert_fleet_idle(doc, allow_resident=allow_resident)
+    models = model_items(doc)
+    if model not in models:
+        raise QueueError(f"target model {model} is not present in fleet")
+    has_tp_schema = relay.has_tp_schema(models)
+    other_loaded: list[str] = []
+    allowed_cards: dict[int, str] = {}
+    for mid, info in models.items():
+        if mid == model:
+            continue
+        cards = model_cards(info)
+        state_str = str(info.get("state") or "")
+        if mid in allow_resident:
+            if state_str not in COLD_STATES | RESIDENT_STATES:
+                other_loaded.append(mid)
+            elif state_str in RESIDENT_STATES and not cards:
+                msg = f"allowed resident model {mid} reported no cards"
+                raise QueueError(msg)
+            else:
+                for cid in cards:
+                    allowed_cards[cid] = mid
+            continue
+        allowed_states = (
+            COLD_STATES | RESIDENT_STATES
+            if relay.is_virtual_alias(info, cards, has_tp_schema=has_tp_schema)
+            else COLD_STATES
+        )
+        if state_str not in allowed_states or cards:
+            other_loaded.append(mid)
+    if other_loaded:
+        raise QueueError(
+            "refusing to disturb other resident models: "
+            + ", ".join(sorted(other_loaded))
+        )
+    target_info = models[model]
+    target_cards = model_cards(target_info)
+    state = str(target_info.get("state") or "")
+    if allowed_cards and state in RESIDENT_STATES and not target_cards:
+        msg = f"target model {model} reported no cards while allowed resident models are loaded"
+        raise QueueError(msg)
+    for cid in target_cards:
+        if cid in allowed_cards:
+            msg = f"card overlap on card {cid} between allowed resident {allowed_cards[cid]} and {model}"
+            raise QueueError(msg)
+    if state in RESIDENT_STATES:
+        return "resident"
+    if state in {"cold", "failed"}:
+        return "cold"
+    raise QueueError(
+        f"target model {model} is in unhandled state {state!r}; refusing to act"
+    )
+
+
+def load_model(
+    client: RadianceClient,
+    model: str,
+    timeout_s: int = DEFAULT_LOAD_TIMEOUT_S,
+    *,
+    allow_resident: frozenset[str] = frozenset(),
+) -> tuple[dict[str, Any], bool]:
+    doc = client.fleet()
+    state = assert_can_load(doc, model, allow_resident=allow_resident)
+    if state == "resident":
+        return doc, False
+    code, body = client.request(
+        "POST", f"/admin/models/{model}/load", timeout=timeout_s
+    )
+    if code not in (200, 202):
+        lowered = body.lower()
+        if code == 503 and (
+            "out of memory" in lowered
+            or "insufficient_memory" in lowered
+            or "startup failed" in lowered
+            or "did not load" in lowered
+        ):
+            reason = "out of memory" if "memory" in lowered else "startup failed"
+            raise ModelUnavailable(f"load {model} failed: HTTP 503 {reason}")
+        detail = "busy/conflict" if code == 409 else "rejected"
+        raise QueueError(f"load {model} failed: HTTP {code} {detail}")
+    doc = wait_for_state(client, model, RESIDENT_STATES, timeout_s)
+    try:
+        post_state = assert_can_load(doc, model, allow_resident=allow_resident)
+        if post_state != "resident":
+            msg = f"load {model} did not reach a resident state"
+            raise QueueError(msg)
+    except QueueError as post_exc:
+        rollback_timeout = min(timeout_s, DEFAULT_UNLOAD_TIMEOUT_S) if timeout_s > 0 else DEFAULT_UNLOAD_TIMEOUT_S
+        rollback_err: str | None = None
+        try:
+            u_code, _u_body = client.request(
+                "POST", f"/admin/models/{model}/unload", timeout=rollback_timeout,
+            )
+            if u_code not in (200, 202, 204):
+                rollback_err = f"HTTP {u_code}"
+            else:
+                wait_for_state(client, model, {"cold"}, rollback_timeout)
+        except Exception as exc:
+            rollback_err = str(exc)
+        if rollback_err is not None:
+            msg = f"{post_exc}; rollback unload {model} failed: {rollback_err}"
+            raise QueueError(msg) from post_exc
+        raise
+    return doc, True
+
+
+def unload_model(
+    client: RadianceClient,
+    model: str,
+    timeout_s: int = DEFAULT_UNLOAD_TIMEOUT_S,
+    *,
+    expected_generation: tuple[Any, Any, Any] | None = None,
+    allow_resident: frozenset[str] = frozenset(),
+) -> tuple[dict[str, Any], bool]:
+    if model in allow_resident:
+        msg = f"refusing to unload allowed resident model: {model}"
+        raise QueueError(msg)
+    doc = client.fleet()
+    models = model_items(doc)
+    if model not in models:
+        raise QueueError(f"target model {model} is not present in fleet")
+    info = models[model]
+    if expected_generation is not None:
+        actual_gen = (info.get("loads"), info.get("unloads"), info.get("parks"))
+        if actual_gen != expected_generation:
+            raise QueueError(
+                f"refusing to unload {model}: generation changed "
+                f"{expected_generation!r} -> {actual_gen!r}"
+            )
+    state = info.get("state")
+    if state in {"cold", "failed"}:
+        return doc, False
+    if int(info.get("in_flight") or 0) or int(info.get("waiting") or 0):
+        raise QueueError(f"refusing to unload busy model {model}")
+    if info.get("pinned"):
+        raise QueueError(f"refusing to unload pinned model {model}")
+    code, body = client.request(
+        "POST", f"/admin/models/{model}/unload", timeout=timeout_s
+    )
+    if code == 409:
+        raise QueueError(
+            f"unload {model} returned 409; refusing to unpin or force unload"
+        )
+    if code not in (200, 202, 204):
+        raise QueueError(f"unload {model} failed: HTTP {code} rejected")
+    doc = wait_for_state(client, model, {"cold"}, timeout_s)
+    assert_fleet_idle(doc, allow_resident=allow_resident)
+    return doc, True
+
+
+def process_leftovers() -> list[str]:
+    result = subprocess.run(
+        ["ps", "-eo", "pid,args"], capture_output=True, text=True, check=False
+    )
+    hits: list[str] = []
+    for line in result.stdout.splitlines():
+        if "pi --mode json" in line or "pi-run-" in line:
+            if "fleet_queue.py" in line or "grep" in line:
+                continue
+            hits.append(line.strip())
+    return hits
+
+
+def validate_batch_manifest(doc: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize a packed batch manifest before any load."""
+    if not isinstance(doc, dict):
+        raise QueueError("batch manifest must be a JSON object")
+    if doc.get("version") != 1:
+        raise QueueError("batch manifest version must be 1")
+    run_id = str(doc.get("run_id") or "").strip()
+    if not run_id:
+        raise QueueError("batch manifest needs a non-empty run_id")
+    host = str(doc.get("host") or "radiance")
+    if host != "radiance":
+        raise QueueError("packed batch manifest is only valid for radiance")
+    execution_mode = str(doc.get("execution_mode") or "packed")
+    if execution_mode != "packed":
+        raise QueueError("batch manifest execution_mode must be packed")
+    models_raw = doc.get("models")
+    if not isinstance(models_raw, list) or len(models_raw) < 2:
+        raise QueueError("packed batch manifest needs at least two models")
+    headroom = doc.get("min_headroom_gb", 0.5)
+    if (
+        isinstance(headroom, bool)
+        or not isinstance(headroom, (int, float))
+        or not math.isfinite(float(headroom))
+        or headroom < 0
+    ):
+        raise QueueError(
+            "min_headroom_gb must be a finite non-negative number"
+        )
+    models: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    used_cards: dict[int, str] = {}
+    for raw in models_raw:
+        if not isinstance(raw, dict):
+            raise QueueError("batch model entry must be an object")
+        mid = str(raw.get("id") or "").strip()
+        if not mid:
+            raise QueueError("batch model entry needs an id")
+        if mid in seen_ids:
+            raise QueueError(f"duplicate model id in batch manifest: {mid}")
+        seen_ids.add(mid)
+        tp = raw.get("tp")
+        if not isinstance(tp, int) or tp < 1:
+            raise QueueError(f"model {mid} needs a positive integer tp")
+        cards_raw = raw.get("cards")
+        if not isinstance(cards_raw, list):
+            raise QueueError(f"model {mid} needs a cards list")
+        cards: list[int] = []
+        for card in cards_raw:
+            if not isinstance(card, int) or isinstance(card, bool) or card < 0:
+                raise QueueError(f"model {mid} has an invalid card id {card!r}")
+            if card in cards:
+                raise QueueError(f"model {mid} lists card {card} twice")
+            if card in used_cards:
+                raise QueueError(
+                    f"cards must be disjoint: card {card} used by "
+                    f"{used_cards[card]} and {mid}"
+                )
+            cards.append(card)
+            used_cards[card] = mid
+        if len(cards) != tp:
+            raise QueueError(f"model {mid} tp={tp} does not match {len(cards)} cards")
+        model_entry: dict[str, Any] = {
+            "id": mid,
+            "tp": tp,
+            "cards": sorted(cards),
+        }
+        if "min_headroom_gb" in raw:
+            override = raw.get("min_headroom_gb")
+            if (
+                isinstance(override, bool)
+                or not isinstance(override, (int, float))
+                or not math.isfinite(float(override))
+                or float(override) <= 0
+            ):
+                raise QueueError(
+                    f"model {mid} min_headroom_gb must be a finite positive number"
+                )
+            model_entry["min_headroom_gb"] = float(override)
+        models.append(model_entry)
+    normalized = {
+        "version": 1,
+        "run_id": run_id,
+        "host": host,
+        "execution_mode": execution_mode,
+        "min_headroom_gb": float(headroom),
+        "models": models,
+    }
+    return normalized
+
+
+def load_batch_manifest(path: Path) -> dict[str, Any]:
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise QueueError(f"cannot read batch manifest: {exc}") from exc
+    return validate_batch_manifest(doc)
+
+
+def manifest_fingerprint(manifest: dict[str, Any]) -> str:
+    payload = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    return hashlib.sha256(payload).hexdigest()
+
+
+def model_cards(info: dict[str, Any]) -> list[int]:
+    raw = info.get("cards")
+    if raw is None:
+        raw = info.get("gpus")
+    cards: list[int] = []
+    for item in raw or []:
+        try:
+            cards.append(int(item))
+        except (TypeError, ValueError) as exc:
+            raise QueueError(f"unreadable card placement value: {item!r}") from exc
+    return sorted(cards)
+
+
+def fleet_card_free_bytes(doc: dict[str, Any]) -> dict[int, int | None]:
+    out: dict[int, int | None] = {}
+    for card in doc.get("cards") or []:
+        if not isinstance(card, dict) or card.get("card") is None:
+            continue
+        try:
+            cid = int(card["card"])
+        except (TypeError, ValueError):
+            continue
+        free = card.get("free_bytes")
+        out[cid] = int(free) if isinstance(free, (int, float)) else None
+    return out
+
+
+def residency_snapshot(doc: dict[str, Any]) -> dict[str, Any]:
+    models: dict[str, dict[str, Any]] = {}
+    for mid, info in model_items(doc).items():
+        models[mid] = {
+            "state": info.get("state"),
+            "tp": info.get("tp"),
+            "file": info.get("file"),
+            "cards": model_cards(info),
+            "in_flight": int(info.get("in_flight") or 0),
+            "waiting": int(info.get("waiting") or 0),
+            "pinned": bool(info.get("pinned")),
+            "loads": info.get("loads"),
+            "unloads": info.get("unloads"),
+            "parks": info.get("parks"),
+        }
+    return {
+        "version": doc.get("version"),
+        "models": models,
+        "cards_free_bytes": fleet_card_free_bytes(doc),
+    }
+
+
+def _assert_pack_residency(
+    doc: dict[str, Any],
+    manifest: dict[str, Any],
+    loaded_ids: set[str],
+    *,
+    stage: str,
+    baseline: dict[str, Any] | None = None,
+    allow_pack_busy: bool = False,
+    allow_resident: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    """Fail closed unless actual residency matches the manifest exactly."""
+    snap = residency_snapshot(doc)
+    models = snap["models"]
+    spec_by_id = {spec["id"]: spec for spec in manifest["models"]}
+    pack_ids = set(spec_by_id)
+    overlap = pack_ids & allow_resident
+    if overlap:
+        msg = f"{stage}: allow_resident overlaps pack models: {', '.join(sorted(overlap))}"
+        raise QueueError(msg)
+    has_tp_schema = relay.has_tp_schema(models)
+    external_cards: dict[int, str] = {}
+    for mid, info in models.items():
+        if mid not in pack_ids and mid in allow_resident:
+            if info.get("state") not in COLD_STATES | RESIDENT_STATES:
+                msg = f"{stage}: allowed resident model {mid} is in unhandled state {info.get('state')!r}"
+                raise QueueError(msg)
+            ext_cards = info.get("cards") or []
+            if info.get("state") in RESIDENT_STATES and not ext_cards:
+                msg = f"{stage}: allowed resident model {mid} reported no cards"
+                raise QueueError(msg)
+            for cid in ext_cards:
+                external_cards[cid] = mid
+            continue
+        if info.get("pinned"):
+            raise QueueError(f"{stage}: fleet has pinned model {mid}")
+        busy = int(info.get("in_flight") or 0) + int(info.get("waiting") or 0)
+        if mid in pack_ids:
+            if busy and not (allow_pack_busy and mid in loaded_ids):
+                raise QueueError(f"{stage}: pack model {mid} is busy ({busy})")
+            if info.get("state") not in COLD_STATES | RESIDENT_STATES:
+                raise QueueError(
+                    f"{stage}: pack model {mid} is in unhandled state "
+                    f"{info.get('state')!r}"
+                )
+        else:
+            if busy:
+                raise QueueError(f"{stage}: external model {mid} is busy ({busy})")
+            cards = info.get("cards") or []
+            allowed_states = (
+                COLD_STATES | RESIDENT_STATES
+                if relay.is_virtual_alias(info, cards, has_tp_schema=has_tp_schema)
+                else COLD_STATES
+            )
+            if info.get("state") not in allowed_states or cards:
+                raise QueueError(
+                    f"{stage}: unexpected resident model {mid} "
+                    f"state={info.get('state')!r}"
+                )
+    free_by_card = snap["cards_free_bytes"]
+    used_cards: dict[int, str] = {}
+    for spec in manifest["models"]:
+        mid = spec["id"]
+        for cid in spec["cards"]:
+            if cid in external_cards:
+                msg = f"{stage}: card overlap on card {cid} between allowed resident {external_cards[cid]} and {mid}"
+                raise QueueError(msg)
+        info = models.get(mid)
+        if not info:
+            raise QueueError(f"{stage}: target model {mid} is not present in fleet")
+        if mid not in loaded_ids:
+            if info.get("state") not in COLD_STATES:
+                raise QueueError(
+                    f"{stage}: expected {mid} cold/failed before load, "
+                    f"state={info.get('state')!r}"
+                )
+            continue
+        if info.get("state") not in RESIDENT_STATES:
+            raise QueueError(
+                f"{stage}: loaded model {mid} is not resident "
+                f"(state={info.get('state')!r})"
+            )
+        actual_cards = info.get("cards") or []
+        if external_cards and not actual_cards:
+            msg = f"{stage}: loaded model {mid} reported no cards while allowed resident models are loaded"
+            raise QueueError(msg)
+        if actual_cards != spec["cards"]:
+            raise QueueError(
+                f"{stage}: {mid} actual cards {actual_cards} != requested "
+                f"{spec['cards']}"
+            )
+        model_headroom_gb = float(
+            spec.get("min_headroom_gb", manifest["min_headroom_gb"])
+        )
+        min_headroom_bytes = int(model_headroom_gb * 1024**3)
+        for cid in actual_cards:
+            if cid in external_cards:
+                msg = f"{stage}: card overlap on card {cid} between allowed resident {external_cards[cid]} and {mid}"
+                raise QueueError(msg)
+            if cid in used_cards:
+                raise QueueError(
+                    f"{stage}: card overlap on card {cid} between "
+                    f"{used_cards[cid]} and {mid}"
+                )
+            used_cards[cid] = mid
+            free = free_by_card.get(cid)
+            if free is None:
+                raise QueueError(
+                    f"{stage}: fleet did not report free memory for card {cid}"
+                )
+            if free < min_headroom_bytes:
+                raise QueueError(
+                    f"{stage}: card {cid} headroom {free / 1024**3:.3f} GB "
+                    f"below {model_headroom_gb:.3f} GB for {mid}"
+                )
+    if baseline is not None:
+        base_models = baseline.get("models") or {}
+        for mid in loaded_ids:
+            before = base_models.get(mid) or {}
+            after = models.get(mid) or {}
+            for key in ("state", "cards", "loads", "unloads", "parks"):
+                if before.get(key) != after.get(key):
+                    raise QueueError(
+                        f"{stage}: residency changed for {mid} ({key}: "
+                        f"{before.get(key)!r} -> {after.get(key)!r})"
+                    )
+        base_has_tp = relay.has_tp_schema(base_models)
+        base_resident = {
+            mid
+            for mid, info in base_models.items()
+            if info.get("state") in RESIDENT_STATES
+            and not relay.is_virtual_alias(
+                info,
+                info.get("cards") or [],
+                has_tp_schema=base_has_tp,
+            )
+        }
+        current_resident = {
+            mid
+            for mid, info in models.items()
+            if info.get("state") in RESIDENT_STATES
+            and not relay.is_virtual_alias(
+                info,
+                info.get("cards") or [],
+                has_tp_schema=has_tp_schema,
+            )
+        }
+        if base_resident != current_resident:
+            raise QueueError(
+                f"{stage}: resident model set changed: "
+                f"{sorted(base_resident)} -> {sorted(current_resident)}"
+            )
+    return snap
+
+
+def atomic_write(path: Path, doc: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _kill_process_group(
+    process: subprocess.Popen[Any], grace_s: float = 10.0
+) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except OSError:
+        pass
+    try:
+        process.wait(timeout=max(0.1, grace_s))
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        process.wait()
+
+
+def run_command(
+    argv: list[str],
+    env: dict[str, str],
+    *,
+    timeout_s: float | int,
+    stop_event: threading.Event | None = None,
+) -> int:
+    timeout_val = _finite_number(timeout_s, "timeout_s")
+    if timeout_val <= 0:
+        raise QueueError("command timeout must be positive")
+    process = subprocess.Popen(
+        argv,
+        cwd=REPO_ROOT,
+        env=env,
+        start_new_session=True,
+    )
+    deadline = time.monotonic() + timeout_val
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            _kill_process_group(process)
+            raise QueueError(f"command exceeded {timeout_s}s timeout")
+        try:
+            return process.wait(timeout=min(0.5, remaining))
+        except subprocess.TimeoutExpired:
+            if stop_event is not None and stop_event.is_set():
+                _kill_process_group(process)
+                raise QueueError("command cancelled after sibling suite failure")
+            if time.monotonic() >= deadline:
+                _kill_process_group(process)
+                raise QueueError(f"command exceeded {timeout_s}s timeout")
+
+
+def build_commands(
+    *,
+    matrix_config: Path,
+    bank: str,
+    suites: set[str] | None,
+    model: str,
+    out_dir: Path,
+    base_url: str,
+    real_config: Path | None,
+    role_config: Path | None,
+    flow_config: Path | None,
+    parallel: int,
+    execution_mode: str = "solo",
+    host: HostName = "radiance",
+) -> list[tuple[str, list[str]]]:
+    config = _load_matrix_config(matrix_config)
+    args = SimpleNamespace(
+        iter_timeout=None,
+        task_timeout=None,
+        out_dir=out_dir,
+        parallel=parallel,
+        role_config=role_config,
+        real_config=real_config,
+        flow_config=flow_config,
+        api_key_file=None,
+        cloud_model=None,
+        cloud_base_url=None,
+        cloud_api_key_file=None,
+        host=host,
+        base_url=base_url,
+        model=model,
+        model_key=model,
+        execution_mode=execution_mode,
+    )
+    return matrix.build_commands(config, bank, suites, args)
+
+
+def _rewrite_base_url(commands: list[tuple[str, list[str]]], base_url: str) -> list[tuple[str, list[str]]]:
+    return [(s, [base_url if i > 0 and a[i - 1] == "--base-url" else v for i, v in enumerate(a)]) for s, a in commands]
+def verify_solo_endpoint(base_url: str, model: str, api_key: str = "", *, timeout_s: float = 15.0, opener: Any = None) -> None:
+    """Preflight GET /v1/models on a solo host and fail closed unless model is advertised."""
+    try:
+        with (opener or relay.no_proxy_opener()).open(urllib.request.Request(relay.upstream_root(base_url) + "/v1/models", method="GET", headers={"Authorization": f"Bearer {api_key}", "X-Api-Key": api_key} if api_key else {}), timeout=timeout_s) as resp:
+            if resp.status != 200 or len(raw := resp.read(_MAX_RESPONSE_BYTES + 1)) > _MAX_RESPONSE_BYTES:
+                raise QueueError(f"solo endpoint preflight invalid (HTTP {resp.status})")
+        doc = json.loads(raw.decode("utf-8"))
+    except (relay.RelayError, OSError, urllib.error.URLError, http.client.HTTPException, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        if isinstance(exc, urllib.error.HTTPError):
+            exc.close()
+        raise QueueError(f"solo endpoint preflight failed: {exc.__class__.__name__}") from None
+    raw_items = (doc.get("data") if "data" in doc else doc.get("models")) if isinstance(doc, dict) else None
+    ids = ({str(k) for k, v in raw_items.items() if isinstance(v, dict)} if isinstance(raw_items, dict) else {str(i.get("id")) for i in raw_items if isinstance(i, dict) and i.get("id")}) if isinstance(raw_items, (list, dict)) else None
+    if ids is None or model not in ids:
+        raise QueueError(f"solo endpoint missing model {model!r} in /v1/models")
+
+
+def _resume_check(model, entry, commands):
+    """Recheck current completed commands and a completed model's coverage."""
+    recorded = entry.get("commands")
+    if not isinstance(recorded, dict):
+        if entry.get("completed"):
+            raise QueueError(f"{model} marked completed without command records")
+        return
+    complete = True
+    for index, (suite, argv) in enumerate(commands):
+        key = f"{index:02d}:{suite}"
+        record = recorded.get(key)
+        if not isinstance(record, dict) or record.get("state") != "completed":
+            complete = False
+            continue
+        validation = validate_results.validate_command_results(suite, argv)
+        if not validation.get("ok"):
+            errors = "; ".join(validation.get("errors") or [])
+            raise QueueError(f"{model} {key} completed record rejected: {errors}")
+        record["validation"] = validation
+    if entry.get("completed") and not complete:
+        raise QueueError(f"{model} marked completed with missing command records")
+
+
+def queue(
+    *,
+    client: RadianceClient | None,
+    models: list[str],
+    out_dir: Path,
+    commands_for_model: Any,
+    checkpoint_path: Path,
+    env_base: dict[str, str],
+    scratch_root: Path,
+    min_free_gb: float,
+    min_tmp_mb: float,
+    command_timeout_s: int,
+    command_timeouts: dict[str, int] | None = None,
+    restore_model: str | None = None,
+    continue_on_load_failure: bool = True,
+    relay_factory: RelayFactory | None = None, host: HostName = "radiance", solo_base_url: str | None = None, solo_api_key: str = "",
+    allow_resident: frozenset[str] = frozenset(),
+) -> int:
+    overlap = allow_resident & set(models)
+    if overlap:
+        msg = "allow_resident models overlap target models: " + ", ".join(sorted(overlap))
+        raise QueueError(msg)
+    checkpoint = (
+        json.loads(checkpoint_path.read_text(encoding="utf-8"))
+        if checkpoint_path.is_file()
+        else {"version": 1, "out_dir": str(out_dir), "models": {}}
+    )
+    checkpoint.setdefault("models", {})
+    exit_code = 0
+    loaded_models: list[str] = []
+    try:
+        for model in models:
+            entry = checkpoint["models"].setdefault(model, {"commands": {}})
+            model_dir = out_dir / model
+            commands = commands_for_model(model, model_dir)
+            if not commands:
+                raise QueueError(f"no commands selected for model {model}")
+            # Resume uses the requested commands, never the saved argv.
+            _resume_check(model=model, entry=entry, commands=commands)
+            if entry.get("completed"):
+                print(f"[queue] skip completed model {model}", flush=True)
+                continue
+            if client is None:
+                verify_solo_endpoint(solo_base_url or "", model, solo_api_key)
+            before_doc = client.fleet() if client is not None else {"models": {}, "cards": []}
+            print(
+                f"[queue] {model} fleet before: {json.dumps(summary(before_doc), sort_keys=True)}",
+                flush=True,
+            )
+            if client is not None:
+                assert_fleet_idle(before_doc, allow_resident=allow_resident)
+            entry["fleet_before"] = summary(before_doc)
+            entry["started_utc"] = utc_now()
+            loaded_here, scoped = False, None
+            try:
+                disk = check_disk(
+                    [out_dir, scratch_root],
+                    min_free_gb=min_free_gb,
+                    min_tmp_mb=min_tmp_mb,
+                )
+                entry["disk_before"] = disk
+                atomic_write(checkpoint_path, checkpoint)
+                try:
+                    after_doc, loaded_here = load_model(client, model, allow_resident=allow_resident) if client is not None else ({}, False)
+                except ModelUnavailable as exc:
+                    entry["load_error"] = str(exc)
+                    entry["load_unavailable"] = True
+                    entry["finished_utc"] = utc_now()
+                    current_doc = client.fleet()
+                    assert_fleet_idle(current_doc, allow_resident=allow_resident)
+                    entry["fleet_after"] = summary(current_doc)
+                    atomic_write(checkpoint_path, checkpoint)
+                    if continue_on_load_failure:
+                        print(
+                            f"[queue] {model} unavailable: {exc}; continuing",
+                            flush=True,
+                        )
+                        exit_code = 1
+                        continue
+                    raise
+                if loaded_here:
+                    loaded_models.append(model)
+                entry["loaded_by_queue"] = loaded_here
+                entry["fleet_loaded"] = summary(after_doc)
+                atomic_write(checkpoint_path, checkpoint)
+                model_scratch = scratch_root / model
+                model_scratch.mkdir(parents=True, exist_ok=True, mode=0o700)
+                env = dict(env_base)
+                env["BENCH_FLEET_GUARD"] = "radiance"
+                if client is None:
+                    env.pop("BENCH_FLEET_GUARD", None)
+                env["BENCH_REAL_ISSUES_SCRATCH"] = str(model_scratch)
+                env["BENCH_EXECUTION_MODE"] = "solo"
+                env["BENCH_HOST"] = host
+                env["BENCH_RUN_ID"] = str((checkpoint.get("run_id") or out_dir.name))
+                server_version = _fleet_server_version(before_doc, after_doc)
+                if server_version and not str(env.get("BENCH_SERVER_VERSION") or "").strip():
+                    env["BENCH_SERVER_VERSION"] = server_version
+                if relay_factory is not None:
+                    scoped = relay_factory(model)
+                    commands, env["PI_API_KEY"] = _rewrite_base_url(commands, scoped.base_url), scoped.config.worker_token
+                for index, (suite, argv) in enumerate(commands):
+                    key = f"{index:02d}:{suite}"
+                    prior = entry["commands"].get(key)
+                    if prior and prior.get("state") == "completed":
+                        print(f"[queue] skip completed {model} {key}", flush=True)
+                        continue
+                    if process_leftovers():
+                        raise QueueError("leftover pi process found before command")
+                    check_disk(
+                        [out_dir, scratch_root],
+                        min_free_gb=min_free_gb,
+                        min_tmp_mb=min_tmp_mb,
+                    )
+                    info = (model_items(client.fleet()).get(model) or {}) if client is not None else {"state": "ready"}
+                    if info.get("state") not in RESIDENT_STATES:
+                        raise QueueError(
+                            f"target {model} is no longer resident before {key}"
+                        )
+                    if int(info.get("in_flight") or 0) or int(info.get("waiting") or 0):
+                        raise QueueError(f"target {model} is busy before {key}")
+                    print(
+                        f"[queue] {model} run {key}: {' '.join(argv[:4])} ...",
+                        flush=True,
+                    )
+                    timeout = int(
+                        (command_timeouts or {}).get(suite, command_timeout_s)
+                    )
+                    if timeout <= 0:
+                        raise QueueError(
+                            f"no positive command watchdog for suite {suite}"
+                        )
+                    rc = run_command(argv, env, timeout_s=timeout)
+                    leftovers = process_leftovers()
+                    if leftovers:
+                        raise QueueError(
+                            "leftover processes after command: "
+                            + "; ".join(leftovers[:3])
+                        )
+                    if SANDBOX_ROOT.exists():
+                        leftovers_dirs = sorted(
+                            path.name for path in SANDBOX_ROOT.iterdir()
+                        )
+                        if leftovers_dirs:
+                            raise QueueError(
+                                "leftover sandbox directories: "
+                                + ", ".join(leftovers_dirs[:5])
+                            )
+                    validation = (
+                        validate_results.validate_command_results(suite, argv)
+                        if rc == 0
+                        else None
+                    )
+                    validation_ok = validation is not None and bool(validation["ok"])
+                    entry["commands"][key] = {
+                        "suite": suite,
+                        "argv": argv,
+                        "returncode": rc,
+                        "state": "completed" if rc == 0 and validation_ok else "failed",
+                        "finished_utc": utc_now(),
+                        "validation": validation,
+                    }
+                    if validation is not None and not validation_ok:
+                        entry["commands"][key]["failure"] = (
+                            "result validation failed: "
+                            + "; ".join(validation.get("errors") or [])
+                        )
+                    atomic_write(checkpoint_path, checkpoint)
+                    if rc != 0:
+                        raise QueueError(f"command {key} failed with exit {rc}")
+                    if not validation_ok:
+                        raise QueueError(
+                            f"command {key} result validation failed: "
+                            + "; ".join((validation or {}).get("errors") or [])
+                        )
+                entry["completed"] = True
+                entry["finished_utc"] = utc_now()
+                atomic_write(checkpoint_path, checkpoint)
+            except Exception as exc:
+                entry["failure"] = f"{exc.__class__.__name__}: {exc}"
+                entry["finished_utc"] = utc_now()
+                atomic_write(checkpoint_path, checkpoint)
+                exit_code = 1
+                raise
+            finally:
+                if scoped is not None:
+                    scoped.close()
+                try:
+                    if loaded_here:
+                        unload_doc, _ = unload_model(client, model, allow_resident=allow_resident)
+                        entry["fleet_after"] = summary(unload_doc)
+                    elif client is not None:
+                        entry["fleet_after"] = summary(client.fleet())
+                    entry["unloaded_by_queue"] = loaded_here
+                    atomic_write(checkpoint_path, checkpoint)
+                    if model in loaded_models:
+                        loaded_models.remove(model)
+                except Exception as cleanup_exc:
+                    entry["cleanup_error"] = (
+                        f"{cleanup_exc.__class__.__name__}: {cleanup_exc}"
+                    )
+                    atomic_write(checkpoint_path, checkpoint)
+                    print(
+                        f"[queue] CLEANUP FAILED for {model}: {cleanup_exc}",
+                        flush=True,
+                    )
+                    exit_code = 1
+                    raise
+        if restore_model and client is not None:
+            disk = check_disk(
+                [out_dir, scratch_root],
+                min_free_gb=min_free_gb,
+                min_tmp_mb=min_tmp_mb,
+            )
+            doc, loaded = load_model(client, restore_model, allow_resident=allow_resident)
+            checkpoint["restore"] = {
+                "model": restore_model,
+                "loaded": loaded,
+                "disk": disk,
+                "fleet": summary(doc),
+            }
+            atomic_write(checkpoint_path, checkpoint)
+        final_doc = client.fleet() if client is not None else {"models": {}, "cards": []}
+        if client is not None:
+            assert_fleet_idle(final_doc, allow_resident=allow_resident)
+        checkpoint["finished_utc"] = utc_now()
+        checkpoint["fleet_final"] = summary(final_doc)
+        atomic_write(checkpoint_path, checkpoint)
+        print(
+            f"[queue] complete; fleet: {json.dumps(summary(final_doc), sort_keys=True)}",
+            flush=True,
+        )
+        return exit_code
+    finally:
+        if loaded_models:
+            print(
+                f"[queue] models still loaded after exit: {loaded_models}",
+                flush=True,
+            )
+
+
+def _load_pack_checkpoint(
+    checkpoint_path: Path, manifest: dict[str, Any], fingerprint: str
+) -> dict[str, Any]:
+    if checkpoint_path.is_file():
+        try:
+            doc = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise QueueError(f"cannot read batch checkpoint: {exc}") from exc
+        if (
+            doc.get("version") != 2
+            or doc.get("run_id") != manifest["run_id"]
+            or doc.get("manifest_sha256") != fingerprint
+        ):
+            raise QueueError(
+                "batch checkpoint does not match manifest/run_id; refusing to mix runs"
+            )
+        if (
+            doc.get("load_pending")
+            or doc.get("ambiguous_ownership")
+            or doc.get("owned_models")
+            or doc.get("cleanup_errors")
+            or doc.get("rollback_failure")
+            or doc.get("rollback_cleanup_errors")
+        ):
+            raise QueueError(
+                "batch checkpoint has unresolved ownership or cleanup state; refusing unsafe resume"
+            )
+        models_doc = doc.setdefault("models", {})
+        if isinstance(models_doc, dict):
+            for mid, entry in models_doc.items():
+                if not isinstance(entry, dict):
+                    continue
+                if (
+                    entry.get("load_pending")
+                    or entry.get("ambiguous_ownership")
+                    or entry.get("cleanup_error")
+                    or entry.get("residency_failure")
+                ):
+                    raise QueueError(
+                        f"batch checkpoint has unresolved state for {mid}; refusing unsafe resume"
+                    )
+        return doc
+    return {
+        "version": 2,
+        "run_id": manifest["run_id"],
+        "execution_mode": manifest["execution_mode"],
+        "host": manifest["host"],
+        "manifest": manifest,
+        "manifest_sha256": fingerprint,
+        "models": {},
+        "owned_models": [],
+        "started_utc": utc_now(),
+    }
+
+
+def _wait_pack_idle(
+    client: RadianceClient,
+    manifest: dict[str, Any],
+    loaded_ids: set[str],
+    timeout_s: float | int,
+) -> None:
+    timeout_val = _finite_number(timeout_s, "timeout_s")
+    if timeout_val < 0:
+        raise QueueError("drain timeout must be non-negative")
+    deadline = time.monotonic() + timeout_val
+    client_deadline = getattr(client, "deadline", None)
+    if client_deadline is not None:
+        deadline = min(deadline, _finite_number(client_deadline, "client.deadline"))
+    while True:
+        doc = client.fleet()
+        info = {mid: model_items(doc).get(mid) or {} for mid in loaded_ids}
+        busy = [
+            mid
+            for mid, item in info.items()
+            if int(item.get("in_flight") or 0) or int(item.get("waiting") or 0)
+        ]
+        if not busy:
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise QueueError(
+                "packed models did not drain before unload: " + ", ".join(sorted(busy))
+            )
+        time.sleep(min(2.0, remaining))
+
+
+def packed_queue(
+    *,
+    client: RadianceClient,
+    manifest: dict[str, Any],
+    out_dir: Path,
+    commands_for_model: Any,
+    checkpoint_path: Path,
+    env_base: dict[str, str],
+    scratch_root: Path,
+    min_free_gb: float,
+    min_tmp_mb: float,
+    command_timeout_s: int,
+    command_timeouts: dict[str, int] | None = None,
+    load_timeout_s: int = DEFAULT_LOAD_TIMEOUT_S,
+    unload_timeout_s: int = DEFAULT_UNLOAD_TIMEOUT_S,
+    drain_timeout_s: int = 120,
+    deadline: float | None = None,
+    restore_reserve_s: float = 0.0,
+    relay_factory: RelayFactory | None = None,
+    allow_resident: frozenset[str] = frozenset(),
+) -> int:
+    """Run a packed Radiance batch transaction with ownership and rollback."""
+    reserve_val = _finite_number(restore_reserve_s, "restore_reserve_s")
+    if reserve_val < 0:
+        raise QueueError("restore_reserve_s must be a finite non-negative number")
+    if deadline is None and reserve_val > 0:
+        raise QueueError("restore_reserve_s requires a deadline")
+    has_client_deadline = hasattr(client, "deadline")
+    prev_client_deadline = getattr(client, "deadline", None)
+    prior_deadline = (
+        _finite_number(prev_client_deadline, "client.deadline")
+        if prev_client_deadline is not None
+        else None
+    )
+    queue_deadline = _finite_number(deadline, "deadline") if deadline is not None else None
+    work_cutoff = (
+        queue_deadline - reserve_val if queue_deadline is not None else None
+    )
+    if prior_deadline is not None:
+        queue_deadline = (
+            min(queue_deadline, prior_deadline)
+            if queue_deadline is not None
+            else prior_deadline
+        )
+        work_cutoff = (
+            min(work_cutoff, prior_deadline)
+            if work_cutoff is not None
+            else prior_deadline
+        )
+
+    def _set_client_deadline(value: float | None) -> None:
+        if has_client_deadline:
+            client.deadline = value
+
+    try:
+        return _run_packed_queue(
+            client=client,
+            manifest=manifest,
+            out_dir=out_dir,
+            commands_for_model=commands_for_model,
+            checkpoint_path=checkpoint_path,
+            env_base=env_base,
+            scratch_root=scratch_root,
+            min_free_gb=min_free_gb,
+            min_tmp_mb=min_tmp_mb,
+            command_timeout_s=command_timeout_s,
+            command_timeouts=command_timeouts,
+            load_timeout_s=load_timeout_s,
+            unload_timeout_s=unload_timeout_s,
+            drain_timeout_s=drain_timeout_s,
+            work_cutoff=work_cutoff,
+            queue_deadline=queue_deadline,
+            set_client_deadline=_set_client_deadline,
+            relay_factory=relay_factory,
+            allow_resident=allow_resident,
+        )
+    finally:
+        _set_client_deadline(prev_client_deadline)
+
+
+def _remove_empty_run_sandbox(run_sandbox_root: Path) -> str | None:
+    try:
+        run_sandbox_root.rmdir()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        return f"failed to remove run sandbox {run_sandbox_root}: {exc}"
+    with contextlib.suppress(OSError):
+        run_sandbox_root.parent.rmdir()
+    return None
+
+
+def _run_packed_queue(
+    *,
+    client: RadianceClient,
+    manifest: dict[str, Any],
+    out_dir: Path,
+    commands_for_model: Any,
+    checkpoint_path: Path,
+    env_base: dict[str, str],
+    scratch_root: Path,
+    min_free_gb: float,
+    min_tmp_mb: float,
+    command_timeout_s: int,
+    command_timeouts: dict[str, int] | None,
+    load_timeout_s: int,
+    unload_timeout_s: int,
+    drain_timeout_s: int,
+    work_cutoff: float | None,
+    queue_deadline: float | None,
+    set_client_deadline: Any,
+    relay_factory: RelayFactory | None = None,
+    allow_resident: frozenset[str] = frozenset(),
+) -> int:
+    if work_cutoff is not None and time.monotonic() >= work_cutoff:
+        raise QueueError("packed queue work budget already exhausted")
+    manifest = validate_batch_manifest(manifest)
+    fingerprint = manifest_fingerprint(manifest)
+    run_sandbox_root = SANDBOX_ROOT / "runs" / manifest["run_id"]
+    checkpoint = _load_pack_checkpoint(checkpoint_path, manifest, fingerprint)
+    lock = threading.Lock()
+    all_model_ids = [spec["id"] for spec in manifest["models"]]
+    overlap = allow_resident & set(all_model_ids)
+    if overlap:
+        msg = "allow_resident models overlap packed target models: " + ", ".join(sorted(overlap))
+        raise QueueError(msg)
+
+    def save() -> None:
+        with lock:
+            atomic_write(checkpoint_path, checkpoint)
+
+    commands_by_model: dict[str, list[tuple[str, list[str]]]] = {}
+    timeouts_by_model: dict[str, list[int]] = {}
+    for spec in manifest["models"]:
+        mid = spec["id"]
+        checkpoint["models"].setdefault(mid, {"commands": {}})
+        model_dir = out_dir / mid
+        commands = commands_for_model(mid, model_dir)
+        if not commands:
+            raise QueueError(f"no commands selected for model {mid}")
+        resolved_timeouts: list[int] = []
+        for suite, _argv in commands:
+            timeout = int((command_timeouts or {}).get(suite, command_timeout_s))
+            if timeout <= 0:
+                raise QueueError(
+                    f"no positive command watchdog for {mid} suite {suite}"
+                )
+            resolved_timeouts.append(timeout)
+        commands_by_model[mid] = commands
+        timeouts_by_model[mid] = resolved_timeouts
+    for spec in manifest["models"]:
+        mid = spec["id"]
+        entry = checkpoint["models"][mid]
+        _resume_check(model=mid, entry=entry, commands=commands_by_model[mid])
+    pending_specs = [
+        spec
+        for spec in manifest["models"]
+        if not checkpoint["models"].get(spec["id"], {}).get("completed")
+    ]
+    if not pending_specs:
+        for spec in manifest["models"]:
+            mid = spec["id"]
+            entry = checkpoint["models"][mid]
+            for index, (suite, argv) in enumerate(commands_by_model[mid]):
+                key = f"{index:02d}:{suite}"
+                record = entry["commands"].get(key)
+                if not record or record.get("state") != "completed":
+                    raise QueueError(
+                        f"{mid} marked completed but {key} is not completed"
+                    )
+                validation = validate_results.validate_command_results(suite, argv)
+                with lock:
+                    record["validation"] = validation
+                    atomic_write(checkpoint_path, checkpoint)
+                if not validation["ok"]:
+                    raise QueueError(
+                        f"{mid} {key} result validation failed: "
+                        + "; ".join(validation.get("errors") or [])
+                    )
+        final_doc = client.fleet()
+        assert_fleet_idle(final_doc, allow_resident=allow_resident)
+        _assert_pack_residency(final_doc, manifest, set(), stage="completed batch", allow_resident=allow_resident)
+        checkpoint["finished_utc"] = utc_now()
+        checkpoint["fleet_final"] = residency_snapshot(final_doc)
+        save()
+        print("[packed] all models already completed", flush=True)
+        return 0
+
+    loaded_here: list[str] = []
+    loaded_generations: dict[str, tuple[Any, Any, Any]] = {}
+    cleanup_errors: list[str] = []
+    worker_errors: list[BaseException] = []
+    errors_lock = threading.Lock()
+
+    def _model_generation(info: dict[str, Any]) -> tuple[Any, Any, Any]:
+        return (info.get("loads"), info.get("unloads"), info.get("parks"))
+
+    def unload_owned(reason: str) -> None:
+        nonlocal loaded_here
+        if queue_deadline is not None:
+            set_client_deadline(queue_deadline)
+        owned = [mid for mid in reversed(loaded_here) if mid in all_model_ids]
+        for mid in owned:
+            entry = checkpoint["models"].setdefault(mid, {"commands": {}})
+            try:
+                expected_gen = loaded_generations.get(mid)
+                if work_cutoff is not None and (
+                    expected_gen is None or expected_gen[0] is None
+                ):
+                    raise QueueError(
+                        f"refusing to unload {mid}: missing generation evidence"
+                    )
+                effective_unload_timeout: float | int = unload_timeout_s
+                if queue_deadline is not None:
+                    remaining_unload = queue_deadline - time.monotonic()
+                    if remaining_unload <= 0:
+                        raise QueueError("teardown deadline expired before unload")
+                    effective_unload_timeout = min(
+                        float(unload_timeout_s), remaining_unload
+                    )
+                doc, _ = unload_model(
+                    client,
+                    mid,
+                    timeout_s=int(math.ceil(effective_unload_timeout)),
+                    expected_generation=expected_gen,
+                    allow_resident=allow_resident,
+                )
+                entry["unloaded_by_queue"] = True
+                entry["fleet_after"] = residency_snapshot(doc)
+                if mid in checkpoint.get("owned_models", []):
+                    checkpoint["owned_models"].remove(mid)
+                save()
+            except Exception as exc:  # noqa: BLE001 - record and continue cleanup
+                msg = f"{reason} unload {mid}: {exc.__class__.__name__}: {exc}"
+                entry["cleanup_error"] = msg
+                cleanup_errors.append(msg)
+                save()
+                print(f"[packed] CLEANUP FAILED {msg}", flush=True)
+        loaded_here = []
+
+    if work_cutoff is not None:
+        set_client_deadline(work_cutoff)
+
+    try:
+        run_sandbox_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        disk = check_disk(
+            [out_dir, scratch_root],
+            min_free_gb=min_free_gb,
+            min_tmp_mb=min_tmp_mb,
+            require_clean_sandbox=True,
+            sandbox_root=run_sandbox_root,
+        )
+        checkpoint["disk_before"] = disk
+        before_doc = client.fleet()
+        assert_fleet_idle(before_doc, allow_resident=allow_resident)
+        before_snap = _assert_pack_residency(
+            before_doc, manifest, set(), stage="before packed load", allow_resident=allow_resident,
+        )
+        checkpoint["fleet_before"] = before_snap
+        checkpoint["owned_models"] = []
+        save()
+        for spec in pending_specs:
+            mid = spec["id"]
+            if work_cutoff is not None and time.monotonic() >= work_cutoff:
+                raise QueueError(f"packed load {mid} work deadline expired")
+            current_doc = client.fleet()
+            _assert_pack_residency(
+                current_doc, manifest, set(loaded_here), stage=f"before load {mid}", allow_resident=allow_resident,
+            )
+            info = model_items(current_doc).get(mid) or {}
+            if info.get("tp") is not None and int(info["tp"]) != spec["tp"]:
+                raise QueueError(
+                    f"model {mid} fleet tp={info.get('tp')} != manifest tp={spec['tp']}"
+                )
+            entry = checkpoint["models"].setdefault(mid, {"commands": {}})
+            entry["load_pending"] = True
+            checkpoint["load_pending"] = mid
+            save()
+            effective_load_timeout: float = float(load_timeout_s)
+            if work_cutoff is not None:
+                remaining_load = work_cutoff - time.monotonic()
+                if remaining_load <= 0:
+                    raise QueueError(f"packed load {mid} work deadline expired")
+                effective_load_timeout = min(effective_load_timeout, remaining_load)
+            try:
+                code, body = client.request(
+                    "POST",
+                    f"/admin/models/{mid}/load",
+                    timeout=effective_load_timeout,
+                )
+            except QueueError as exc:
+                entry["load_pending"] = False
+                checkpoint.pop("load_pending", None)
+                entry["ambiguous_ownership"] = True
+                ambiguous = checkpoint.setdefault("ambiguous_ownership", [])
+                if mid not in ambiguous:
+                    ambiguous.append(mid)
+                try:
+                    inspect_doc = client.fleet()
+                    entry["fleet_after_uncertain_load"] = residency_snapshot(
+                        inspect_doc
+                    )
+                except QueueError:
+                    entry["fleet_after_uncertain_load"] = None
+                save()
+                raise QueueError(
+                    f"packed load {mid} outcome uncertain: {exc}"
+                ) from None
+            entry["load_pending"] = False
+            checkpoint.pop("load_pending", None)
+            if code not in (200, 202):
+                save()
+                lowered = body.lower()
+                if code == 503 and (
+                    "out of memory" in lowered
+                    or "insufficient_memory" in lowered
+                    or "startup failed" in lowered
+                    or "did not load" in lowered
+                ):
+                    reason = (
+                        "out of memory" if "memory" in lowered else "startup failed"
+                    )
+                    raise ModelUnavailable(
+                        f"packed load {mid} failed: HTTP 503 {reason}"
+                    )
+                detail = "busy/conflict" if code == 409 else "rejected"
+                raise QueueError(f"packed load {mid} failed: HTTP {code} {detail}")
+            loaded_here.append(mid)
+            entry["loaded_by_queue"] = True
+            entry["loaded_here"] = True
+            entry["started_utc"] = utc_now()
+            if mid not in checkpoint["owned_models"]:
+                checkpoint["owned_models"].append(mid)
+            save()
+            loaded_doc = wait_for_state(
+                client, mid, RESIDENT_STATES, effective_load_timeout
+            )
+            loaded_info = model_items(loaded_doc).get(mid) or {}
+            gen = _model_generation(loaded_info)
+            if work_cutoff is not None and gen[0] is None:
+                entry["residency_failure"] = "missing generation evidence"
+                save()
+                raise QueueError(
+                    f"after load {mid}: missing generation evidence in bounded mode"
+                )
+            loaded_generations[mid] = gen
+            loaded_set = set(loaded_here) | {mid}
+            try:
+                snap = _assert_pack_residency(
+                    loaded_doc,
+                    manifest,
+                    loaded_set,
+                    stage=f"after load {mid}",
+                    allow_resident=allow_resident,
+                )
+            except Exception as exc:
+                entry["failed_residency_snapshot"] = residency_snapshot(loaded_doc)
+                entry["residency_failure"] = str(exc)
+                save()
+                raise
+            entry["cards_actual"] = snap["models"][mid]["cards"]
+            entry["fleet_loaded"] = snap
+            save()
+        packed_doc = client.fleet()
+        post_load_snapshot = _assert_pack_residency(
+            packed_doc,
+            manifest,
+            set(loaded_here),
+            stage="packed batch loaded",
+            allow_resident=allow_resident,
+        )
+        checkpoint["fleet_packed"] = post_load_snapshot
+        save()
+    except Exception as exc:
+        with errors_lock:
+            worker_errors.append(exc)
+        rollback_errors = []
+        if queue_deadline is not None:
+            set_client_deadline(queue_deadline)
+        if loaded_here:
+            try:
+                _wait_pack_idle(client, manifest, set(loaded_here), drain_timeout_s)
+            except Exception as drain_exc:  # noqa: BLE001
+                rollback_errors.append(str(drain_exc))
+            unload_owned("rollback")
+            rollback_errors.extend(cleanup_errors)
+        _remove_empty_run_sandbox(run_sandbox_root)
+        checkpoint["rollback_failure"] = str(exc)
+        if rollback_errors:
+            checkpoint["rollback_cleanup_errors"] = rollback_errors
+        save()
+        if rollback_errors:
+            raise QueueError(
+                f"packed load failed ({exc}); rollback cleanup failed: "
+                + "; ".join(rollback_errors)
+            ) from exc
+        raise
+
+    stop_event = threading.Event()
+    packed_ids = set(all_model_ids)
+    pack_server_version = _fleet_server_version(
+        before_doc,
+        before_snap,
+        post_load_snapshot,
+    )
+
+    def worker(spec: dict[str, Any]) -> None:
+        mid = spec["id"]
+        entry = checkpoint["models"].setdefault(mid, {"commands": {}})
+        commands = commands_by_model[mid]
+        env = dict(env_base)
+        env["BENCH_FLEET_GUARD"] = "radiance"
+        env["BENCH_REAL_ISSUES_SCRATCH"] = str(scratch_root / mid)
+        env["BENCH_EXECUTION_MODE"] = manifest["execution_mode"]
+        env["BENCH_HOST"] = manifest["host"]
+        env["BENCH_RUN_ID"] = manifest["run_id"]
+        env["BENCH_PACK_MODELS"] = ",".join(all_model_ids)
+        env["PI_SANDBOX_ROOT"] = str(run_sandbox_root)
+        if pack_server_version and not str(env.get("BENCH_SERVER_VERSION") or "").strip():
+            env["BENCH_SERVER_VERSION"] = pack_server_version
+        scoped: relay.ScopedRelay | None = None
+        try:
+            if relay_factory is not None:
+                scoped = relay_factory(mid)
+                commands, env["PI_API_KEY"] = _rewrite_base_url(commands, scoped.base_url), scoped.config.worker_token
+            for index, (suite, argv) in enumerate(commands):
+                key = f"{index:02d}:{suite}"
+                prior = entry["commands"].get(key)
+                if prior and prior.get("state") == "completed":
+                    continue
+                if stop_event.is_set():
+                    entry["cancelled"] = True
+                    save()
+                    return
+                before_doc = client.fleet()
+                before_snap = _assert_pack_residency(
+                    before_doc,
+                    manifest,
+                    packed_ids & set(loaded_here),
+                    stage=f"{mid} before {key}",
+                    baseline=post_load_snapshot,
+                    allow_pack_busy=True,
+                    allow_resident=allow_resident,
+                )
+                check_disk(
+                    [out_dir, scratch_root],
+                    min_free_gb=min_free_gb,
+                    min_tmp_mb=min_tmp_mb,
+                    require_clean_sandbox=False,
+                    sandbox_root=run_sandbox_root,
+                )
+                timeout: float | int = timeouts_by_model[mid][index]
+                if work_cutoff is not None:
+                    remaining_for_cmd = (
+                        work_cutoff - time.monotonic() - _TERMINATION_GRACE_S
+                    )
+                    if remaining_for_cmd <= 0:
+                        raise QueueError(
+                            f"{mid} {key} insufficient budget before termination grace"
+                        )
+                    timeout = min(float(timeout), remaining_for_cmd)
+                with lock:
+                    entry["commands"][key] = {
+                        "suite": suite,
+                        "argv": argv,
+                        "state": "running",
+                        "timeout_s": timeout,
+                        "started_utc": utc_now(),
+                        "snapshot_before": before_snap,
+                    }
+                    atomic_write(checkpoint_path, checkpoint)
+                rc = 0
+                run_exc: Exception | None = None
+                try:
+                    rc = run_command(
+                        argv, env, timeout_s=timeout, stop_event=stop_event
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    run_exc = exc
+                residency_error: Exception | None = None
+                after_snap: dict[str, Any] | None = None
+                try:
+                    after_doc = client.fleet()
+                    after_snap = _assert_pack_residency(
+                        after_doc,
+                        manifest,
+                        packed_ids & set(loaded_here),
+                        stage=f"{mid} after {key}",
+                        baseline=post_load_snapshot,
+                        allow_pack_busy=True,
+                        allow_resident=allow_resident,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    residency_error = exc
+                validation = None
+                validation_error: Exception | None = None
+                if run_exc is None and residency_error is None and rc == 0:
+                    validation = validate_results.validate_command_results(suite, argv)
+                    if not validation["ok"]:
+                        validation_error = QueueError(
+                            f"result validation failed for {suite}: "
+                            + "; ".join(validation.get("errors") or [])
+                        )
+                with lock:
+                    record = entry["commands"][key]
+                    record.update(
+                        {
+                            "returncode": rc,
+                            "state": (
+                                "completed"
+                                if run_exc is None
+                                and residency_error is None
+                                and validation_error is None
+                                and rc == 0
+                                else "failed"
+                            ),
+                            "finished_utc": utc_now(),
+                            "snapshot_after": after_snap,
+                            "validation": validation,
+                        }
+                    )
+                    if run_exc is not None:
+                        record["failure"] = f"{run_exc.__class__.__name__}: {run_exc}"
+                    if residency_error is not None:
+                        record["residency_error"] = str(residency_error)
+                    if validation_error is not None:
+                        record["failure"] = str(validation_error)
+                    atomic_write(checkpoint_path, checkpoint)
+                if run_exc is not None:
+                    raise run_exc
+                if residency_error is not None:
+                    raise residency_error
+                if validation_error is not None:
+                    raise validation_error
+                if rc != 0:
+                    raise QueueError(f"command {key} for {mid} failed with exit {rc}")
+            for index, (suite, argv) in enumerate(commands):
+                key = f"{index:02d}:{suite}"
+                record = entry["commands"].get(key)
+                if not record or record.get("state") != "completed":
+                    raise QueueError(f"{mid} {key} is not completed")
+                validation = validate_results.validate_command_results(suite, argv)
+                with lock:
+                    record["validation"] = validation
+                    atomic_write(checkpoint_path, checkpoint)
+                if not validation["ok"]:
+                    raise QueueError(
+                        f"{mid} {key} result validation failed: "
+                        + "; ".join(validation.get("errors") or [])
+                    )
+            with lock:
+                entry["completed"] = True
+                entry["finished_utc"] = utc_now()
+                atomic_write(checkpoint_path, checkpoint)
+        except Exception as exc:  # noqa: BLE001
+            with lock:
+                entry["failure"] = f"{exc.__class__.__name__}: {exc}"
+                entry["finished_utc"] = utc_now()
+                atomic_write(checkpoint_path, checkpoint)
+            stop_event.set()
+            with errors_lock:
+                worker_errors.append(exc)
+        finally:
+            if scoped is not None:
+                scoped.close()
+
+    threads: list[threading.Thread] = []
+    try:
+        for spec in pending_specs:
+            mid = spec["id"]
+            (out_dir / mid).mkdir(parents=True, exist_ok=True, mode=0o700)
+            (scratch_root / mid).mkdir(parents=True, exist_ok=True, mode=0o700)
+            thread = threading.Thread(target=worker, args=(spec,), name=f"pack-{mid}")
+            thread.start()
+            threads.append(thread)
+        for thread in threads:
+            thread.join()
+    except (OSError, RuntimeError) as exc:
+        stop_event.set()
+        with errors_lock:
+            worker_errors.append(exc)
+    finally:
+        stop_event.set()
+        for thread in threads:
+            thread.join()
+
+    if queue_deadline is not None:
+        set_client_deadline(queue_deadline)
+    try:
+        _wait_pack_idle(client, manifest, set(loaded_here), drain_timeout_s)
+    except Exception as exc:  # noqa: BLE001
+        cleanup_errors.append(str(exc))
+    unload_owned("cleanup")
+    leftovers = process_leftovers()
+    if leftovers:
+        cleanup_errors.append("leftover processes: " + "; ".join(leftovers[:3]))
+    if run_sandbox_root.exists():
+        leftover_dirs = sorted(path.name for path in run_sandbox_root.iterdir())
+        if leftover_dirs:
+            cleanup_errors.append(
+                "leftover sandbox directories: " + ", ".join(leftover_dirs[:5])
+            )
+        else:
+            rmdir_error = _remove_empty_run_sandbox(run_sandbox_root)
+            if rmdir_error is not None:
+                cleanup_errors.append(rmdir_error)
+    final_doc = client.fleet()
+    checkpoint["fleet_final"] = residency_snapshot(final_doc)
+    checkpoint["finished_utc"] = utc_now()
+    if cleanup_errors:
+        checkpoint["cleanup_errors"] = cleanup_errors
+    save()
+    try:
+        _assert_pack_residency(final_doc, manifest, set(), stage="after cleanup", allow_resident=allow_resident)
+    except QueueError as exc:
+        if not cleanup_errors:
+            cleanup_errors.append(str(exc))
+    if cleanup_errors:
+        if worker_errors:
+            raise QueueError(
+                f"packed cleanup failed ({worker_errors[0]}): "
+                + "; ".join(cleanup_errors)
+            )
+        raise QueueError("packed cleanup failed: " + "; ".join(cleanup_errors))
+    if worker_errors:
+        raise QueueError(
+            f"packed run failed: {worker_errors[0].__class__.__name__}: "
+            f"{worker_errors[0]}"
+        )
+    print(
+        f"[packed] complete run={manifest['run_id']} fleet clean",
+        flush=True,
+    )
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--models",
+        default=None,
+        help=(
+            "Comma-separated Radiance model ids in run order "
+            "(default: historical four-model solo list)"
+        ),
+    )
+    parser.add_argument("--host", choices=["radiance", "strata", "basalt"], default="radiance")
+    parser.add_argument("--base-url", default=None)
+    parser.add_argument("--api-key-file", type=Path, default=None)
+    parser.add_argument(
+        "--batch-manifest",
+        type=Path,
+        help="Packed batch manifest JSON (packed execution, no solo fallback)",
+    )
+    parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--matrix-config", type=Path, default=BENCH_DIR / "matrix.toml")
+    parser.add_argument("--bank", choices=["a", "b", "all"], default="a")
+    parser.add_argument("--suites", help="Comma-separated suites to run")
+    parser.add_argument("--real-config", type=Path)
+    parser.add_argument("--role-config", type=Path)
+    parser.add_argument("--flow-config", type=Path)
+    parser.add_argument("--parallel", type=int, default=1)
+    parser.add_argument("--min-free-gb", type=float, default=DEFAULT_MIN_FREE_GB)
+    parser.add_argument("--min-tmp-mb", type=float, default=DEFAULT_MIN_TMP_MB)
+    parser.add_argument(
+        "--command-timeout",
+        type=int,
+        default=0,
+        help="Optional per-command timeout in seconds; 0 means no extra wrapper timeout",
+    )
+    parser.add_argument("--restore-model")
+    parser.add_argument(
+        "--stop-on-load-failure",
+        action="store_true",
+        help="Stop the queue when a model cannot load (default records OOM and continues)",
+    )
+    parser.add_argument(
+        "--allow-resident-models",
+        default="",
+        help=(
+            "Comma-separated Radiance model ids allowed to remain resident, "
+            "busy, or pinned on disjoint cards while benchmarks run"
+        ),
+    )
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def _load_matrix_config(matrix_config: Path) -> dict[str, Any]:
+    return tomllib.loads(matrix_config.read_text(encoding="utf-8"))
+def load_watchdogs(matrix_config: Path) -> dict[str, int]:
+    raw = _load_matrix_config(matrix_config).get("watchdogs") or {}
+    out: dict[str, int] = {}
+    for suite, value in raw.items():
+        if isinstance(value, int) and value > 0:
+            out[str(suite)] = value
+    return out
+def load_default_models(matrix_config: Path, *, host: HostName = "radiance") -> list[str]:
+    sl = _load_matrix_config(matrix_config).get("shortlist") or {}
+    if not (models := [str(i).strip() for i in ((sl.get("radiance_tp2_pack") or []) + (sl.get("radiance_tp4") or []) if host == "radiance" else (sl.get("solo") or [])) if str(i).strip()]):
+        raise QueueError(f"matrix [shortlist] defines no default models for host {host!r}")
+    return models
+def load_samplers(matrix_config: Path) -> dict[str, tuple[tuple[str, Any], ...]]:
+    if not isinstance(raw := _load_matrix_config(matrix_config).get("samplers") or {}, dict):
+        raise QueueError("matrix [samplers] must be a table")
+    try:
+        return {str(mid): relay.validate_sampler_overrides(tbl) for mid, tbl in raw.items()}
+    except relay.RelayError as exc:
+        raise QueueError(f"invalid sampler config: {exc}") from None
+def _relay_factory(upstream_url: str, upstream_token: str, samplers: dict[str, Any], *, expose_fleet_guard: bool, expected_models: tuple[str, ...] = (), allow_resident: tuple[str, ...] = ()) -> RelayFactory:
+    return lambda m: relay.ScopedRelay(relay.RelayConfig(upstream_url=upstream_url, upstream_token=upstream_token, allowed_model=m, worker_token=secrets.token_urlsafe(32), sampler_overrides=samplers.get(m, ()), expose_fleet_guard=expose_fleet_guard, expected_models=expected_models or (m,), allow_resident=allow_resident))
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code or 0)
+    selected = (
+        {name.strip() for name in args.suites.split(",") if name.strip()}
+        if args.suites
+        else None
+    )
+    allow_resident = frozenset(
+        item.strip() for item in (args.allow_resident_models or "").split(",") if item.strip()
+    )
+    if args.batch_manifest and args.models:
+        print("--models cannot be combined with --batch-manifest", file=sys.stderr)
+        return 2
+    if args.batch_manifest and args.host != "radiance":
+        print("--batch-manifest is only supported for --host radiance", file=sys.stderr)
+        return 2
+    try:
+        watchdogs, samplers = load_watchdogs(args.matrix_config), load_samplers(args.matrix_config)
+        default_models = [] if (args.models or args.batch_manifest) else load_default_models(args.matrix_config, host=args.host)
+    except (OSError, tomllib.TOMLDecodeError, QueueError) as exc:
+        print(f"[queue] cannot read matrix config: {exc}", file=sys.stderr)
+        return 2
+    if args.dry_run:
+        if args.batch_manifest:
+            try:
+                manifest = load_batch_manifest(args.batch_manifest)
+            except QueueError as exc:
+                print(f"[queue] FAIL-CLOSED: {exc}", file=sys.stderr)
+                return 1
+            if overlap := allow_resident & {s["id"] for s in manifest["models"]}:
+                print(
+                    "--allow-resident-models overlaps batch manifest targets: "
+                    + ", ".join(sorted(overlap)),
+                    file=sys.stderr,
+                )
+                return 2
+            for spec in manifest["models"]:
+                model = spec["id"]
+                commands = build_commands(
+                    matrix_config=args.matrix_config,
+                    bank=args.bank,
+                    suites=selected,
+                    model=model,
+                    out_dir=args.out_dir / model,
+                    base_url=args.base_url or "https://runtime.invalid/v1",
+                    real_config=args.real_config,
+                    role_config=args.role_config,
+                    flow_config=args.flow_config,
+                    parallel=args.parallel,
+                    execution_mode=manifest["execution_mode"],
+                    host=args.host,
+                )
+                for suite, command in commands:
+                    timeout = watchdogs.get(suite, args.command_timeout)
+                    print(
+                        f"[{model}/{suite}] timeout={timeout}s "
+                        + " ".join(str(part) for part in command)
+                    )
+            return 0
+        models = (
+            [item.strip() for item in args.models.split(",") if item.strip()]
+            if args.models
+            else default_models
+        )
+        if overlap := allow_resident & set(models):
+            print(
+                "--allow-resident-models overlaps --models targets: "
+                + ", ".join(sorted(overlap)),
+                file=sys.stderr,
+            )
+            return 2
+        for model in models:
+            commands = build_commands(
+                matrix_config=args.matrix_config,
+                bank=args.bank,
+                suites=selected,
+                model=model,
+                out_dir=args.out_dir / model,
+                base_url=args.base_url or "https://runtime.invalid/v1",
+                real_config=args.real_config,
+                role_config=args.role_config,
+                flow_config=args.flow_config,
+                parallel=args.parallel,
+                execution_mode="solo",
+                host=args.host,
+            )
+            for suite, command in commands:
+                timeout = watchdogs.get(suite, args.command_timeout)
+                print(
+                    f"[{model}/{suite}] timeout={timeout}s "
+                    + " ".join(str(part) for part in command)
+                )
+        return 0
+    if (
+        args.bank in ("a", "all")
+        and selected
+        and "role_chain" in selected
+        and not args.role_config
+    ):
+        print("--role-config is required for role_chain", file=sys.stderr)
+        return 2
+    if (
+        args.bank in ("a", "all")
+        and selected
+        and "real_issues" in selected
+        and not args.real_config
+    ):
+        print("--real-config is required for real_issues", file=sys.stderr)
+        return 2
+    out_dir = args.out_dir.resolve()
+    out_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    checkpoint_path = args.checkpoint or (out_dir / "checkpoint.json")
+    scratch = out_dir / ".scratch"
+    scratch.mkdir(parents=True, exist_ok=True, mode=0o700)
+    SANDBOX_ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock_path = out_dir / ".queue.lock"
+    lock_file = lock_path.open("a+", encoding="utf-8")
+    try:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock_file.close()
+        print(f"another queue holds {lock_path}", file=sys.stderr)
+        return 2
+    try:
+        root_url, token = load_radiance_endpoint() if args.host == "radiance" else (args.base_url or "", args.api_key_file.read_text(encoding="utf-8").strip() if args.api_key_file else "")
+        if not root_url:
+            raise QueueError(f"--base-url is required for --host {args.host}")
+        v1_url, client = (root_url + "/v1", RadianceClient(root_url, token)) if args.host == "radiance" else (root_url, None)
+        env_base = {
+            name: os.environ[name]
+            for name in ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "BENCH_SERVER_VERSION")
+            if name in os.environ
+        }
+        if args.batch_manifest:
+            if client is None:
+                raise QueueError("--batch-manifest requires --host radiance")
+            manifest = load_batch_manifest(args.batch_manifest)
+            if overlap := allow_resident & {s["id"] for s in manifest["models"]}:
+                print(
+                    "--allow-resident-models overlaps batch manifest targets: "
+                    + ", ".join(sorted(overlap)),
+                    file=sys.stderr,
+                )
+                return 2
+            return packed_queue(
+                client=client,
+                manifest=manifest,
+                out_dir=out_dir,
+                commands_for_model=lambda model, out: build_commands(
+                    matrix_config=args.matrix_config,
+                    bank=args.bank,
+                    suites=selected,
+                    model=model,
+                    out_dir=out,
+                    base_url=v1_url,
+                    real_config=args.real_config,
+                    role_config=args.role_config,
+                    flow_config=args.flow_config,
+                    parallel=args.parallel,
+                    execution_mode=manifest["execution_mode"],
+                ),
+                checkpoint_path=checkpoint_path,
+                env_base=env_base,
+                scratch_root=scratch,
+                min_free_gb=args.min_free_gb,
+                min_tmp_mb=args.min_tmp_mb,
+                command_timeout_s=args.command_timeout,
+                command_timeouts=watchdogs,
+                relay_factory=_relay_factory(root_url, token, samplers, expose_fleet_guard=True, expected_models=tuple(s["id"] for s in manifest["models"]), allow_resident=tuple(sorted(allow_resident))),
+                allow_resident=allow_resident,
+            )
+        models = (
+            [item.strip() for item in args.models.split(",") if item.strip()]
+            if args.models
+            else default_models
+        )
+        if not models:
+            print("--models requires at least one model id", file=sys.stderr)
+            return 2
+        if overlap := allow_resident & set(models):
+            print(
+                "--allow-resident-models overlaps --models targets: "
+                + ", ".join(sorted(overlap)),
+                file=sys.stderr,
+            )
+            return 2
+        return queue(
+            client=client,
+            models=models,
+            out_dir=out_dir,
+            commands_for_model=lambda model, out: build_commands(
+                matrix_config=args.matrix_config,
+                bank=args.bank,
+                suites=selected,
+                model=model,
+                out_dir=out,
+                base_url=v1_url,
+                real_config=args.real_config,
+                role_config=args.role_config,
+                flow_config=args.flow_config,
+                parallel=args.parallel,
+                execution_mode="solo",
+                host=args.host,
+            ),
+            checkpoint_path=checkpoint_path,
+            env_base=env_base,
+            scratch_root=scratch,
+            min_free_gb=args.min_free_gb,
+            min_tmp_mb=args.min_tmp_mb,
+            command_timeout_s=args.command_timeout,
+            command_timeouts=watchdogs,
+            restore_model=args.restore_model,
+            continue_on_load_failure=not args.stop_on_load_failure,
+            relay_factory=_relay_factory(root_url, token, samplers, expose_fleet_guard=args.host == "radiance", allow_resident=tuple(sorted(allow_resident))),
+            host=args.host, solo_base_url=v1_url if client is None else None, solo_api_key=token if client is None else "",
+            allow_resident=allow_resident,
+        )
+    except (QueueError, relay.RelayError, OSError, SystemExit) as exc:
+        print(f"[queue] FAIL-CLOSED: {exc}", flush=True)
+        return 1
+    finally:
+        lock_file.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

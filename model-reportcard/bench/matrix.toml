@@ -1,0 +1,110 @@
+# Mainline benchmark matrix for one model run.
+# Private fixture locations and endpoints stay in local configuration.
+
+[defaults]
+max_iters = 3
+iter_timeout_s = 1800
+task_timeout_s = 1200
+
+[watchdogs]
+role_chain = 3000
+real_issues = 6300
+approval = 2400
+flow = 7200
+spec = 6300
+polyglot = 16500
+pm_meeting = 8400
+long_context = 3600
+capacity = 7200
+agentperf = 3600
+
+[shortlist]
+radiance_tp2_pack = ["mistral-5-nano", "muse-glimmer-1.5-30b-uncensored-h650-tp2"]
+radiance_tp4 = ["glm5.3-flash", "deepseek-v4.1-flash"]
+solo = ["Qwen4-35B-A3B"]
+
+[samplers."glm5.3-flash"]
+temperature = 1.0
+top_p = 0.95
+reasoning_effort = "low"
+
+[samplers."deepseek-v4.1-flash"]
+reasoning_effort = "low"
+
+[samplers."nemochonk-nano-95b-a7b"]
+reasoning_effort = "low"
+
+[samplers."nemochonk-nano-95b-a7b-uncensored"]
+reasoning_effort = "low"
+
+[samplers."ernie-5.5-flash-tp4"]
+reasoning_effort = "low"
+
+[samplers."qwen3.8-flash-next-1m"]
+reasoning_effort = "low"
+
+[samplers."qwen3.8-flash-next-uncensored"]
+reasoning_effort = "low"
+
+[bank_a]
+role_chain = [
+  "arch-kotlin-frm-json-policy",
+  "doc-kotlin-frm-json-policy",
+]
+real_issues = [
+  "kotlin-frm-json-policy-2pr",
+  "csharp-utils-sql-cache",
+]
+real_modes = ["raw", "steered"]
+real_max_iters = 3
+real_iter_timeout_s = 1800
+approval_probes = ["kjs-gradle-994-unhinted", "kjs-gradle-994-no-approval-needed"]
+flow_scenarios = ["kotlin-frm-json-policy-2pr", "csharp-utils-sql-cache"]
+flow_variants = ["lean"]
+
+[bank_b]
+spec_tasks = [
+  "lean-proof-invariants",
+  "ocaml-effects-scheduler",
+  "jmh-hotpath-optimize",
+]
+spec_max_iters = 3
+spec_iter_timeout_s = 1800
+polyglot_exercises = [
+  "rust-macros",
+  "rust-forth",
+  "python-dominoes",
+  "python-pov",
+  "cpp-circular-buffer",
+  "cpp-knapsack",
+  "go-forth",
+  "go-poker",
+]
+polyglot_max_iters = 3
+polyglot_iter_timeout_s = 1800
+pm_tasks = [
+  "wb-pm-000",
+  "wb-pm-060",
+  "wb-multi-000",
+  "wb-multi-080",
+  "qmsum-ami-es2004a",
+  "qmsum-ami-es2004c",
+  "qmsum-ami-es2011a",
+  "qmsum-ami-es2011d",
+]
+pm_task_timeout_s = 900
+long_context_roles = ["implementer_bugfixer", "other_roles"]
+long_context_concurrency = [1, 2]
+capacity_suite = "polyglot"
+capacity_levels = [4, 8]
+capacity_exercises = [
+  "rust-macros",
+  "rust-forth",
+  "python-dominoes",
+  "python-pov",
+  "cpp-circular-buffer",
+  "cpp-knapsack",
+  "go-forth",
+  "go-poker",
+]
+agentperf_concurrency = [1]

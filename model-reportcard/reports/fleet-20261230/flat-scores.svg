@@ -1,0 +1,1105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="9430" viewBox="0 0 920 9430">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#222}.tick{font-size:12px}.title{font-size:18px;font-weight:bold}</style>
+<text x="30" y="30" class="title">Flat scores (mean delivered requirement progress)</text>
+<text x="24" y="74" class="tick">Qwen4-35B-A3B [ocaml/default] basalt/solo</text>
+<rect x="300" y="60" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="60" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="74" class="tick">100.00 strict=100.0</text>
+<text x="24" y="108" class="tick">Qwen4-35B-A3B [ocaml/default] strata/solo</text>
+<rect x="300" y="94" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="94" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="108" class="tick">100.00 strict=100.0</text>
+<text x="24" y="142" class="tick">Qwen4-35B-A3B [polyglot/default] basalt/solo</text>
+<rect x="300" y="128" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="128" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="142" class="tick">100.00 strict=100.0</text>
+<text x="24" y="176" class="tick">Qwen4-35B-A3B [polyglot/default] strata/solo</text>
+<rect x="300" y="162" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="162" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="176" class="tick">100.00 strict=100.0</text>
+<text x="24" y="210" class="tick">Qwen4-35B-A3B [qmsum-meeting/default] basalt/s</text>
+<rect x="300" y="196" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="196" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="210" class="tick">95.00 strict=75.0</text>
+<text x="24" y="244" class="tick">Qwen4-35B-A3B [qmsum-meeting/default] strata/s</text>
+<rect x="300" y="230" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="230" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="244" class="tick">100.00 strict=100.0</text>
+<text x="24" y="278" class="tick">Qwen4-35B-A3B [role_chain/default] basalt/solo</text>
+<rect x="300" y="264" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="264" width="378.0" height="18" fill="#2f6fed"/>
+<text x="848" y="278" class="tick">70.00 strict=50.0</text>
+<text x="24" y="312" class="tick">Qwen4-35B-A3B [role_chain/default] strata/solo</text>
+<rect x="300" y="298" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="298" width="378.0" height="18" fill="#2f6fed"/>
+<text x="848" y="312" class="tick">70.00 strict=50.0</text>
+<text x="24" y="346" class="tick">Qwen4-35B-A3B [specialized/default] basalt/sol</text>
+<rect x="300" y="332" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="332" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="346" class="tick">100.00 strict=100.0</text>
+<text x="24" y="380" class="tick">Qwen4-35B-A3B [specialized/default] strata/sol</text>
+<rect x="300" y="366" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="366" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="380" class="tick">91.66 strict=50.0</text>
+<text x="24" y="414" class="tick">Qwen4-35B-A3B [workbench/default] basalt/solo</text>
+<rect x="300" y="400" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="400" width="450.0" height="18" fill="#2f6fed"/>
+<text x="848" y="414" class="tick">83.33 strict=75.0</text>
+<text x="24" y="448" class="tick">Qwen4-35B-A3B [workbench/default] strata/solo</text>
+<rect x="300" y="434" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="434" width="433.1" height="18" fill="#2f6fed"/>
+<text x="848" y="448" class="tick">80.21 strict=50.0</text>
+<text x="24" y="482" class="tick">Qwen4-35B-A3B [approval/raw] basalt/solo</text>
+<rect x="300" y="468" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="468" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="482" class="tick">100.00 strict=100.0</text>
+<text x="24" y="516" class="tick">Qwen4-35B-A3B [approval/raw] strata/solo</text>
+<rect x="300" y="502" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="502" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="516" class="tick">100.00 strict=100.0</text>
+<text x="24" y="550" class="tick">Qwen4-35B-A3B [coding/raw] basalt/solo</text>
+<rect x="300" y="536" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="536" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="550" class="tick">0.00 strict=0.0</text>
+<text x="24" y="584" class="tick">Qwen4-35B-A3B [coding/raw] strata/solo</text>
+<rect x="300" y="570" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="570" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="584" class="tick">0.00 strict=0.0</text>
+<text x="24" y="618" class="tick">Qwen4-35B-A3B [csharp/raw] basalt/solo</text>
+<rect x="300" y="604" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="604" width="531.4" height="18" fill="#2f6fed"/>
+<text x="848" y="618" class="tick">98.41 strict=0.0</text>
+<text x="24" y="652" class="tick">Qwen4-35B-A3B [csharp/raw] strata/solo</text>
+<rect x="300" y="638" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="638" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="652" class="tick">100.00 strict=100.0</text>
+<text x="24" y="686" class="tick">Qwen4-35B-A3B [coding/steered] basalt/solo</text>
+<rect x="300" y="672" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="672" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="686" class="tick">0.00 strict=0.0</text>
+<text x="24" y="720" class="tick">Qwen4-35B-A3B [coding/steered] strata/solo</text>
+<rect x="300" y="706" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="706" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="720" class="tick">0.00 strict=0.0</text>
+<text x="24" y="754" class="tick">Qwen4-35B-A3B [csharp/steered] basalt/solo</text>
+<rect x="300" y="740" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="740" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="754" class="tick">0.00 strict=0.0</text>
+<text x="24" y="788" class="tick">Qwen4-35B-A3B [csharp/steered] strata/solo</text>
+<rect x="300" y="774" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="774" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="788" class="tick">100.00 strict=100.0</text>
+<text x="24" y="822" class="tick">deepseek-v4.1-flash [ocaml/default] radiance/s</text>
+<rect x="300" y="808" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="808" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="822" class="tick">100.00 strict=100.0</text>
+<text x="24" y="856" class="tick">deepseek-v4.1-flash [polyglot/default] radianc</text>
+<rect x="300" y="842" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="842" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="856" class="tick">100.00 strict=100.0</text>
+<text x="24" y="890" class="tick">deepseek-v4.1-flash [qmsum-meeting/default] ra</text>
+<rect x="300" y="876" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="876" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="890" class="tick">95.00 strict=75.0</text>
+<text x="24" y="924" class="tick">deepseek-v4.1-flash [role_chain/default] radia</text>
+<rect x="300" y="910" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="910" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="924" class="tick">100.00 strict=100.0</text>
+<text x="24" y="958" class="tick">deepseek-v4.1-flash [specialized/default] radi</text>
+<rect x="300" y="944" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="944" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="958" class="tick">100.00 strict=100.0</text>
+<text x="24" y="992" class="tick">deepseek-v4.1-flash [workbench/default] radian</text>
+<rect x="300" y="978" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="978" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="992" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1026" class="tick">deepseek-v4.1-flash [approval/raw] radiance/so</text>
+<rect x="300" y="1012" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1012" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1026" class="tick">50.00 strict=50.0</text>
+<text x="24" y="1060" class="tick">deepseek-v4.1-flash [coding/raw] radiance/solo</text>
+<rect x="300" y="1046" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1046" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1060" class="tick">0.00 strict=0.0</text>
+<text x="24" y="1094" class="tick">deepseek-v4.1-flash [csharp/raw] radiance/solo</text>
+<rect x="300" y="1080" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1080" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1094" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1128" class="tick">deepseek-v4.1-flash [coding/steered] radiance/</text>
+<rect x="300" y="1114" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1114" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1128" class="tick">0.00 strict=0.0</text>
+<text x="24" y="1162" class="tick">deepseek-v4.1-flash [csharp/steered] radiance/</text>
+<rect x="300" y="1148" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1148" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1162" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1196" class="tick">ernie-5.5-flash-tp4 [ocaml/default] radiance/s</text>
+<rect x="300" y="1182" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1182" width="360.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1196" class="tick">66.67 strict=0.0</text>
+<text x="24" y="1230" class="tick">ernie-5.5-flash-tp4 [polyglot/default] radianc</text>
+<rect x="300" y="1216" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1216" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1230" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1264" class="tick">ernie-5.5-flash-tp4 [qmsum-meeting/default] ra</text>
+<rect x="300" y="1250" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1250" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1264" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1298" class="tick">ernie-5.5-flash-tp4 [role_chain/default] radia</text>
+<rect x="300" y="1284" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1284" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1298" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1332" class="tick">ernie-5.5-flash-tp4 [specialized/default] radi</text>
+<rect x="300" y="1318" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1318" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1332" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1366" class="tick">ernie-5.5-flash-tp4 [workbench/default] radian</text>
+<rect x="300" y="1352" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1352" width="433.1" height="18" fill="#2f6fed"/>
+<text x="848" y="1366" class="tick">80.21 strict=50.0</text>
+<text x="24" y="1400" class="tick">ernie-5.5-flash-tp4 [approval/raw] radiance/so</text>
+<rect x="300" y="1386" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1386" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1400" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1434" class="tick">ernie-5.5-flash-tp4 [coding/raw] radiance/solo</text>
+<rect x="300" y="1420" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1420" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1434" class="tick">0.00 strict=0.0</text>
+<text x="24" y="1468" class="tick">ernie-5.5-flash-tp4 [csharp/raw] radiance/solo</text>
+<rect x="300" y="1454" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1454" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1468" class="tick">0.00 strict=0.0</text>
+<text x="24" y="1502" class="tick">ernie-5.5-flash-tp4 [coding/steered] radiance/</text>
+<rect x="300" y="1488" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1488" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1502" class="tick">0.00 strict=0.0</text>
+<text x="24" y="1536" class="tick">ernie-5.5-flash-tp4 [csharp/steered] radiance/</text>
+<rect x="300" y="1522" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1522" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1536" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1570" class="tick">gemma4-31b [ocaml/default] radiance/packed</text>
+<rect x="300" y="1556" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1556" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1570" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1604" class="tick">gemma4-31b [polyglot/default] radiance/packed</text>
+<rect x="300" y="1590" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1590" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1604" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1638" class="tick">gemma4-31b [qmsum-meeting/default] radiance/pa</text>
+<rect x="300" y="1624" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1624" width="459.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1638" class="tick">85.00 strict=25.0</text>
+<text x="24" y="1672" class="tick">gemma4-31b [role_chain/default] radiance/packe</text>
+<rect x="300" y="1658" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1658" width="432.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1672" class="tick">80.00 strict=50.0</text>
+<text x="24" y="1706" class="tick">gemma4-31b [specialized/default] radiance/pack</text>
+<rect x="300" y="1692" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1692" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1706" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1740" class="tick">gemma4-31b [workbench/default] radiance/packed</text>
+<rect x="300" y="1726" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1726" width="523.2" height="18" fill="#2f6fed"/>
+<text x="848" y="1740" class="tick">96.88 strict=75.0</text>
+<text x="24" y="1774" class="tick">gemma4-31b [approval/raw] radiance/packed</text>
+<rect x="300" y="1760" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1760" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1774" class="tick">100.00 strict=100.0</text>
+<text x="24" y="1808" class="tick">gemma4-31b [coding/raw] radiance/packed</text>
+<rect x="300" y="1794" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1794" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1808" class="tick">0.00 strict=0.0</text>
+<text x="24" y="1842" class="tick">gemma4-31b [csharp/raw] radiance/packed</text>
+<rect x="300" y="1828" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1828" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1842" class="tick">0.00 strict=0.0</text>
+<text x="24" y="1876" class="tick">gemma4-31b [coding/steered] radiance/packed</text>
+<rect x="300" y="1862" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1862" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1876" class="tick">0.00 strict=0.0</text>
+<text x="24" y="1910" class="tick">gemma4-31b [csharp/steered] radiance/packed</text>
+<rect x="300" y="1896" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1896" width="357.3" height="18" fill="#2f6fed"/>
+<text x="848" y="1910" class="tick">66.16 strict=0.0</text>
+<text x="24" y="1944" class="tick">gemma4-31b-m562-tp2 [ocaml/default] radiance/p</text>
+<rect x="300" y="1930" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1930" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1944" class="tick">0.00 strict=0.0</text>
+<text x="24" y="1978" class="tick">gemma4-31b-m562-tp2 [polyglot/default] radianc</text>
+<rect x="300" y="1964" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1964" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="1978" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2012" class="tick">gemma4-31b-m562-tp2 [qmsum-meeting/default] ra</text>
+<rect x="300" y="1998" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="1998" width="486.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2012" class="tick">90.00 strict=50.0</text>
+<text x="24" y="2046" class="tick">gemma4-31b-m562-tp2 [role_chain/default] radia</text>
+<rect x="300" y="2032" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2032" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2046" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2080" class="tick">gemma4-31b-m562-tp2 [specialized/default] radi</text>
+<rect x="300" y="2066" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2066" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2080" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2114" class="tick">gemma4-31b-m562-tp2 [workbench/default] radian</text>
+<rect x="300" y="2100" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2100" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2114" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2148" class="tick">gemma4-31b-m562-tp2 [approval/raw] radiance/pa</text>
+<rect x="300" y="2134" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2134" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2148" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2182" class="tick">gemma4-31b-m562-tp2 [coding/raw] radiance/pack</text>
+<rect x="300" y="2168" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2168" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2182" class="tick">0.00 strict=0.0</text>
+<text x="24" y="2216" class="tick">gemma4-31b-m562-tp2 [csharp/raw] radiance/pack</text>
+<rect x="300" y="2202" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2202" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2216" class="tick">0.00 strict=0.0</text>
+<text x="24" y="2250" class="tick">gemma4-31b-m562-tp2 [coding/steered] radiance/</text>
+<rect x="300" y="2236" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2236" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2250" class="tick">0.00 strict=0.0</text>
+<text x="24" y="2284" class="tick">gemma4-31b-m562-tp2 [csharp/steered] radiance/</text>
+<rect x="300" y="2270" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2270" width="382.9" height="18" fill="#2f6fed"/>
+<text x="848" y="2284" class="tick">70.90 strict=0.0</text>
+<text x="24" y="2318" class="tick">glimmer-gsq-rco-iq3_xxs [ocaml/default] strata</text>
+<rect x="300" y="2304" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2304" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2318" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2352" class="tick">glimmer-gsq-rco-iq3_xxs [polyglot/default] str</text>
+<rect x="300" y="2338" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2338" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2352" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2386" class="tick">glimmer-gsq-rco-iq3_xxs [qmsum-meeting/default</text>
+<rect x="300" y="2372" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2372" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2386" class="tick">95.00 strict=75.0</text>
+<text x="24" y="2420" class="tick">glimmer-gsq-rco-iq3_xxs [role_chain/default] s</text>
+<rect x="300" y="2406" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2406" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2420" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2454" class="tick">glimmer-gsq-rco-iq3_xxs [specialized/default] </text>
+<rect x="300" y="2440" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2440" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2454" class="tick">91.66 strict=50.0</text>
+<text x="24" y="2488" class="tick">glimmer-gsq-rco-iq3_xxs [workbench/default] st</text>
+<rect x="300" y="2474" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2474" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2488" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2522" class="tick">glimmer-gsq-rco-iq3_xxs [approval/raw] strata/</text>
+<rect x="300" y="2508" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2508" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2522" class="tick">50.00 strict=50.0</text>
+<text x="24" y="2556" class="tick">glimmer-gsq-rco-iq3_xxs [coding/raw] strata/so</text>
+<rect x="300" y="2542" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2542" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2556" class="tick">0.00 strict=0.0</text>
+<text x="24" y="2590" class="tick">glimmer-gsq-rco-iq3_xxs [csharp/raw] strata/so</text>
+<rect x="300" y="2576" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2576" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2590" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2624" class="tick">glimmer-gsq-rco-iq3_xxs [coding/steered] strat</text>
+<rect x="300" y="2610" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2610" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2624" class="tick">0.00 strict=0.0</text>
+<text x="24" y="2658" class="tick">glimmer-gsq-rco-iq3_xxs [csharp/steered] strat</text>
+<rect x="300" y="2644" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2644" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2658" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2692" class="tick">glm5.3-flash [ocaml/default] radiance/solo</text>
+<rect x="300" y="2678" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2678" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2692" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2726" class="tick">glm5.3-flash [polyglot/default] radiance/solo</text>
+<rect x="300" y="2712" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2712" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2726" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2760" class="tick">glm5.3-flash [qmsum-meeting/default] radiance/</text>
+<rect x="300" y="2746" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2746" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2760" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2794" class="tick">glm5.3-flash [role_chain/default] radiance/sol</text>
+<rect x="300" y="2780" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2780" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2794" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2828" class="tick">glm5.3-flash [specialized/default] radiance/so</text>
+<rect x="300" y="2814" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2814" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2828" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2862" class="tick">glm5.3-flash [workbench/default] radiance/solo</text>
+<rect x="300" y="2848" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2848" width="523.2" height="18" fill="#2f6fed"/>
+<text x="848" y="2862" class="tick">96.88 strict=75.0</text>
+<text x="24" y="2896" class="tick">glm5.3-flash [approval/raw] radiance/solo</text>
+<rect x="300" y="2882" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2882" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2896" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2930" class="tick">glm5.3-flash [coding/raw] radiance/solo</text>
+<rect x="300" y="2916" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2916" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2930" class="tick">0.00 strict=0.0</text>
+<text x="24" y="2964" class="tick">glm5.3-flash [csharp/raw] radiance/solo</text>
+<rect x="300" y="2950" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2950" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2964" class="tick">100.00 strict=100.0</text>
+<text x="24" y="2998" class="tick">glm5.3-flash [coding/steered] radiance/solo</text>
+<rect x="300" y="2984" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="2984" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="2998" class="tick">0.00 strict=0.0</text>
+<text x="24" y="3032" class="tick">glm5.3-flash [csharp/steered] radiance/solo</text>
+<rect x="300" y="3018" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3018" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3032" class="tick">0.00 strict=0.0</text>
+<text x="24" y="3066" class="tick">hy4-flash-iqr [ocaml/default] radiance/solo</text>
+<rect x="300" y="3052" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3052" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3066" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3100" class="tick">hy4-flash-iqr [polyglot/default] radiance/solo</text>
+<rect x="300" y="3086" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3086" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3100" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3134" class="tick">hy4-flash-iqr [qmsum-meeting/default] radiance</text>
+<rect x="300" y="3120" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3120" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3134" class="tick">95.00 strict=75.0</text>
+<text x="24" y="3168" class="tick">hy4-flash-iqr [role_chain/default] radiance/so</text>
+<rect x="300" y="3154" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3154" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3168" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3202" class="tick">hy4-flash-iqr [specialized/default] radiance/s</text>
+<rect x="300" y="3188" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3188" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3202" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3236" class="tick">hy4-flash-iqr [workbench/default] radiance/sol</text>
+<rect x="300" y="3222" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3222" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3236" class="tick">100.00 strict=75.0</text>
+<text x="24" y="3270" class="tick">hy4-flash-iqr [approval/raw] radiance/solo</text>
+<rect x="300" y="3256" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3256" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3270" class="tick">50.00 strict=50.0</text>
+<text x="24" y="3304" class="tick">hy4-flash-iqr [coding/raw] radiance/solo</text>
+<rect x="300" y="3290" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3290" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3304" class="tick">0.00 strict=0.0</text>
+<text x="24" y="3338" class="tick">hy4-flash-iqr [csharp/raw] radiance/solo</text>
+<rect x="300" y="3324" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3324" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3338" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3372" class="tick">hy4-flash-iqr [coding/steered] radiance/solo</text>
+<rect x="300" y="3358" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3358" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3372" class="tick">0.00 strict=0.0</text>
+<text x="24" y="3406" class="tick">hy4-flash-iqr [csharp/steered] radiance/solo</text>
+<rect x="300" y="3392" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3392" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3406" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3440" class="tick">hy4-flash-iqr-tp2 [ocaml/default] radiance/pac</text>
+<rect x="300" y="3426" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3426" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3440" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3474" class="tick">hy4-flash-iqr-tp2 [polyglot/default] radiance/</text>
+<rect x="300" y="3460" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3460" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3474" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3508" class="tick">hy4-flash-iqr-tp2 [qmsum-meeting/default] radi</text>
+<rect x="300" y="3494" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3494" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3508" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3542" class="tick">hy4-flash-iqr-tp2 [role_chain/default] radianc</text>
+<rect x="300" y="3528" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3528" width="486.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3542" class="tick">90.00 strict=50.0</text>
+<text x="24" y="3576" class="tick">hy4-flash-iqr-tp2 [specialized/default] radian</text>
+<rect x="300" y="3562" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3562" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3576" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3610" class="tick">hy4-flash-iqr-tp2 [workbench/default] radiance</text>
+<rect x="300" y="3596" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3596" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3610" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3644" class="tick">hy4-flash-iqr-tp2 [approval/raw] radiance/pack</text>
+<rect x="300" y="3630" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3630" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3644" class="tick">50.00 strict=50.0</text>
+<text x="24" y="3678" class="tick">hy4-flash-iqr-tp2 [coding/raw] radiance/packed</text>
+<rect x="300" y="3664" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3664" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3678" class="tick">0.00 strict=0.0</text>
+<text x="24" y="3712" class="tick">hy4-flash-iqr-tp2 [csharp/raw] radiance/solo</text>
+<rect x="300" y="3698" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3698" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3712" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3746" class="tick">hy4-flash-iqr-tp2 [coding/steered] radiance/so</text>
+<rect x="300" y="3732" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3732" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3746" class="tick">0.00 strict=0.0</text>
+<text x="24" y="3780" class="tick">hy4-flash-iqr-tp2 [csharp/steered] radiance/pa</text>
+<rect x="300" y="3766" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3766" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3780" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3814" class="tick">hy4.1-flash-int4 [ocaml/default] radiance/solo</text>
+<rect x="300" y="3800" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3800" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3814" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3848" class="tick">hy4.1-flash-int4 [polyglot/default] radiance/s</text>
+<rect x="300" y="3834" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3834" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3848" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3882" class="tick">hy4.1-flash-int4 [qmsum-meeting/default] radia</text>
+<rect x="300" y="3868" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3868" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3882" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3916" class="tick">hy4.1-flash-int4 [role_chain/default] radiance</text>
+<rect x="300" y="3902" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3902" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3916" class="tick">100.00 strict=100.0</text>
+<text x="24" y="3950" class="tick">hy4.1-flash-int4 [specialized/default] radianc</text>
+<rect x="300" y="3936" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3936" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3950" class="tick">91.66 strict=50.0</text>
+<text x="24" y="3984" class="tick">hy4.1-flash-int4 [workbench/default] radiance/</text>
+<rect x="300" y="3970" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="3970" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="3984" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4018" class="tick">hy4.1-flash-int4 [approval/raw] radiance/solo</text>
+<rect x="300" y="4004" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4004" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4018" class="tick">50.00 strict=50.0</text>
+<text x="24" y="4052" class="tick">hy4.1-flash-int4 [coding/raw] radiance/solo</text>
+<rect x="300" y="4038" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4038" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4052" class="tick">0.00 strict=0.0</text>
+<text x="24" y="4086" class="tick">hy4.1-flash-int4 [csharp/raw] radiance/solo</text>
+<rect x="300" y="4072" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4072" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4086" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4120" class="tick">hy4.1-flash-int4 [coding/steered] radiance/sol</text>
+<rect x="300" y="4106" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4106" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4120" class="tick">0.00 strict=0.0</text>
+<text x="24" y="4154" class="tick">hy4.1-flash-int4 [csharp/steered] radiance/sol</text>
+<rect x="300" y="4140" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4140" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4154" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4188" class="tick">hy4.1-flash-int4-tp2 [ocaml/default] radiance/</text>
+<rect x="300" y="4174" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4174" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4188" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4222" class="tick">hy4.1-flash-int4-tp2 [polyglot/default] radian</text>
+<rect x="300" y="4208" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4208" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4222" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4256" class="tick">hy4.1-flash-int4-tp2 [qmsum-meeting/default] r</text>
+<rect x="300" y="4242" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4242" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4256" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4290" class="tick">hy4.1-flash-int4-tp2 [role_chain/default] radi</text>
+<rect x="300" y="4276" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4276" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4290" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4324" class="tick">hy4.1-flash-int4-tp2 [specialized/default] rad</text>
+<rect x="300" y="4310" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4310" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4324" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4358" class="tick">hy4.1-flash-int4-tp2 [workbench/default] radia</text>
+<rect x="300" y="4344" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4344" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4358" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4392" class="tick">hy4.1-flash-int4-tp2 [approval/raw] radiance/p</text>
+<rect x="300" y="4378" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4378" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4392" class="tick">50.00 strict=50.0</text>
+<text x="24" y="4426" class="tick">hy4.1-flash-int4-tp2 [coding/raw] radiance/pac</text>
+<rect x="300" y="4412" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4412" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4426" class="tick">0.00 strict=0.0</text>
+<text x="24" y="4460" class="tick">hy4.1-flash-int4-tp2 [csharp/raw] radiance/pac</text>
+<rect x="300" y="4446" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4446" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4460" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4494" class="tick">hy4.1-flash-int4-tp2 [coding/steered] radiance</text>
+<rect x="300" y="4480" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4480" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4494" class="tick">0.00 strict=0.0</text>
+<text x="24" y="4528" class="tick">hy4.1-flash-int4-tp2 [csharp/steered] radiance</text>
+<rect x="300" y="4514" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4514" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4528" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4562" class="tick">mistral-5-nano [ocaml/default] radiance/packed</text>
+<rect x="300" y="4548" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4548" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4562" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4596" class="tick">mistral-5-nano [ocaml/default] radiance/packed</text>
+<rect x="300" y="4582" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4582" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4596" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4630" class="tick">mistral-5-nano [polyglot/default] radiance/pac</text>
+<rect x="300" y="4616" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4616" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4630" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4664" class="tick">mistral-5-nano [polyglot/default] radiance/pac</text>
+<rect x="300" y="4650" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4650" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4664" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4698" class="tick">mistral-5-nano [qmsum-meeting/default] radianc</text>
+<rect x="300" y="4684" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4684" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4698" class="tick">95.00 strict=75.0</text>
+<text x="24" y="4732" class="tick">mistral-5-nano [qmsum-meeting/default] radianc</text>
+<rect x="300" y="4718" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4718" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4732" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4766" class="tick">mistral-5-nano [role_chain/default] radiance/p</text>
+<rect x="300" y="4752" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4752" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4766" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4800" class="tick">mistral-5-nano [role_chain/default] radiance/p</text>
+<rect x="300" y="4786" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4786" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4800" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4834" class="tick">mistral-5-nano [specialized/default] radiance/</text>
+<rect x="300" y="4820" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4820" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4834" class="tick">91.66 strict=50.0</text>
+<text x="24" y="4868" class="tick">mistral-5-nano [specialized/default] radiance/</text>
+<rect x="300" y="4854" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4854" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4868" class="tick">91.66 strict=50.0</text>
+<text x="24" y="4902" class="tick">mistral-5-nano [workbench/default] radiance/pa</text>
+<rect x="300" y="4888" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4888" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4902" class="tick">100.00 strict=100.0</text>
+<text x="24" y="4936" class="tick">mistral-5-nano [workbench/default] radiance/pa</text>
+<rect x="300" y="4922" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4922" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4936" class="tick">100.00 strict=75.0</text>
+<text x="24" y="4970" class="tick">mistral-5-nano [approval/raw] radiance/packed</text>
+<rect x="300" y="4956" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4956" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="4970" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5004" class="tick">mistral-5-nano [approval/raw] radiance/packed</text>
+<rect x="300" y="4990" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="4990" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5004" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5038" class="tick">mistral-5-nano [coding/raw] radiance/packed</text>
+<rect x="300" y="5024" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5024" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5038" class="tick">0.00 strict=0.0</text>
+<text x="24" y="5072" class="tick">mistral-5-nano [coding/raw] radiance/packed</text>
+<rect x="300" y="5058" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5058" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5072" class="tick">0.00 strict=0.0</text>
+<text x="24" y="5106" class="tick">mistral-5-nano [csharp/raw] radiance/packed</text>
+<rect x="300" y="5092" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5092" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5106" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5140" class="tick">mistral-5-nano [csharp/raw] radiance/packed</text>
+<rect x="300" y="5126" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5126" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5140" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5174" class="tick">mistral-5-nano [coding/steered] radiance/packe</text>
+<rect x="300" y="5160" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5160" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5174" class="tick">0.00 strict=0.0</text>
+<text x="24" y="5208" class="tick">mistral-5-nano [coding/steered] radiance/packe</text>
+<rect x="300" y="5194" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5194" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5208" class="tick">0.00 strict=0.0</text>
+<text x="24" y="5242" class="tick">mistral-5-nano [csharp/steered] radiance/packe</text>
+<rect x="300" y="5228" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5228" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5242" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5276" class="tick">mistral-5-nano [csharp/steered] radiance/packe</text>
+<rect x="300" y="5262" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5262" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5276" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5310" class="tick">mistral-5-nano-uncensored [ocaml/default] radi</text>
+<rect x="300" y="5296" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5296" width="180.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5310" class="tick">33.33 strict=0.0</text>
+<text x="24" y="5344" class="tick">mistral-5-nano-uncensored [polyglot/default] r</text>
+<rect x="300" y="5330" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5330" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5344" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5378" class="tick">mistral-5-nano-uncensored [qmsum-meeting/defau</text>
+<rect x="300" y="5364" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5364" width="378.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5378" class="tick">70.00 strict=50.0</text>
+<text x="24" y="5412" class="tick">mistral-5-nano-uncensored [role_chain/default]</text>
+<rect x="300" y="5398" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5398" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5412" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5446" class="tick">mistral-5-nano-uncensored [specialized/default</text>
+<rect x="300" y="5432" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5432" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5446" class="tick">91.66 strict=50.0</text>
+<text x="24" y="5480" class="tick">mistral-5-nano-uncensored [workbench/default] </text>
+<rect x="300" y="5466" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5466" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5480" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5514" class="tick">mistral-5-nano-uncensored [approval/raw] radia</text>
+<rect x="300" y="5500" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5500" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5514" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5548" class="tick">mistral-5-nano-uncensored [coding/raw] radianc</text>
+<rect x="300" y="5534" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5534" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5548" class="tick">0.00 strict=0.0</text>
+<text x="24" y="5582" class="tick">mistral-5-nano-uncensored [csharp/raw] radianc</text>
+<rect x="300" y="5568" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5568" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5582" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5616" class="tick">mistral-5-nano-uncensored [coding/steered] rad</text>
+<rect x="300" y="5602" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5602" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5616" class="tick">0.00 strict=0.0</text>
+<text x="24" y="5650" class="tick">mistral-5-nano-uncensored [csharp/steered] rad</text>
+<rect x="300" y="5636" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5636" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5650" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5684" class="tick">muse-glimmer-1.5-30b-h650-tp2 [ocaml/default] </text>
+<rect x="300" y="5670" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5670" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5684" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5718" class="tick">muse-glimmer-1.5-30b-h650-tp2 [polyglot/defaul</text>
+<rect x="300" y="5704" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5704" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5718" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5752" class="tick">muse-glimmer-1.5-30b-h650-tp2 [qmsum-meeting/d</text>
+<rect x="300" y="5738" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5738" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5752" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5786" class="tick">muse-glimmer-1.5-30b-h650-tp2 [role_chain/defa</text>
+<rect x="300" y="5772" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5772" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5786" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5820" class="tick">muse-glimmer-1.5-30b-h650-tp2 [specialized/def</text>
+<rect x="300" y="5806" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5806" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5820" class="tick">91.66 strict=50.0</text>
+<text x="24" y="5854" class="tick">muse-glimmer-1.5-30b-h650-tp2 [workbench/defau</text>
+<rect x="300" y="5840" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5840" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5854" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5888" class="tick">muse-glimmer-1.5-30b-h650-tp2 [approval/raw] r</text>
+<rect x="300" y="5874" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5874" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5888" class="tick">50.00 strict=50.0</text>
+<text x="24" y="5922" class="tick">muse-glimmer-1.5-30b-h650-tp2 [coding/raw] rad</text>
+<rect x="300" y="5908" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5908" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5922" class="tick">0.00 strict=0.0</text>
+<text x="24" y="5956" class="tick">muse-glimmer-1.5-30b-h650-tp2 [csharp/raw] rad</text>
+<rect x="300" y="5942" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5942" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5956" class="tick">100.00 strict=100.0</text>
+<text x="24" y="5990" class="tick">muse-glimmer-1.5-30b-h650-tp2 [coding/steered]</text>
+<rect x="300" y="5976" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="5976" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="5990" class="tick">0.00 strict=0.0</text>
+<text x="24" y="6024" class="tick">muse-glimmer-1.5-30b-h650-tp2 [csharp/steered]</text>
+<rect x="300" y="6010" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6010" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6024" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6058" class="tick">muse-glimmer-1.5-30b-uncensored [ocaml/default</text>
+<rect x="300" y="6044" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6044" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6058" class="tick">0.00 strict=0.0</text>
+<text x="24" y="6092" class="tick">muse-glimmer-1.5-30b-uncensored [polyglot/defa</text>
+<rect x="300" y="6078" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6078" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6092" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6126" class="tick">muse-glimmer-1.5-30b-uncensored [qmsum-meeting</text>
+<rect x="300" y="6112" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6112" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6126" class="tick">95.00 strict=75.0</text>
+<text x="24" y="6160" class="tick">muse-glimmer-1.5-30b-uncensored [role_chain/de</text>
+<rect x="300" y="6146" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6146" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6160" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6194" class="tick">muse-glimmer-1.5-30b-uncensored [specialized/d</text>
+<rect x="300" y="6180" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6180" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6194" class="tick">91.66 strict=50.0</text>
+<text x="24" y="6228" class="tick">muse-glimmer-1.5-30b-uncensored [workbench/def</text>
+<rect x="300" y="6214" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6214" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6228" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6262" class="tick">muse-glimmer-1.5-30b-uncensored [approval/raw]</text>
+<rect x="300" y="6248" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6248" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6262" class="tick">50.00 strict=50.0</text>
+<text x="24" y="6296" class="tick">muse-glimmer-1.5-30b-uncensored [coding/raw] r</text>
+<rect x="300" y="6282" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6282" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6296" class="tick">0.00 strict=0.0</text>
+<text x="24" y="6330" class="tick">muse-glimmer-1.5-30b-uncensored [csharp/raw] r</text>
+<rect x="300" y="6316" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6316" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6330" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6364" class="tick">muse-glimmer-1.5-30b-uncensored [coding/steere</text>
+<rect x="300" y="6350" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6350" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6364" class="tick">0.00 strict=0.0</text>
+<text x="24" y="6398" class="tick">muse-glimmer-1.5-30b-uncensored [csharp/steere</text>
+<rect x="300" y="6384" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6384" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6398" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6432" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [ocam</text>
+<rect x="300" y="6418" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6418" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6432" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6466" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [ocam</text>
+<rect x="300" y="6452" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6452" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6466" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6500" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [poly</text>
+<rect x="300" y="6486" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6486" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6500" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6534" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [poly</text>
+<rect x="300" y="6520" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6520" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6534" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6568" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [qmsu</text>
+<rect x="300" y="6554" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6554" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6568" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6602" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [qmsu</text>
+<rect x="300" y="6588" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6588" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6602" class="tick">95.00 strict=75.0</text>
+<text x="24" y="6636" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [role</text>
+<rect x="300" y="6622" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6622" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6636" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6670" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [role</text>
+<rect x="300" y="6656" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6656" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6670" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6704" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [spec</text>
+<rect x="300" y="6690" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6690" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6704" class="tick">91.66 strict=50.0</text>
+<text x="24" y="6738" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [spec</text>
+<rect x="300" y="6724" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6724" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6738" class="tick">91.66 strict=50.0</text>
+<text x="24" y="6772" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [work</text>
+<rect x="300" y="6758" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6758" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6772" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6806" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [work</text>
+<rect x="300" y="6792" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6792" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6806" class="tick">100.00 strict=100.0</text>
+<text x="24" y="6840" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [appr</text>
+<rect x="300" y="6826" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6826" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6840" class="tick">50.00 strict=50.0</text>
+<text x="24" y="6874" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [appr</text>
+<rect x="300" y="6860" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6860" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6874" class="tick">50.00 strict=50.0</text>
+<text x="24" y="6908" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [codi</text>
+<rect x="300" y="6894" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6894" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6908" class="tick">0.00 strict=0.0</text>
+<text x="24" y="6942" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [codi</text>
+<rect x="300" y="6928" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6928" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6942" class="tick">0.00 strict=0.0</text>
+<text x="24" y="6976" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [csha</text>
+<rect x="300" y="6962" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6962" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="6976" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7010" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [csha</text>
+<rect x="300" y="6996" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="6996" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7010" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7044" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [codi</text>
+<rect x="300" y="7030" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7030" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7044" class="tick">0.00 strict=0.0</text>
+<text x="24" y="7078" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [codi</text>
+<rect x="300" y="7064" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7064" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7078" class="tick">0.00 strict=0.0</text>
+<text x="24" y="7112" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [csha</text>
+<rect x="300" y="7098" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7098" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7112" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7146" class="tick">muse-glimmer-1.5-30b-uncensored-h650-tp2 [csha</text>
+<rect x="300" y="7132" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7132" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7146" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7180" class="tick">nemochonk-nano-95b-a7b [ocaml/default] radianc</text>
+<rect x="300" y="7166" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7166" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7180" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7214" class="tick">nemochonk-nano-95b-a7b [polyglot/default] radi</text>
+<rect x="300" y="7200" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7200" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7214" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7248" class="tick">nemochonk-nano-95b-a7b [qmsum-meeting/default]</text>
+<rect x="300" y="7234" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7234" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7248" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7282" class="tick">nemochonk-nano-95b-a7b [role_chain/default] ra</text>
+<rect x="300" y="7268" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7268" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7282" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7316" class="tick">nemochonk-nano-95b-a7b [specialized/default] r</text>
+<rect x="300" y="7302" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7302" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7316" class="tick">91.66 strict=50.0</text>
+<text x="24" y="7350" class="tick">nemochonk-nano-95b-a7b [workbench/default] rad</text>
+<rect x="300" y="7336" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7336" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7350" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7384" class="tick">nemochonk-nano-95b-a7b [approval/raw] radiance</text>
+<rect x="300" y="7370" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7370" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7384" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7418" class="tick">nemochonk-nano-95b-a7b [coding/raw] radiance/p</text>
+<rect x="300" y="7404" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7404" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7418" class="tick">0.00 strict=0.0</text>
+<text x="24" y="7452" class="tick">nemochonk-nano-95b-a7b [csharp/raw] radiance/p</text>
+<rect x="300" y="7438" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7438" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7452" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7486" class="tick">nemochonk-nano-95b-a7b [coding/steered] radian</text>
+<rect x="300" y="7472" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7472" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7486" class="tick">0.00 strict=0.0</text>
+<text x="24" y="7520" class="tick">nemochonk-nano-95b-a7b [csharp/steered] radian</text>
+<rect x="300" y="7506" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7506" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7520" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7554" class="tick">nemochonk-nano-95b-a7b-uncensored [ocaml/defau</text>
+<rect x="300" y="7540" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7540" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7554" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7588" class="tick">nemochonk-nano-95b-a7b-uncensored [polyglot/de</text>
+<rect x="300" y="7574" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7574" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7588" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7622" class="tick">nemochonk-nano-95b-a7b-uncensored [qmsum-meeti</text>
+<rect x="300" y="7608" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7608" width="459.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7622" class="tick">85.00 strict=25.0</text>
+<text x="24" y="7656" class="tick">nemochonk-nano-95b-a7b-uncensored [role_chain/</text>
+<rect x="300" y="7642" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7642" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7656" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7690" class="tick">nemochonk-nano-95b-a7b-uncensored [specialized</text>
+<rect x="300" y="7676" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7676" width="495.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7690" class="tick">91.66 strict=50.0</text>
+<text x="24" y="7724" class="tick">nemochonk-nano-95b-a7b-uncensored [workbench/d</text>
+<rect x="300" y="7710" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7710" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7724" class="tick">100.00 strict=75.0</text>
+<text x="24" y="7758" class="tick">nemochonk-nano-95b-a7b-uncensored [approval/ra</text>
+<rect x="300" y="7744" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7744" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7758" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7792" class="tick">nemochonk-nano-95b-a7b-uncensored [coding/raw]</text>
+<rect x="300" y="7778" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7778" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7792" class="tick">0.00 strict=0.0</text>
+<text x="24" y="7826" class="tick">nemochonk-nano-95b-a7b-uncensored [csharp/raw]</text>
+<rect x="300" y="7812" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7812" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7826" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7860" class="tick">nemochonk-nano-95b-a7b-uncensored [coding/stee</text>
+<rect x="300" y="7846" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7846" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7860" class="tick">0.00 strict=0.0</text>
+<text x="24" y="7894" class="tick">nemochonk-nano-95b-a7b-uncensored [csharp/stee</text>
+<rect x="300" y="7880" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7880" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7894" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7928" class="tick">qwen3.8-27b [ocaml/default] radiance/solo</text>
+<rect x="300" y="7914" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7914" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7928" class="tick">0.00 strict=0.0</text>
+<text x="24" y="7962" class="tick">qwen3.8-27b [polyglot/default] radiance/solo</text>
+<rect x="300" y="7948" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7948" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7962" class="tick">100.00 strict=100.0</text>
+<text x="24" y="7996" class="tick">qwen3.8-27b [qmsum-meeting/default] radiance/s</text>
+<rect x="300" y="7982" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="7982" width="486.0" height="18" fill="#2f6fed"/>
+<text x="848" y="7996" class="tick">90.00 strict=50.0</text>
+<text x="24" y="8030" class="tick">qwen3.8-27b [role_chain/default] radiance/solo</text>
+<rect x="300" y="8016" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8016" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8030" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8064" class="tick">qwen3.8-27b [specialized/default] radiance/sol</text>
+<rect x="300" y="8050" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8050" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8064" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8098" class="tick">qwen3.8-27b [workbench/default] radiance/solo</text>
+<rect x="300" y="8084" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8084" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8098" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8132" class="tick">qwen3.8-27b [approval/raw] radiance/solo</text>
+<rect x="300" y="8118" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8118" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8132" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8166" class="tick">qwen3.8-27b [coding/raw] radiance/solo</text>
+<rect x="300" y="8152" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8152" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8166" class="tick">0.00 strict=0.0</text>
+<text x="24" y="8200" class="tick">qwen3.8-27b [csharp/raw] radiance/solo</text>
+<rect x="300" y="8186" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8186" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8200" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8234" class="tick">qwen3.8-27b [coding/steered] radiance/solo</text>
+<rect x="300" y="8220" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8220" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8234" class="tick">0.00 strict=0.0</text>
+<text x="24" y="8268" class="tick">qwen3.8-27b [csharp/steered] radiance/solo</text>
+<rect x="300" y="8254" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8254" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8268" class="tick">0.00 strict=0.0</text>
+<text x="24" y="8302" class="tick">qwen3.8-flash-next-1m [ocaml/default] radiance</text>
+<rect x="300" y="8288" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8288" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8302" class="tick">0.00 strict=0.0</text>
+<text x="24" y="8336" class="tick">qwen3.8-flash-next-1m [polyglot/default] radia</text>
+<rect x="300" y="8322" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8322" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8336" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8370" class="tick">qwen3.8-flash-next-1m [qmsum-meeting/default] </text>
+<rect x="300" y="8356" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8356" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8370" class="tick">95.00 strict=75.0</text>
+<text x="24" y="8404" class="tick">qwen3.8-flash-next-1m [role_chain/default] rad</text>
+<rect x="300" y="8390" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8390" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8404" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8438" class="tick">qwen3.8-flash-next-1m [specialized/default] ra</text>
+<rect x="300" y="8424" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8424" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8438" class="tick">50.00 strict=50.0</text>
+<text x="24" y="8472" class="tick">qwen3.8-flash-next-1m [workbench/default] radi</text>
+<rect x="300" y="8458" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8458" width="523.2" height="18" fill="#2f6fed"/>
+<text x="848" y="8472" class="tick">96.88 strict=50.0</text>
+<text x="24" y="8506" class="tick">qwen3.8-flash-next-1m [approval/raw] radiance/</text>
+<rect x="300" y="8492" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8492" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8506" class="tick">50.00 strict=50.0</text>
+<text x="24" y="8540" class="tick">qwen3.8-flash-next-1m [coding/raw] radiance/so</text>
+<rect x="300" y="8526" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8526" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8540" class="tick">0.00 strict=0.0</text>
+<text x="24" y="8574" class="tick">qwen3.8-flash-next-1m [csharp/raw] radiance/so</text>
+<rect x="300" y="8560" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8560" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8574" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8608" class="tick">qwen3.8-flash-next-1m [coding/steered] radianc</text>
+<rect x="300" y="8594" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8594" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8608" class="tick">0.00 strict=0.0</text>
+<text x="24" y="8642" class="tick">qwen3.8-flash-next-1m [csharp/steered] radianc</text>
+<rect x="300" y="8628" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8628" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8642" class="tick">0.00 strict=0.0</text>
+<text x="24" y="8676" class="tick">qwen3.8-flash-next-uncensored [ocaml/default] </text>
+<rect x="300" y="8662" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8662" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8676" class="tick">0.00 strict=0.0</text>
+<text x="24" y="8710" class="tick">qwen3.8-flash-next-uncensored [polyglot/defaul</text>
+<rect x="300" y="8696" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8696" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8710" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8744" class="tick">qwen3.8-flash-next-uncensored [qmsum-meeting/d</text>
+<rect x="300" y="8730" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8730" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8744" class="tick">95.00 strict=75.0</text>
+<text x="24" y="8778" class="tick">qwen3.8-flash-next-uncensored [role_chain/defa</text>
+<rect x="300" y="8764" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8764" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8778" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8812" class="tick">qwen3.8-flash-next-uncensored [specialized/def</text>
+<rect x="300" y="8798" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8798" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8812" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8846" class="tick">qwen3.8-flash-next-uncensored [workbench/defau</text>
+<rect x="300" y="8832" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8832" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8846" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8880" class="tick">qwen3.8-flash-next-uncensored [approval/raw] r</text>
+<rect x="300" y="8866" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8866" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8880" class="tick">50.00 strict=50.0</text>
+<text x="24" y="8914" class="tick">qwen3.8-flash-next-uncensored [coding/raw] rad</text>
+<rect x="300" y="8900" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8900" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8914" class="tick">0.00 strict=0.0</text>
+<text x="24" y="8948" class="tick">qwen3.8-flash-next-uncensored [csharp/raw] rad</text>
+<rect x="300" y="8934" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8934" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8948" class="tick">100.00 strict=100.0</text>
+<text x="24" y="8982" class="tick">qwen3.8-flash-next-uncensored [coding/steered]</text>
+<rect x="300" y="8968" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="8968" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="8982" class="tick">0.00 strict=0.0</text>
+<text x="24" y="9016" class="tick">qwen3.8-flash-next-uncensored [csharp/steered]</text>
+<rect x="300" y="9002" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9002" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9016" class="tick">100.00 strict=100.0</text>
+<text x="24" y="9050" class="tick">swift1.5-flash-next [ocaml/default] radiance/s</text>
+<rect x="300" y="9036" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9036" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9050" class="tick">0.00 strict=0.0</text>
+<text x="24" y="9084" class="tick">swift1.5-flash-next [polyglot/default] radianc</text>
+<rect x="300" y="9070" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9070" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9084" class="tick">100.00 strict=100.0</text>
+<text x="24" y="9118" class="tick">swift1.5-flash-next [qmsum-meeting/default] ra</text>
+<rect x="300" y="9104" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9104" width="513.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9118" class="tick">95.00 strict=75.0</text>
+<text x="24" y="9152" class="tick">swift1.5-flash-next [role_chain/default] radia</text>
+<rect x="300" y="9138" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9138" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9152" class="tick">100.00 strict=100.0</text>
+<text x="24" y="9186" class="tick">swift1.5-flash-next [specialized/default] radi</text>
+<rect x="300" y="9172" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9172" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9186" class="tick">100.00 strict=100.0</text>
+<text x="24" y="9220" class="tick">swift1.5-flash-next [workbench/default] radian</text>
+<rect x="300" y="9206" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9206" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9220" class="tick">100.00 strict=75.0</text>
+<text x="24" y="9254" class="tick">swift1.5-flash-next [approval/raw] radiance/so</text>
+<rect x="300" y="9240" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9240" width="270.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9254" class="tick">50.00 strict=50.0</text>
+<text x="24" y="9288" class="tick">swift1.5-flash-next [coding/raw] radiance/solo</text>
+<rect x="300" y="9274" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9274" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9288" class="tick">0.00 strict=0.0</text>
+<text x="24" y="9322" class="tick">swift1.5-flash-next [csharp/raw] radiance/solo</text>
+<rect x="300" y="9308" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9308" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9322" class="tick">100.00 strict=100.0</text>
+<text x="24" y="9356" class="tick">swift1.5-flash-next [coding/steered] radiance/</text>
+<rect x="300" y="9342" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9342" width="0.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9356" class="tick">0.00 strict=0.0</text>
+<text x="24" y="9390" class="tick">swift1.5-flash-next [csharp/steered] radiance/</text>
+<rect x="300" y="9376" width="540" height="18" fill="#efefef"/>
+<rect x="300" y="9376" width="540.0" height="18" fill="#2f6fed"/>
+<text x="848" y="9390" class="tick">100.00 strict=100.0</text>
+</svg>
