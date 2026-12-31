@@ -38,7 +38,7 @@ An account can count only when `peers` lists it and it is neither the author's n
 
 ### Steps
 
-1. **Post the first review.** The principal posts one `COMMENT` review under its own account. Each confirmed `DEFECT` from this flow's own reviews is an inline comment in it. It resolves each thread after the fix passes its re-check. It never approves, requests changes, or dismisses a review, so resolved threads are enough.
+1. **Post the first review.** The principal posts one `COMMENT` review under its own account. Each confirmed `DEFECT` from this flow's own reviews is an inline comment in it. For a finding whose line is in no pushed diff, the review text records its location, the finding, and the re-check result. The principal resolves each thread after the fix passes its re-check. It never approves, requests changes, or dismisses a review, so resolved threads are enough.
 2. **Prepare the round.** Wait until every gate that **Publication** requires passes on the pushed head commit, CI included.
    - Before every round, also after a pushed fix, check what the branch changes. Look for this section, the `reviewer` role, and each configuration level (**Configuration levels**). Also look for any instruction or configuration file that a peer's harness loads from its export, such as `AGENTS.md`. Stop and ask the user when the branch changes one of them or `.gitattributes`. The answer covers later rounds while those files stay unchanged.
    - Record the head commit of the round in the iteration directory.
@@ -52,7 +52,9 @@ An account can count only when `peers` lists it and it is neither the author's n
    - Check the limits before the peer gets any prompt. No check relies on the model. Any mismatch fails the peer, and so does a kind with no check here.
    - No tool of another MCP server must be available to a peer.
    - For `codex`, the installed version is the one that the launch checks ran on. The repository records that version beside the table.
-   - For `codex`, run `codex mcp list` with the `-c` and `--disable` arguments of the peer. It shows only the host server as enabled.
+   - Both `codex mcp` commands below can print tokens, also on stderr for a bad config. Each command drops stderr and filters its output in the same command line. No output fails the peer.
+   - For `codex`, run `codex mcp list --json` with the `-c` and `--disable` arguments of the peer. End it with `2>/dev/null | jq 'map({name, enabled})'`. It shows only the host server as enabled.
+   - For `codex`, run `codex mcp get <host server> --json` with the same arguments. End it with `2>/dev/null | jq '{enabled, enabled_tools}'`. Its `enabled_tools` must list exactly two tools. One reads a pull request, and the other posts a review. Null or any other value fails the peer.
    - For `opencode`, the block of the limited agent in the export equals the block on the default branch.
    - For `opencode`, run `opencode debug agents` in the export. It shows the resolved rules of that agent, and they match the block.
    - For `opencode`, the `read` denies of the block include every entry of the `[secrets]` paths in `core/harness/opencode.toml`. A missing entry fails the peer.

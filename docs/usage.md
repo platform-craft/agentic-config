@@ -1087,6 +1087,7 @@ Real runs used codex-cli 0.180.0 and opencode 2.6.7. Each peer ran in a `git arc
 The checks before the prompt also ran in an export:
 
 - `codex mcp list`, with the peer's `args` and `--json`, showed only `gitea` as enabled.
+- `codex mcp get gitea --json`, with the peer's `args`, showed `enabled_tools` with exactly `pull_request_read` and `pull_request_review_write`.
 - `opencode debug agents` showed the rules of `pull-request-peer`. A deny of `*` comes first. Allows for `read`, `glob`, and the two `gitea` tools under both server names follow, and later rules win.
 
 In the table, "Proven" marks only what the harness refused.
@@ -1105,7 +1106,7 @@ In the table, "Proven" marks only what the harness refused.
 
 These points are not proven:
 
-- The tool list of either peer, because no harness output confirmed the peer's own report.
+- That either peer is refused a tool outside its list. Only the peer's own report says so. The `codex mcp get` result reads the configuration and is not a refusal.
 - That any peer posts an `APPROVED` review. The `codex` peer posted a change request, and the `opencode` peer a comment review.
 - That a peer cannot read a dummy token variable. No run set one.
 - That the `codex` shell cannot read the environment of its parent process.
