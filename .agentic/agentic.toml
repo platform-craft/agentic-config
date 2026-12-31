@@ -17,6 +17,20 @@ remotes = ["origin"]
 # security-reviewer as a peer in another harness. Unset: same-harness subagents.
 # cross_harness = "codex"
 
+# Peer approval (FLOW Pull request approval). Off until the launch checks in docs/usage.md pass.
+# Each peer uses the host token of its own harness (.agentic/profile.md, Paths). The token must belong to `account`.
+# The codex args do not meet the secret limit of that stage. The user must accept that risk for codex, or change the args.
+# [review.pull_request]
+# handover = "animusnull"
+# peers = [
+#   { kind = "codex", account = "codex", args = [
+#     "--sandbox", "read-only", "--ask-for-approval", "on-request",
+#     "-c", 'mcp_servers.gitea.enabled_tools=["pull_request_read","pull_request_review_write"]',
+#   ] },
+#   # The agent is in opencode.jsonc.
+#   { kind = "opencode", account = "git-ai", args = ["mini", "--agent", "pull-request-peer"] },
+# ]
+
 [director]
 # Herdr agent kind -> arguments after `--` in `herdr agent start` (FLOW Opt-in stages).
 # launch = { codex = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"] }

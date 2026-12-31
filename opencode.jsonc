@@ -17,6 +17,29 @@
     "security-reviewer": { "model": "openai/gpt-6.2-sol" },
     "performance-reviewer": { "model": "openai/gpt-6.2-sol" },
     "architect-reviewer": { "model": "openai/gpt-6.2-sol", "variant": "medium" },
-    "review-defender": { "model": "openai/gpt-6.2-sol", "variant": "medium" }
+    "review-defender": { "model": "openai/gpt-6.2-sol", "variant": "medium" },
+    // Peer for FLOW Pull request approval. Not a shared role, so its permissions live here.
+    "pull-request-peer": {
+      "description": "Reviews one pull request on the host. Cannot edit, push, or merge.",
+      "mode": "primary",
+      "model": "ai-server/radiance-architect",
+      "permission": {
+        "*": "deny",
+        "glob": "allow",
+        // Copied from [secrets] paths in core/harness/opencode.toml. The composer does not check
+        // this agent, so change both together.
+        "read": {
+          "*": "allow",
+          ".env*": "deny", "*/.env*": "deny", "*.env": "deny", "*.mcp.json*": "deny",
+          "*settings.local.json": "deny", "*credentials*": "deny", "*auth.json": "deny",
+          "*.direnv/*": "deny", "*.hprof": "deny"
+        },
+        "external_directory": "deny",
+        "gitea_pull_request_read": "allow",
+        "gitea_pull_request_review_write": "allow",
+        "gitea-mcp_pull_request_read": "allow",
+        "gitea-mcp_pull_request_review_write": "allow"
+      }
+    }
   }
 }

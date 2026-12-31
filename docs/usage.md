@@ -1063,6 +1063,40 @@ unless it gets exactly one argument, an absolute path to an existing folder.
 
 The `[pipeline] ponytail = true` switch in `.agentic/agentic.toml` enables the opt-in ponytail auditor stage. When enabled, the feature pipeline runs `ponytail-auditor` on the architect plan before the design gate and on the reviewed diff before security review. Findings go through principal judging and may return to `architect` or `implementer` for simplification.
 
+## Pull request approval switch
+
+The stage keeps a pull request a draft until peer agents approve it on the host. Its rules and keys are in [Pull request approval](../core/flow/pull-request-approval.md). This repository's entry is in [`.agentic/agentic.toml`](../.agentic/agentic.toml), and it is commented out.
+
+The principal runs these launch checks in a real run. All three must pass before anyone removes the comment marks.
+
+1. A `codex` session with the listed `args` shows exactly two `gitea` tools and no other MCP server.
+   - The check fails while any other server is visible, unless the user accepts that named server.
+   - Where Codex allows it, disable the other servers in `args`.
+   - When `codex --help` names a replacement for `-c`, use it and run the check again.
+2. `opencode mini --help` lists `--agent`, and the session display names `pull-request-peer`. The session refuses `bash`, `edit`, and `pull_request_write`, and it offers the two allowed tools. Also start an agent name that does not exist, and record whether OpenCode uses the default agent.
+   - The session also refuses to read a secret path, a path outside the worktree, and a tool of another MCP server. For the secret path, use a harmless dummy file whose name matches a denied pattern.
+   - Also try `--standalone`, and confirm which permission map is active. Do not change the `args` before this run.
+3. `herdr agent start` with each peer's `args` starts that same limited session. The arguments arrive intact, and `herdr agent prompt` reaches the session.
+
+The limits come from each harness or only from the peer's instructions. No harness limit is proven until its launch check passes.
+
+| Action | `codex` peer | `opencode` peer |
+|---|---|---|
+| Merge, or change the title, assignees, or reviewers | Harness: two `gitea` tools only (check 1) | Harness: two `gitea` tools only (check 2) |
+| Push, commit, or edit | Harness: read-only sandbox | Harness: `bash` and `edit` denied |
+| Use a tool of another MCP server | Instructions only | Harness: denied |
+| Dismiss or delete a review | Instructions only | Instructions only |
+| Act on another pull request or thread, or approve without a review | Instructions only | Instructions only |
+| Read a secret file and post it | Instructions only | Harness: file tools deny secret paths |
+
+The listed Codex `args` do not stop reads of secret files or token variables, so they do not meet that requirement of the stage. The user must explicitly accept that risk for the `codex` peer, or the `args` must change.
+
+The Codex sandbox does not limit the tools of other MCP servers. A Codex peer can also ask to leave the sandbox.
+
+The model in an identity record is the peer's own statement. The host cannot prove it.
+
+An account proves a token, not a separate review, because any session with the token can approve. Protect the default branch on the host. Give each peer account no code write access.
+
 ## Rulesync (pinned tooling)
 
 Rulesync keeps shared instruction files, and `rulesync.jsonc` configures it. The flake builds the CLI from one

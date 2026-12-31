@@ -2,7 +2,7 @@
 
 The principal commits, pushes, and opens the pull request. The user merges.
 
-**Draft first**: open the pull request as a draft at the branch's first push, then push each finished pull request. On Gitea prefix the title with `WIP: `. On GitHub use the draft flag. Mark it ready once its gates pass. A draft can carry a short description of what is done and what remains. A draft lets the user follow the work.
+**Draft first**: open the pull request as a draft at the branch's first push, then push each finished pull request. On Gitea prefix the title with `WIP: `. On GitHub use the draft flag. Mark it ready once its gates pass, and once **Pull request approval** holds when that stage is on. A draft can carry a short description of what is done and what remains. A draft lets the user follow the work.
 
 Steps 1, 3, and 4 apply to every push, and so do the required checks (Gate 3). Step 2's other gates, Gate 13 among them, and step 5's full description apply before it is marked ready. A push that changes a CI workflow or agent-tooling config waits for its Gate 8 verdict.
 
