@@ -325,9 +325,9 @@ class RadianceClient:
         if code != HTTPStatus.OK:
             _fail_from(f"fleet read failed: HTTP {code}", None)
         try:
-            doc = json.loads(body)
-        except json.JSONDecodeError:
-            _fail_from("fleet response is not valid JSON", None)
+            doc = json.loads(body, object_pairs_hook=relay.strict_json_object_pairs)
+        except (json.JSONDecodeError, ValueError) as exc:
+            _fail_from(f"fleet response is not valid JSON: {exc}", exc)
         if not isinstance(doc, dict):
             _fail_from("fleet response is not an object", None)
         return doc
@@ -661,6 +661,10 @@ def load_model(
     if state == "resident":
         return doc, False
     before_gen = _model_generation(model_items(doc).get(model) or {})
+    if not _is_valid_generation(before_gen):
+        _fail(
+            f"refusing to load {model}: invalid pre-load generation evidence {before_gen!r}",
+        )
     code, body = client.request(
         "POST", f"/admin/models/{model}/load", timeout=timeout_s,
     )
@@ -872,8 +876,11 @@ def validate_batch_manifest(doc: dict[str, Any]) -> dict[str, Any]:
 
 def load_batch_manifest(path: Path) -> dict[str, Any]:
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        doc = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=relay.strict_json_object_pairs,
+        )
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
         _fail_from(f"cannot read batch manifest: {exc}", exc)
     return validate_batch_manifest(doc)
 
@@ -2094,6 +2101,26 @@ def _check_pack_load_http(code: int, body: str, mid: str, save: Callable[[], Non
     _fail(f"packed load {mid} failed: HTTP {code} {detail}")
 
 
+def _verify_pack_loaded_generation(
+    mid: str,
+    before_gen: tuple[object, object, object],
+    loaded_doc: dict[str, Any],
+    entry: dict[str, Any],
+    save: Callable[[], None],
+) -> tuple[object, object, object]:
+    after_gen = _model_generation(model_items(loaded_doc).get(mid) or {})
+    if not _is_valid_generation(after_gen):
+        entry["residency_failure"] = "missing generation evidence"
+        save()
+        _fail(f"after load {mid}: missing generation evidence")
+    if not _owns_load_transition(before_gen, after_gen):
+        reason = f"ownership generation mismatch {before_gen!r} -> {after_gen!r}"
+        entry["residency_failure"] = reason
+        save()
+        _fail(f"after load {mid}: {reason}")
+    return after_gen
+
+
 def _load_pack_spec(
     client: RadianceClient,
     manifest: dict[str, Any],
@@ -2120,6 +2147,10 @@ def _load_pack_spec(
     )
     info = model_items(current_doc).get(mid) or {}
     before_gen = _model_generation(info)
+    if not _is_valid_generation(before_gen):
+        _fail(
+            f"refusing to load {mid}: invalid pre-load generation evidence {before_gen!r}",
+        )
     if info.get("tp") is not None and (
         type(info["tp"]) is not int or info["tp"] != spec["tp"]
     ):
@@ -2151,17 +2182,9 @@ def _load_pack_spec(
         checkpoint["owned_models"].append(mid)
     save()
     loaded_doc = wait_for_state(client, mid, RESIDENT_STATES, effective_load_timeout)
-    after_gen = _model_generation(model_items(loaded_doc).get(mid) or {})
-    if not (_is_valid_generation(before_gen) and _is_valid_generation(after_gen)):
-        entry["residency_failure"] = "missing generation evidence"
-        save()
-        _fail(f"after load {mid}: missing generation evidence")
-    if not _owns_load_transition(before_gen, after_gen):
-        reason = f"ownership generation mismatch {before_gen!r} -> {after_gen!r}"
-        entry["residency_failure"] = reason
-        save()
-        _fail(f"after load {mid}: {reason}")
-    loaded_generations[mid] = after_gen
+    loaded_generations[mid] = _verify_pack_loaded_generation(
+        mid, before_gen, loaded_doc, entry, save,
+    )
     try:
         snap = _assert_pack_residency(
             loaded_doc,

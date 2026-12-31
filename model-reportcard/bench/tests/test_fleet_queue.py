@@ -1330,6 +1330,9 @@ class RadianceClientLoopbackTests(unittest.TestCase):
                         "in_flight": 0,
                         "waiting": 0,
                         "pinned": False,
+                        "loads": 0,
+                        "unloads": 0,
+                        "parks": 0,
                     },
                 ],
             },
@@ -1952,12 +1955,12 @@ class AllowResidentModelsTests(unittest.TestCase):
             ("busy", SeqClient([1, 2], post_load_patch={"waiting": 1})),
             ("pinned", SeqClient([1, 2], post_load_patch={"pinned": True})),
             ("gen_mismatch", SeqClient([1, 2], post_load_patch={"loads": 2})),
-            ("gen_missing_loads", SeqClient([1, 2], initial_loads=None)),
-            ("gen_missing_unloads", SeqClient([1, 2], initial_unloads=None)),
-            ("gen_missing_parks", SeqClient([1, 2], initial_parks=None)),
-            ("gen_float_unloads", SeqClient([1, 2], initial_unloads=0.0)),
-            ("gen_bool_parks", SeqClient([1, 2], initial_parks=False)),
-            ("gen_bool_loads", SeqClient([1, 2], initial_loads=False)),
+            ("gen_missing_loads", SeqClient([1, 2], post_load_patch={"loads": None})),
+            ("gen_missing_unloads", SeqClient([1, 2], post_load_patch={"unloads": None})),
+            ("gen_missing_parks", SeqClient([1, 2], post_load_patch={"parks": None})),
+            ("gen_float_unloads", SeqClient([1, 2], post_load_patch={"unloads": 0.0})),
+            ("gen_bool_parks", SeqClient([1, 2], post_load_patch={"parks": False})),
+            ("gen_bool_loads", SeqClient([1, 2], post_load_patch={"loads": False})),
         ):
             with self.subTest(rollback_refusal=label):
                 with self.assertRaises(fleet_queue.QueueError) as ctx:
@@ -3320,6 +3323,223 @@ class AllowResidentModelsTests(unittest.TestCase):
                 )
             self.assertIn("duplicate fleet model id", str(ctx.exception))
             self.assertEqual(client.posts, [])
+
+    def test_duplicate_json_object_keys_in_fleet_and_manifest_fail_closed(self) -> None:
+        raw_fleet = (
+            b'{"version":"2.14.0","cards":['
+            b'{"card":0,"free_bytes":34359738368,"queues":0},'
+            b'{"card":1,"free_bytes":34359738368,"queues":0},'
+            b'{"card":2,"free_bytes":34359738368,"queues":0},'
+            b'{"card":3,"free_bytes":34359738368,"queues":0}'
+            b'],"models":{'
+            b'"nemo":{"state":"resident","tp":2,"file":"nemo.rad","cards":[0,1],"in_flight":1,"waiting":0,"pinned":true},'
+            b'"nemo":{"state":"resident","tp":2,"file":"nemo.rad","cards":[0,3],"in_flight":0,"waiting":0,"pinned":true},'
+            b'"p1":{"state":"cold","tp":1,"file":"p1.rad","cards":[],"in_flight":0,"waiting":0,"pinned":false,"loads":0,"unloads":0,"parks":0},'
+            b'"p2":{"state":"cold","tp":1,"file":"p2.rad","cards":[],"in_flight":0,"waiting":0,"pinned":false,"loads":0,"unloads":0,"parks":0}'
+            b"}}"
+        )
+        seen_posts: list[str] = []
+
+        class _DupJsonHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_a: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(raw_fleet)))
+                self.end_headers()
+                self.wfile.write(raw_fleet)
+
+            def do_POST(self) -> None:
+                seen_posts.append(self.path)
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), _DupJsonHandler)
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), thread.join(timeout=2)))
+
+        manifest = {
+            "version": 1,
+            "run_id": "pack-dup-json-keys",
+            "host": "radiance",
+            "execution_mode": "packed",
+            "min_headroom_gb": 10.0,
+            "models": [
+                {"id": "p1", "tp": 1, "cards": [1], "min_headroom_gb": 10.0},
+                {"id": "p2", "tp": 1, "cards": [2], "min_headroom_gb": 10.0},
+            ],
+        }
+        client = fleet_queue.RadianceClient(
+            f"http://127.0.0.1:{srv.server_address[1]}", "tok", timeout=5,
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                self.assertRaises(fleet_queue.QueueError) as ctx,
+            ):
+                fleet_queue.packed_queue(
+                    client=client,
+                    manifest=manifest,
+                    out_dir=root / "out",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=root / "cp.json",
+                    env_base={},
+                    scratch_root=root / "sc",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    drain_timeout_s=2,
+                    allow_resident=frozenset({"nemo"}),
+                )
+            self.assertIn("duplicate JSON object key", str(ctx.exception))
+            self.assertEqual(seen_posts, [])
+
+            dup_manifest = root / "dup-manifest.json"
+            dup_manifest.write_text(
+                '{"version":1,"run_id":"r","host":"radiance","host":"strata","models":[]}',
+                encoding="utf-8",
+            )
+            with self.assertRaises(fleet_queue.QueueError) as mctx:
+                fleet_queue.load_batch_manifest(dup_manifest)
+            self.assertIn("duplicate JSON object key", str(mctx.exception))
+
+    def test_invalid_preload_generation_refuses_load_in_solo_and_packed(self) -> None:
+        bad_baselines: tuple[tuple[str, dict[str, object]], ...] = (
+            ("missing_parks", {"loads": 0, "unloads": 0}),
+            ("none_parks", {"loads": 0, "unloads": 0, "parks": None}),
+            ("bool_loads", {"loads": True, "unloads": 0, "parks": 0}),
+        )
+
+        class BadPreGenClient:
+            def __init__(self, gen_fields: dict[str, object]) -> None:
+                self.posts: list[str] = []
+                self.models: dict[str, dict[str, object]] = {
+                    "m1": {
+                        "id": "m1",
+                        "state": "cold",
+                        "tp": 2,
+                        "file": "m1.rad",
+                        "cards": [],
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                        **gen_fields,
+                    },
+                    "m2": {
+                        "id": "m2",
+                        "state": "cold",
+                        "tp": 1,
+                        "file": "m2.rad",
+                        "cards": [],
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                        "loads": 0,
+                        "unloads": 0,
+                        "parks": 0,
+                    },
+                    "m3": {
+                        "id": "m3",
+                        "state": "cold",
+                        "tp": 1,
+                        "file": "m3.rad",
+                        "cards": [],
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                        "loads": 0,
+                        "unloads": 0,
+                        "parks": 0,
+                    },
+                }
+
+            def fleet(self) -> dict[str, object]:
+                return {
+                    "version": "2.14.0",
+                    "cards": [
+                        {"card": i, "free_bytes": 32 * 1024**3, "queues": 0}
+                        for i in range(4)
+                    ],
+                    "models": [dict(v) for v in self.models.values()],
+                }
+
+            def request(
+                self, _method: str, path: str, timeout: float | None = None,
+            ) -> tuple[int, str]:
+                del timeout
+                self.posts.append(path)
+                return 200, "{}"
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+            for label, fields in bad_baselines:
+                with self.subTest(baseline=label):
+                    # Direct load_model() fails before POST /load.
+                    direct = BadPreGenClient(fields)
+                    with self.assertRaises(fleet_queue.QueueError) as dctx:
+                        fleet_queue.load_model(direct, "m1")
+                    self.assertIn("invalid pre-load generation evidence", str(dctx.exception))
+                    self.assertEqual(direct.posts, [])
+                    self.assertEqual(direct.models["m1"]["state"], "cold")
+
+                    # Solo queue() fails before POST /load.
+                    solo = BadPreGenClient(fields)
+                    with (
+                        patch.object(fleet_queue, "check_disk", return_value={}),
+                        patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                        patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                        self.assertRaises(fleet_queue.QueueError) as sctx,
+                    ):
+                        fleet_queue.queue(
+                            client=solo,
+                            models=["m1"],
+                            out_dir=root / f"out-solo-{label}",
+                            commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                            checkpoint_path=root / f"cp-solo-{label}.json",
+                            env_base={},
+                            scratch_root=root / f"sc-solo-{label}",
+                            min_free_gb=1,
+                            min_tmp_mb=1,
+                            command_timeout_s=10,
+                        )
+                    self.assertIn("invalid pre-load generation evidence", str(sctx.exception))
+                    self.assertEqual(solo.posts, [])
+
+                    # Packed queue() fails before POST /load and leaves owned_models empty.
+                    packed = BadPreGenClient(fields)
+                    cp_pack = root / f"cp-pack-{label}.json"
+                    with (
+                        patch.object(fleet_queue, "check_disk", return_value={}),
+                        patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                        patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                        self.assertRaises(fleet_queue.QueueError) as pctx,
+                    ):
+                        fleet_queue.packed_queue(
+                            client=packed,
+                            manifest=packed_manifest(),
+                            out_dir=root / f"out-pack-{label}",
+                            commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                            checkpoint_path=cp_pack,
+                            env_base={},
+                            scratch_root=root / f"sc-pack-{label}",
+                            min_free_gb=1,
+                            min_tmp_mb=1,
+                            command_timeout_s=10,
+                            drain_timeout_s=2,
+                        )
+                    self.assertIn("invalid pre-load generation evidence", str(pctx.exception))
+                    self.assertEqual(packed.posts, [])
+                    saved_pack = json.loads(cp_pack.read_text(encoding="utf-8"))
+                    self.assertEqual(saved_pack["owned_models"], [])
 
 
 if __name__ == "__main__":

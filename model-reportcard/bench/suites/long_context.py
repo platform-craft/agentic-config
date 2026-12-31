@@ -360,6 +360,16 @@ def _parse_fleet_models(raw: object) -> list[tuple[str, dict[str, Any]]] | None:
     return out
 
 
+def _strict_json_object_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in obj:
+            msg = f"duplicate JSON object key: {key!r}"
+            raise ValueError(msg)
+        obj[key] = value
+    return obj
+
+
 def get_radiance_fleet_snapshot(
     base_url: str,
     api_key: str,
@@ -372,8 +382,8 @@ def get_radiance_fleet_snapshot(
     if code != _HTTP_OK:
         return None
     try:
-        fleet = json.loads(body)
-    except json.JSONDecodeError:
+        fleet = json.loads(body, object_pairs_hook=_strict_json_object_pairs)
+    except (json.JSONDecodeError, ValueError):
         return None
     if not isinstance(fleet, dict):
         return None

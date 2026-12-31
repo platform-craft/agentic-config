@@ -18,6 +18,26 @@ ALLOWED_SAMPLER_KEYS = frozenset({"temperature", "top_p", "top_k", "min_p", "rea
 ALLOWED_CHAT_KEYS = ALLOWED_SAMPLER_KEYS | frozenset({"messages", "stream", "max_tokens", "max_completion_tokens", "stop", "tools", "tool_choice", "parallel_tool_calls", "response_format"})
 _READ_CHUNK, _FLEET_TIMEOUT_S = 65536, 15.0
 class RelayError(RuntimeError): ...
+def strict_json_object_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    obj: dict[str, object] = {}
+    for key, value in pairs:
+        if key in obj:
+            msg = f"duplicate JSON object key: {key!r}"
+            raise ValueError(msg)
+        obj[key] = value
+    return obj
+
+
+def _decode_fleet_json(raw: bytes) -> object:
+    try:
+        return json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=strict_json_object_pairs,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        _fail("fleet_malformed")
+
+
 def _fail(message: str) -> NoReturn:
     raise RelayError(message)
 class _Opener(Protocol):
@@ -285,7 +305,7 @@ class _RelayHandler(server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         cfg = self.server.relay.config
         if self._guard("/admin/fleet", allow_x_api_key=True, enabled=cfg.expose_fleet_guard):
-            self._call("/admin/fleet", "GET", min(_FLEET_TIMEOUT_S, cfg.upstream_timeout_s), lambda r: self._send(HTTPStatus.BAD_GATEWAY, {"error": "upstream_fleet_invalid"}) if r.status != HTTPStatus.OK or len(raw := r.read(MAX_FLEET_BYTES + 1)) > MAX_FLEET_BYTES else self._send(HTTPStatus.OK, _sanitize_fleet(json.loads(raw.decode("utf-8")), cfg.expected_models or (cfg.allowed_model,), cfg.allow_resident, cfg.expected_cards)))
+            self._call("/admin/fleet", "GET", min(_FLEET_TIMEOUT_S, cfg.upstream_timeout_s), lambda r: self._send(HTTPStatus.BAD_GATEWAY, {"error": "upstream_fleet_invalid"}) if r.status != HTTPStatus.OK or len(raw := r.read(MAX_FLEET_BYTES + 1)) > MAX_FLEET_BYTES else self._send(HTTPStatus.OK, _sanitize_fleet(_decode_fleet_json(raw), cfg.expected_models or (cfg.allowed_model,), cfg.allow_resident, cfg.expected_cards)))
     def do_POST(self) -> None:
         cfg = self.server.relay.config
         if self._guard("/v1/chat/completions", allow_x_api_key=False):

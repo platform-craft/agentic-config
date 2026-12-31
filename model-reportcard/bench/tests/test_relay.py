@@ -590,6 +590,21 @@ class RelayUnitTests(unittest.TestCase):
             {"cards": cards},
         )
 
+        raw_dup_json_payloads: tuple[bytes, ...] = (
+            (
+                b'{"models":{'
+                b'"nemo":{"state":"resident","tp":2,"file":"nemo.rad","cards":[0,1],"in_flight":1,"waiting":0,"pinned":true},'
+                b'"nemo":{"state":"resident","tp":2,"file":"nemo.rad","cards":[0,3],"in_flight":0,"waiting":0,"pinned":true},'
+                b'"bench-tp2":{"state":"resident","tp":2,"file":"bench.rad","cards":[1,2],"in_flight":0,"waiting":0,"pinned":false}'
+                b'},"cards":[{"card":0,"free_bytes":42949672960},{"card":1,"free_bytes":42949672960},{"card":2,"free_bytes":42949672960}]}'
+            ),
+            (
+                b'{"models":{"bench-tp2":{"state":"resident","tp":2,"file":"bench.rad","cards":[0,1],"in_flight":1,"waiting":0,"pinned":false}},'
+                b'"models":{"bench-tp2":{"state":"resident","tp":2,"file":"bench.rad","cards":[0,1],"in_flight":0,"waiting":0,"pinned":false}},'
+                b'"cards":[{"card":0,"free_bytes":42949672960},{"card":1,"free_bytes":42949672960}]}'
+            ),
+        )
+
         with relay.ScopedRelay(
             relay.RelayConfig(
                 up_url,
@@ -604,6 +619,13 @@ class RelayUnitTests(unittest.TestCase):
                 fleet_payload[0] = json.dumps(bad_doc).encode()
                 status_bad, _ = _req(r.root_url + "/admin/fleet", _WK_TOK)
                 self.assertEqual(status_bad, HTTPStatus.SERVICE_UNAVAILABLE)
+                self.assertIsNone(
+                    long_context.get_radiance_fleet_snapshot(up_url, _UP_TOK, "bench-tp2"),
+                )
+            for raw_dup in raw_dup_json_payloads:
+                fleet_payload[0] = raw_dup
+                status_dup, _ = _req(r.root_url + "/admin/fleet", _WK_TOK)
+                self.assertEqual(status_dup, HTTPStatus.SERVICE_UNAVAILABLE)
                 self.assertIsNone(
                     long_context.get_radiance_fleet_snapshot(up_url, _UP_TOK, "bench-tp2"),
                 )
