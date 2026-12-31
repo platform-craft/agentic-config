@@ -546,6 +546,7 @@ def _clean_metadata_key(
     redact_pattern: re.Pattern[str] | None,
     redact_tasks: Mapping[str, str],
     public_fleet_hosts: frozenset[str] = _DEFAULT_PUBLIC_FLEET_HOSTS,
+    extra_scrub_pattern: re.Pattern[str] | None = None,
 ) -> str | None:
     if not isinstance(entry_key, str):
         return None
@@ -554,6 +555,7 @@ def _clean_metadata_key(
         scrub_secrets=scrub_secrets,
         redact_pattern=redact_pattern,
         redact_tasks=redact_tasks,
+        extra_scrub_pattern=extra_scrub_pattern,
     )
     if not scrub_secrets:
         return clean_key
@@ -689,6 +691,7 @@ def _sanitize_metadata_in_place(
                 redact_pattern=redact_pattern,
                 redact_tasks=redact_tasks,
                 public_fleet_hosts=public_fleet_hosts,
+                extra_scrub_pattern=extra_scrub_pattern,
             )
             if clean_key is None or not isinstance(entry_val, dict):
                 continue

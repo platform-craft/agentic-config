@@ -801,6 +801,7 @@ class RenderScoresDashboardTests(unittest.TestCase):
                         "models": {
                             "m-priv": {"family": "Alpha", "notes": "benchmarked on gpu-worker-17"},
                             "m-pub": {"family": "Beta", "notes": "benchmarked on radiance"},
+                            "m1-gpu-worker-17": {"family": "Gamma", "notes": "drop host-derived key"},
                         },
                     },
                 ),
@@ -839,6 +840,12 @@ class RenderScoresDashboardTests(unittest.TestCase):
             self.assertEqual(pt_by_model["m-priv"]["run_id"], "[redacted]-wave1")
             self.assertEqual(pt_by_model["m-priv"]["fixture_version"], "task-priv-[redacted]-v1")
             self.assertEqual(pt_by_model["m-pub"]["host"], "radiance")
+            html_out = (out_dir / "scatter.html").read_text(encoding="utf-8")
+            data_m = re.search(r'<script id="report-data" type="application/json">(.*?)</script>', html_out, re.DOTALL)
+            self.assertIsNotNone(data_m)
+            if data_m is not None:
+                embedded = json.loads(data_m.group(1))
+                self.assertNotIn("m1-gpu-worker-17", embedded["model_metadata"]["models"])
 
             # Invalid --public-fleet-host values must fail via parser.error (exit code 2).
             for bad_host in ("", "   ", "ai-server.internal.lan", "http://10.0.0.1", "endpoint"):

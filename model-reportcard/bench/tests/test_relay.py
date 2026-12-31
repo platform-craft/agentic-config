@@ -540,3 +540,70 @@ class RelayUnitTests(unittest.TestCase):
                 self.assertIsNotNone(snap_direct)
                 if snap_direct is not None:
                     self.assertIsNone(snap_direct["min_free_gb"])
+
+    def test_duplicate_or_malformed_fleet_model_ids_fail_closed(self) -> None:
+        gb = 1024**3
+        target = {
+            "id": "bench-tp2",
+            "state": "resident",
+            "tp": 2,
+            "file": "bench.rad",
+            "cards": [0, 1],
+            "in_flight": 0,
+            "waiting": 0,
+            "pinned": False,
+            "loads": 1,
+            "unloads": 0,
+            "parks": 0,
+        }
+        cards = [{"card": 0, "free_bytes": 40 * gb}, {"card": 1, "free_bytes": 40 * gb}]
+        fleet_payload = [b"{}"]
+
+        class _FleetUp(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_a: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                body = fleet_payload[0]
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), _FleetUp)
+        (t := threading.Thread(target=srv.serve_forever, daemon=True)).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), t.join(timeout=2)))
+        up_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+
+        bad_fleet_docs: tuple[dict[str, object], ...] = (
+            # Duplicate model IDs (first busy/overlapping, second clean).
+            {"models": [{**target, "in_flight": 2}, target], "cards": cards},
+            # Non-dict model row.
+            {"models": [target, "bad-row"], "cards": cards},
+            # Missing / empty id.
+            {"models": [target, {"state": "cold"}], "cards": cards},
+            # Dict with non-dict value.
+            {"models": {"bench-tp2": target, "rogue": "not-a-dict"}, "cards": cards},
+            # Explicit null models field.
+            {"models": None, "cards": cards},
+            # Missing models field entirely.
+            {"cards": cards},
+        )
+
+        with relay.ScopedRelay(
+            relay.RelayConfig(
+                up_url,
+                _UP_TOK,
+                "bench-tp2",
+                _WK_TOK,
+                expose_fleet_guard=True,
+                expected_models=("bench-tp2",),
+            ),
+        ) as r:
+            for bad_doc in bad_fleet_docs:
+                fleet_payload[0] = json.dumps(bad_doc).encode()
+                status_bad, _ = _req(r.root_url + "/admin/fleet", _WK_TOK)
+                self.assertEqual(status_bad, HTTPStatus.SERVICE_UNAVAILABLE)
+                self.assertIsNone(
+                    long_context.get_radiance_fleet_snapshot(up_url, _UP_TOK, "bench-tp2"),
+                )

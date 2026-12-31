@@ -161,6 +161,36 @@ def _sanitize_cards(doc: object, exp_cards: set[int]) -> list[dict[str, object]]
     return out
 
 
+def _add_fleet_model(
+    by_id: dict[str, dict[str, object]],
+    raw_id: object,
+    info: object,
+) -> None:
+    if not isinstance(raw_id, str) or not raw_id.strip() or not isinstance(info, dict):
+        _fail("fleet_malformed")
+    mid = raw_id.strip()
+    if mid in by_id:
+        _fail("fleet_malformed")
+    by_id[mid] = info
+
+
+def _parse_fleet_models(raw: object) -> dict[str, dict[str, object]]:
+    by_id: dict[str, dict[str, object]] = {}
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            _add_fleet_model(by_id, k, v)
+    elif isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                _fail("fleet_malformed")
+            _add_fleet_model(by_id, item.get("id"), item)
+    else:
+        _fail("fleet_malformed")
+    if not by_id or any(i.get("cards") is not None and not isinstance(i.get("cards"), list) for i in by_id.values()):
+        _fail("fleet_malformed")
+    return by_id
+
+
 def _sanitize_fleet(
     doc: object,
     expected: tuple[str, ...],
@@ -171,9 +201,7 @@ def _sanitize_fleet(
     if exp_set & allow_set:
         _fail("fleet_invariant_failed")
     raw = doc.get("models") if isinstance(doc, dict) else None
-    by_id: dict[str, dict[str, object]] = ({str(k): v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {str(m["id"]): m for m in raw if isinstance(m, dict) and m.get("id")}) if isinstance(raw, (dict, list)) else {}
-    if not by_id or any(i.get("cards") is not None and not isinstance(i.get("cards"), list) for i in by_id.values()):
-        _fail("fleet_malformed")
+    by_id = _parse_fleet_models(raw)
     parsed = {m: (_parse_model_cards(i), max(_nn(i.get(k)) for k in ("in_flight", "active_requests", "active")), max(_nn(i.get(k)) for k in ("waiting", "queued_requests", "queued"))) for m, i in by_id.items()}
     tp_schema = has_tp_schema(by_id)
     bad_model = any(

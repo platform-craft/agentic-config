@@ -336,6 +336,30 @@ def _busy_other_models(
     return busy_others
 
 
+def _parse_fleet_models(raw: object) -> list[tuple[str, dict[str, Any]]] | None:
+    out: list[tuple[str, dict[str, Any]]] = []
+    seen: set[str] = set()
+    if isinstance(raw, dict):
+        items = list(raw.items())
+    elif isinstance(raw, list):
+        items = []
+        for elem in raw:
+            if not isinstance(elem, dict):
+                return None
+            items.append((elem.get("id"), elem))
+    else:
+        return None
+    for raw_id, info in items:
+        if not isinstance(raw_id, str) or not raw_id.strip() or not isinstance(info, dict):
+            return None
+        mid = raw_id.strip()
+        if mid in seen:
+            return None
+        seen.add(mid)
+        out.append((mid, info))
+    return out
+
+
 def get_radiance_fleet_snapshot(
     base_url: str,
     api_key: str,
@@ -351,13 +375,12 @@ def get_radiance_fleet_snapshot(
         fleet = json.loads(body)
     except json.JSONDecodeError:
         return None
+    if not isinstance(fleet, dict):
+        return None
 
-    models = fleet.get("models") or []
-    iter_models = (
-        list(models.items())
-        if isinstance(models, dict)
-        else [(item.get("id", ""), item) for item in models if isinstance(item, dict)]
-    )
+    iter_models = _parse_fleet_models(fleet.get("models"))
+    if iter_models is None:
+        return None
     m_info = next((info for mid, info in iter_models if mid == model_id), None)
     cards_used, cards_valid = _parse_valid_cards(m_info)
     gpus = fleet.get("gpus") or fleet.get("cards") or []

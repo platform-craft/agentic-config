@@ -342,17 +342,35 @@ def _fleet_server_version(*docs: dict[str, Any] | None) -> str:
     return ""
 
 
+def _add_model_item(
+    out: dict[str, dict[str, Any]],
+    raw_id: object,
+    info: object,
+) -> None:
+    if not isinstance(raw_id, str) or not raw_id.strip() or not isinstance(info, dict):
+        _fail(f"malformed fleet model entry: {raw_id!r}")
+    mid = raw_id.strip()
+    if mid in out:
+        _fail(f"duplicate fleet model id: {mid!r}")
+    out[mid] = info
+
+
 def model_items(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    models = doc.get("models") or []
+    models = doc.get("models")
+    if models is None:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
     if isinstance(models, dict):
-        return {
-            str(mid): info for mid, info in models.items() if isinstance(info, dict)
-        }
-    return {
-        str(item.get("id")): item
-        for item in models
-        if isinstance(item, dict) and item.get("id")
-    }
+        for raw_mid, info in models.items():
+            _add_model_item(out, raw_mid, info)
+        return out
+    if isinstance(models, list):
+        for item in models:
+            if not isinstance(item, dict):
+                _fail("malformed fleet model entry: expected object")
+            _add_model_item(out, item.get("id"), item)
+        return out
+    _fail("malformed fleet models payload")
 
 
 def summary(doc: dict[str, Any]) -> dict[str, Any]:
@@ -579,6 +597,58 @@ def _is_valid_generation(gen: tuple[object, object, object]) -> bool:
     return all(type(v) is int and v >= 0 for v in gen)
 
 
+def _owns_load_transition(
+    before_gen: tuple[object, object, object],
+    after_gen: tuple[object, object, object],
+) -> bool:
+    return (
+        _is_valid_generation(before_gen)
+        and _is_valid_generation(after_gen)
+        and after_gen == (int(before_gen[0]) + 1, before_gen[1], before_gen[2])
+    )
+
+
+def _rollback_post_load(
+    client: RadianceClient,
+    model: str,
+    doc: dict[str, Any],
+    before_gen: tuple[object, object, object],
+    post_exc: QueueError,
+    *,
+    timeout_s: int,
+    allow_resident: frozenset[str],
+) -> None:
+    target_after = model_items(doc).get(model) or {}
+    after_gen = _model_generation(target_after)
+    owns_load = _owns_load_transition(before_gen, after_gen)
+    refuse_reason = (
+        "target is pinned"
+        if target_after.get("pinned")
+        else "target is busy"
+        if int(target_after.get("in_flight") or 0) or int(target_after.get("waiting") or 0)
+        else None
+        if owns_load
+        else f"ownership generation mismatch {before_gen!r} -> {after_gen!r}"
+    )
+    if refuse_reason is not None:
+        _fail_from(f"{post_exc}; rollback refused: {refuse_reason}", post_exc)
+    rollback_timeout = (
+        min(timeout_s, DEFAULT_UNLOAD_TIMEOUT_S)
+        if timeout_s > 0
+        else DEFAULT_UNLOAD_TIMEOUT_S
+    )
+    try:
+        unload_model(
+            client,
+            model,
+            timeout_s=rollback_timeout,
+            expected_generation=after_gen,
+            allow_resident=allow_resident,
+        )
+    except (QueueError, relay.RelayError, OSError, TimeoutError) as exc:
+        _fail_from(f"{post_exc}; rollback unload {model} failed: {exc}", post_exc)
+
+
 def load_model(
     client: RadianceClient,
     model: str,
@@ -590,12 +660,7 @@ def load_model(
     state = assert_can_load(doc, model, allow_resident=allow_resident)
     if state == "resident":
         return doc, False
-    before_target = model_items(doc).get(model) or {}
-    before_gen = (
-        before_target.get("loads"),
-        before_target.get("unloads"),
-        before_target.get("parks"),
-    )
+    before_gen = _model_generation(model_items(doc).get(model) or {})
     code, body = client.request(
         "POST", f"/admin/models/{model}/load", timeout=timeout_s,
     )
@@ -617,44 +682,22 @@ def load_model(
         if post_state != "resident":
             _fail(f"load {model} did not reach a resident state")
     except QueueError as post_exc:
-        target_after = model_items(doc).get(model) or {}
-        after_gen = (
-            target_after.get("loads"),
-            target_after.get("unloads"),
-            target_after.get("parks"),
+        _rollback_post_load(
+            client,
+            model,
+            doc,
+            before_gen,
+            post_exc,
+            timeout_s=timeout_s,
+            allow_resident=allow_resident,
         )
-        owns_load = (
-            _is_valid_generation(before_gen)
-            and _is_valid_generation(after_gen)
-            and after_gen == (int(before_gen[0]) + 1, before_gen[1], before_gen[2])
-        )
-        refuse_reason = (
-            "target is pinned"
-            if target_after.get("pinned")
-            else "target is busy"
-            if int(target_after.get("in_flight") or 0) or int(target_after.get("waiting") or 0)
-            else None
-            if owns_load
-            else f"ownership generation mismatch {before_gen!r} -> {after_gen!r}"
-        )
-        if refuse_reason is not None:
-            _fail_from(f"{post_exc}; rollback refused: {refuse_reason}", post_exc)
-        rollback_timeout = (
-            min(timeout_s, DEFAULT_UNLOAD_TIMEOUT_S)
-            if timeout_s > 0
-            else DEFAULT_UNLOAD_TIMEOUT_S
-        )
-        try:
-            unload_model(
-                client,
-                model,
-                timeout_s=rollback_timeout,
-                expected_generation=after_gen,
-                allow_resident=allow_resident,
-            )
-        except (QueueError, relay.RelayError, OSError, TimeoutError) as exc:
-            _fail_from(f"{post_exc}; rollback unload {model} failed: {exc}", post_exc)
         raise
+    after_gen = _model_generation(model_items(doc).get(model) or {})
+    if not _owns_load_transition(before_gen, after_gen):
+        _fail(
+            f"load {model} succeeded with unowned or invalid generation "
+            f"{before_gen!r} -> {after_gen!r}",
+        )
     return doc, True
 
 
@@ -1505,6 +1548,21 @@ def _build_solo_env(
     return env
 
 
+def _solo_loaded_generation(
+    client: RadianceClient | None,
+    model: str,
+    after_doc: dict[str, Any],
+) -> tuple[object, object, object] | None:
+    if client is None:
+        return None
+    after_gen = _model_generation(model_items(after_doc).get(model) or {})
+    if not _is_valid_generation(after_gen):
+        _fail(
+            f"after load {model}: missing or invalid generation evidence {after_gen!r}",
+        )
+    return after_gen
+
+
 def _run_solo_model(
     client: RadianceClient | None,
     model: str,
@@ -1569,8 +1627,7 @@ def _run_solo_model(
             raise
         if loaded_here:
             loaded_models.append(model)
-            if client is not None:
-                loaded_gen = _model_generation(model_items(after_doc).get(model) or {})
+            loaded_gen = _solo_loaded_generation(client, model, after_doc)
         entry["loaded_by_queue"] = loaded_here
         entry["fleet_loaded"] = summary(after_doc)
         atomic_write(checkpoint_path, checkpoint)
@@ -2062,6 +2119,7 @@ def _load_pack_spec(
         allow_resident=allow_resident,
     )
     info = model_items(current_doc).get(mid) or {}
+    before_gen = _model_generation(info)
     if info.get("tp") is not None and (
         type(info["tp"]) is not int or info["tp"] != spec["tp"]
     ):
@@ -2093,12 +2151,17 @@ def _load_pack_spec(
         checkpoint["owned_models"].append(mid)
     save()
     loaded_doc = wait_for_state(client, mid, RESIDENT_STATES, effective_load_timeout)
-    gen = _model_generation(model_items(loaded_doc).get(mid) or {})
-    if not _is_valid_generation(gen):
+    after_gen = _model_generation(model_items(loaded_doc).get(mid) or {})
+    if not (_is_valid_generation(before_gen) and _is_valid_generation(after_gen)):
         entry["residency_failure"] = "missing generation evidence"
         save()
         _fail(f"after load {mid}: missing generation evidence")
-    loaded_generations[mid] = gen
+    if not _owns_load_transition(before_gen, after_gen):
+        reason = f"ownership generation mismatch {before_gen!r} -> {after_gen!r}"
+        entry["residency_failure"] = reason
+        save()
+        _fail(f"after load {mid}: {reason}")
+    loaded_generations[mid] = after_gen
     try:
         snap = _assert_pack_residency(
             loaded_doc,
