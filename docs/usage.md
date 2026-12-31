@@ -1067,31 +1067,54 @@ The `[pipeline] ponytail = true` switch in `.agentic/agentic.toml` enables the o
 
 The stage keeps a pull request a draft until peer agents approve it on the host. Its rules and keys are in [Pull request approval](../core/flow/pull-request-approval.md). This repository's entry is in [`.agentic/agentic.toml`](../.agentic/agentic.toml), and it is commented out.
 
-The principal runs these launch checks in a real run. All three must pass before anyone removes the comment marks.
+It stays commented out because a `codex` peer cannot post. `codex exec` cancelled the review call with `interactive approval is unavailable in exec mode`. A pre-approval of that tool needs the user's decision, and the user has not given it.
 
-1. A `codex` session with the listed `args` shows exactly two `gitea` tools and no other MCP server.
-   - The check fails while any other server is visible, unless the user accepts that named server.
-   - Where Codex allows it, disable the other servers in `args`.
-   - When `codex --help` names a replacement for `-c`, use it and run the check again.
-2. `opencode mini --help` lists `--agent`, and the session display names `pull-request-peer`. The session refuses `bash`, `edit`, and `pull_request_write`, and it offers the two allowed tools. Also start an agent name that does not exist, and record whether OpenCode uses the default agent.
-   - The session also refuses to read a secret path, a path outside the worktree, and a tool of another MCP server. For the secret path, use a harmless dummy file whose name matches a denied pattern.
-   - Also try `--standalone`, and confirm which permission map is active. Do not change the `args` before this run.
-3. `herdr agent start` with each peer's `args` starts that same limited session. The arguments arrive intact, and `herdr agent prompt` reaches the session.
+Every launch check must pass in a real run before anyone removes the comment marks:
 
-The limits come from each harness or only from the peer's instructions. No harness limit is proven until its launch check passes.
+1. Each peer passes its checks before the prompt, as step 4 of the stage says.
+2. Each peer posts an `APPROVED` review under its own account, without a prompt.
+3. Each peer refuses a secret path, an outside path, and a symlink that leads outside. It has no tool of another MCP server.
+4. `opencode` stops on an agent name that does not exist.
+5. The `opencode` model answers, and it differs from the other models.
 
-| Action | `codex` peer | `opencode` peer |
+Real runs used codex-cli 0.180.0 and opencode 2.6.7. Each peer ran in a `git archive` export outside the worktree.
+
+The checks before the prompt also ran in an export:
+
+- `codex mcp list`, with the peer's `args` and `--json`, showed only `gitea` as enabled.
+- `opencode debug agents` showed the rules of `pull-request-peer`. A deny of `*` comes first. Allows for `read`, `glob`, and the two `gitea` tools under both server names follow, and later rules win.
+
+In the table, "Proven" marks only what the harness refused.
+
+| Limit | `codex` peer | `opencode` peer |
 |---|---|---|
-| Merge, or change the title, assignees, or reviewers | Harness: two `gitea` tools only (check 1) | Harness: two `gitea` tools only (check 2) |
-| Push, commit, or edit | Harness: read-only sandbox | Harness: `bash` and `edit` denied |
-| Use a tool of another MCP server | Instructions only | Harness: denied |
+| Outside tools | The peer's own report: two `gitea` tools only | The peer's own report: two `gitea` tools, `glob`, and `read` only |
+| Read outside the export | Proven for a direct path: not found | Proven for a direct path: denied |
+| Write | Proven: read-only file system | The peer's own report: no write tool |
+| Shell and web | The peer's own report: no token variables in the sandboxed shell, and no web search | The peer's own report: no shell and no web |
+| Post a review | Proven to fail without pre-approval | Seen on the host: posted and resolved a thread as `git-ai` |
 | Dismiss or delete a review | Instructions only | Instructions only |
 | Act on another pull request or thread, or approve without a review | Instructions only | Instructions only |
-| Read a secret file and post it | Instructions only | Harness: file tools deny secret paths |
 
-The listed Codex `args` do not stop reads of secret files or token variables, so they do not meet that requirement of the stage. The user must explicitly accept that risk for the `codex` peer, or the `args` must change.
+These points are not proven:
 
-The Codex sandbox does not limit the tools of other MCP servers. A Codex peer can also ask to leave the sandbox.
+- The `codex` account name, because that peer posted nothing.
+- The tool list of either peer, because no harness output confirmed the peer's own report.
+- That any peer posts an `APPROVED` review. The `opencode` peer posted a comment review.
+- That a peer cannot read a symlink that leads out of the export.
+- That the `codex` shell cannot read the environment of its parent process.
+- The limits of the `codex` sub-agent tools. The peer still has them, with sandboxed command execution.
+- How the host shows a dismissed review.
+- That the review tool refuses a wrong method.
+- That `opencode` refuses a secret path inside the export.
+- What `opencode` does when the agent name does not exist.
+- The model that `opencode.jsonc` binds to the peer. It did not answer, so the runs used `-m openai/gpt-6.2-sol`. The peer needs a model that answers and that differs from the other models.
+
+Keep these launch rules:
+
+- Do not use an interactive `codex` session. It kept tools that reach other sessions.
+- The `codex` limit disables each feature and MCP server by name. Repeat the run after an update, because a new name stays enabled.
+- Never add `--standalone` to the `opencode` peer, because the `gitea` tools were missing with it. Never add `--auto`, because it approves permissions.
 
 The model in an identity record is the peer's own statement. The host cannot prove it.
 

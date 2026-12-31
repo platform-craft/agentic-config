@@ -13,7 +13,7 @@ Applies when `.agentic/agentic.toml` lists `csharp`. The profile names the SDK v
 - Every async method ends in `Async` and takes a `CancellationToken`. Code never blocks on a task with `.Result`, `.Wait()`, or `GetAwaiter().GetResult()`. `async void` appears only in an event handler.
 - A catch names a specific exception type. It never catches `Exception` to hide a failure. A boundary catches a foreign exception and returns the package's typed error.
 - Code disposes every `IDisposable` it creates. A diagnostic about disposal is fixed, not suppressed.
-- LINQ method chains express a transform. A loop appears when allocation or readability needs one.
+- LINQ method chains express a transform. A loop appears for effects, streaming, or speed.
 - A public type has XML documentation. The summary states intent in one or two lines.
 - A file holds one public type. A closed family of variants is the exception and shares one file.
 - A project folder, project file, package id, and root namespace share one name.

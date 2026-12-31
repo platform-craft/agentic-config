@@ -17,18 +17,38 @@ remotes = ["origin"]
 # security-reviewer as a peer in another harness. Unset: same-harness subagents.
 # cross_harness = "codex"
 
-# Peer approval (FLOW Pull request approval). Off until the launch checks in docs/usage.md pass.
+# Peer approval (FLOW Pull request approval). Off: codex cannot post without a pre-approval of its
+# review tool, and none is given. Every launch check in docs/usage.md "Pull request approval switch"
+# must pass before the table is enabled. The launch checks ran on codex-cli 0.180.0.
+# The opencode peer needs a model that answers and that differs from the other models.
 # Each peer uses the host token of its own harness (.agentic/profile.md, Paths). The token must belong to `account`.
-# The codex args do not meet the secret limit of that stage. The user must accept that risk for codex, or change the args.
+# The flow adds `-C <export>` for codex. The MCP server names and the install path are this machine's.
 # [review.pull_request]
 # handover = "animusnull"
 # peers = [
 #   { kind = "codex", account = "codex", args = [
-#     "--sandbox", "read-only", "--ask-for-approval", "on-request",
+#     "exec", "--skip-git-repo-check",
+#     "-c", 'default_permissions="peer"',
+#     # The second path is the install folder of codex.
+#     "-c", 'permissions.peer.filesystem={":minimal"="read","~/.npm-global/lib/node_modules/@openai/codex"="read",":workspace_roots"={"."="read"}}',
+#     "-c", 'shell_environment_policy.inherit="core"',
+#     "-c", 'web_search="disabled"',
 #     "-c", 'mcp_servers.gitea.enabled_tools=["pull_request_read","pull_request_review_write"]',
+#     "--disable", "apps", "--disable", "plugins", "--disable", "remote_plugin",
+#     "--disable", "browser_use", "--disable", "browser_use_external", "--disable", "browser_use_full_cdp_access",
+#     "--disable", "browser_annotation_api", "--disable", "computer_use", "--disable", "image_generation",
+#     "--disable", "in_app_browser", "--disable", "in_app_local_automation", "--disable", "multi_agent",
+#     "--disable", "guardian_approval", "--disable", "hooks", "--disable", "tool_suggest",
+#     "--disable", "skill_mcp_dependency_install", "--disable", "goals", "--disable", "view_image",
+#     "-c", "mcp_servers.alertmanager.enabled=false",
+#     "-c", "mcp_servers.grafana.enabled=false",
+#     "-c", "mcp_servers.netbird.enabled=false",
+#     "-c", "mcp_servers.victorialogs.enabled=false",
+#     "-c", "mcp_servers.victoriametrics.enabled=false",
+#     "-c", "mcp_servers.windows-mcp.enabled=false",
 #   ] },
-#   # The agent is in opencode.jsonc.
-#   { kind = "opencode", account = "git-ai", args = ["mini", "--agent", "pull-request-peer"] },
+#   # The agent is in opencode.jsonc. Never add --standalone or --auto.
+#   { kind = "opencode", account = "git-ai", args = ["run", "--agent", "pull-request-peer"] },
 # ]
 
 [director]
