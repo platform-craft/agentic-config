@@ -62,6 +62,7 @@ _MAX_RESPONSE_BYTES = 1024 * 1024
 _TERMINATION_GRACE_S = 12.0
 _MIN_PACK_MODELS = 2
 _CHECKPOINT_VERSION_PACKED = 2
+_RELAY_CARDS_ARITY = 3
 HostName = Literal["radiance", "strata", "basalt"]
 RelayFactory = Callable[..., relay.ScopedRelay]
 CommandsForModel = Callable[[str, Path], list[tuple[str, list[str]]]]
@@ -632,6 +633,29 @@ def load_model(
     return doc, True
 
 
+def _check_unload_generation(
+    model: str,
+    info: dict[str, Any],
+    expected_generation: tuple[Any, Any, Any] | None,
+) -> None:
+    if expected_generation is None:
+        return
+    actual_gen = (info.get("loads"), info.get("unloads"), info.get("parks"))
+    if not (
+        _is_valid_generation(expected_generation)
+        and _is_valid_generation(actual_gen)
+    ):
+        _fail(
+            f"refusing to unload {model}: invalid generation evidence "
+            f"{expected_generation!r} -> {actual_gen!r}",
+        )
+    if actual_gen != expected_generation:
+        _fail(
+            f"refusing to unload {model}: generation changed "
+            f"{expected_generation!r} -> {actual_gen!r}",
+        )
+
+
 def unload_model(
     client: RadianceClient,
     model: str,
@@ -647,13 +671,7 @@ def unload_model(
     if model not in models:
         _fail(f"target model {model} is not present in fleet")
     info = models[model]
-    if expected_generation is not None:
-        actual_gen = (info.get("loads"), info.get("unloads"), info.get("parks"))
-        if actual_gen != expected_generation:
-            _fail(
-                f"refusing to unload {model}: generation changed "
-                f"{expected_generation!r} -> {actual_gen!r}",
-            )
+    _check_unload_generation(model, info, expected_generation)
     state = info.get("state")
     if state in {"cold", "failed"}:
         return doc, False
@@ -2060,12 +2078,15 @@ def _open_worker_relay(
     relay_factory: RelayFactory,
     mid: str,
     active_expected: tuple[str, ...],
+    active_expected_cards: tuple[tuple[str, tuple[int, ...]], ...] = (),
 ) -> relay.ScopedRelay:
     params = list(inspect.signature(relay_factory).parameters.values())
-    accepts_two = len(params) > 1 or any(
-        p.kind is inspect.Parameter.VAR_POSITIONAL for p in params
-    )
-    return relay_factory(mid, active_expected) if accepts_two else relay_factory(mid)
+    has_varargs = any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in params)
+    if len(params) >= _RELAY_CARDS_ARITY or has_varargs:
+        return relay_factory(mid, active_expected, active_expected_cards)
+    if len(params) > 1:
+        return relay_factory(mid, active_expected)
+    return relay_factory(mid)
 
 
 def _record_packed_step_result(
@@ -2367,6 +2388,7 @@ def _run_packed_worker(
     spec: dict[str, Any],
     all_model_ids: list[str],
     active_expected: tuple[str, ...],
+    active_expected_cards: tuple[tuple[str, tuple[int, ...]], ...],
     commands: list[tuple[str, list[str]]],
     timeouts: list[int],
     checkpoint: dict[str, Any],
@@ -2406,7 +2428,9 @@ def _run_packed_worker(
     scoped: relay.ScopedRelay | None = None
     try:
         if relay_factory is not None:
-            scoped = _open_worker_relay(relay_factory, mid, active_expected)
+            scoped = _open_worker_relay(
+                relay_factory, mid, active_expected, active_expected_cards,
+            )
             commands, env["PI_API_KEY"] = (
                 _rewrite_base_url(commands, scoped.base_url),
                 scoped.config.worker_token,
@@ -2639,6 +2663,7 @@ def _run_packed_queue(
 
     stop_event = threading.Event()
     active_expected = tuple(spec["id"] for spec in pending_specs)
+    active_expected_cards = tuple((spec["id"], tuple(spec["cards"])) for spec in pending_specs)
     pack_server_version = _fleet_server_version(before_doc, before_snap, post_load_snapshot)
     _run_packed_threads(
         pending_specs,
@@ -2650,6 +2675,7 @@ def _run_packed_queue(
             spec,
             all_model_ids,
             active_expected,
+            active_expected_cards,
             commands_by_model[spec["id"]],
             timeouts_by_model[spec["id"]],
             checkpoint,
@@ -2774,6 +2800,7 @@ def _relay_factory(upstream_url: str, upstream_token: str, samplers: dict[str, A
     def _build(
         m: str,
         override_expected: tuple[str, ...] | None = None,
+        override_expected_cards: tuple[tuple[str, tuple[int, ...]], ...] = (),
     ) -> relay.ScopedRelay:
         return relay.ScopedRelay(
             relay.RelayConfig(
@@ -2785,6 +2812,7 @@ def _relay_factory(upstream_url: str, upstream_token: str, samplers: dict[str, A
                 expose_fleet_guard=expose_fleet_guard,
                 expected_models=override_expected or expected_models or (m,),
                 allow_resident=allow_resident,
+                expected_cards=override_expected_cards,
             ),
         )
 

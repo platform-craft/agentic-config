@@ -32,6 +32,7 @@ class RelayConfig:
     expose_fleet_guard: bool = False
     expected_models: tuple[str, ...] = ()
     allow_resident: tuple[str, ...] = ()
+    expected_cards: tuple[tuple[str, tuple[int, ...]], ...] = ()
     max_body_bytes: int = MAX_BODY_BYTES
     max_response_bytes: int = MAX_RESPONSE_BYTES
     client_timeout_s: float = 30.0
@@ -73,6 +74,57 @@ def is_virtual_alias(info: Mapping[str, object], cards: list[int], *, has_tp_sch
 _CARD_NUM_FIELDS = ("free_bytes", "vram_free_gb", "vram_total_gb", "vram_used_gb", "queues")
 
 
+def _card_id(val: object) -> int:
+    if type(val) is int and val >= 0:
+        return val
+    if isinstance(val, str) and val.isascii() and val.isdigit():
+        return int(val)
+    _fail("fleet_bad_card")
+
+
+def _parse_model_cards(info: Mapping[str, object]) -> list[int]:
+    cards = [_card_id(c) for c in (info.get("cards") or [])]
+    if len(set(cards)) != len(cards):
+        _fail("fleet_invariant_failed")
+    return sorted(cards)
+
+
+def _check_tp_cards(info: Mapping[str, object], cards: list[int]) -> None:
+    tp = info.get("tp")
+    if tp is None:
+        return
+    if type(tp) is not int or tp <= 0 or len(cards) != tp:
+        _fail("fleet_invariant_failed")
+
+
+def _validate_card_invariants(
+    by_id: dict[str, dict[str, object]],
+    parsed: dict[str, tuple[list[int], int, int]],
+    expected: tuple[str, ...],
+    allow_set: set[str],
+    expected_cards: tuple[tuple[str, tuple[int, ...]], ...],
+) -> set[int]:
+    exp_set = set(expected)
+    for m in expected:
+        _check_tp_cards(by_id[m], parsed[m][0])
+    for m in allow_set:
+        if m in by_id and str(by_id[m].get("state") or "") in RESIDENT_STATES:
+            _check_tp_cards(by_id[m], parsed[m][0])
+    for mid, req_cards in expected_cards:
+        if mid not in exp_set or parsed[mid][0] != sorted(req_cards):
+            _fail("fleet_invariant_failed")
+    exp_card_list = [cid for m in expected for cid in parsed[m][0]]
+    exp_cards = set(exp_card_list)
+    if len(expected) > 1 and (
+        any(not parsed[m][0] for m in expected) or len(exp_card_list) != len(exp_cards)
+    ):
+        _fail("fleet_invariant_failed")
+    allow_cards = {cid for m in allow_set if m in parsed for cid in parsed[m][0]}
+    if (allow_cards and any(not parsed[m][0] for m in expected)) or (exp_cards & allow_cards):
+        _fail("fleet_invariant_failed")
+    return exp_cards
+
+
 def _sanitize_cards(doc: object, exp_cards: set[int]) -> list[dict[str, object]]:
     raw = doc.get("cards") if isinstance(doc, dict) else None
     if not isinstance(raw, list):
@@ -85,7 +137,7 @@ def _sanitize_cards(doc: object, exp_cards: set[int]) -> list[dict[str, object]]
             continue
         raw_cid = next((item[k] for k in ("card", "index", "id") if item.get(k) is not None), idx)
         try:
-            cid = _nn(raw_cid)
+            cid = _card_id(raw_cid)
         except RelayError:
             continue
         if cid not in exp_cards:
@@ -103,6 +155,7 @@ def _sanitize_fleet(
     doc: object,
     expected: tuple[str, ...],
     allow_resident: tuple[str, ...] = (),
+    expected_cards: tuple[tuple[str, tuple[int, ...]], ...] = (),
 ) -> dict[str, object]:
     exp_set, allow_set = set(expected), set(allow_resident)
     if exp_set & allow_set:
@@ -111,7 +164,7 @@ def _sanitize_fleet(
     by_id: dict[str, dict[str, object]] = ({str(k): v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {str(m["id"]): m for m in raw if isinstance(m, dict) and m.get("id")}) if isinstance(raw, (dict, list)) else {}
     if not by_id or any(i.get("cards") is not None and not isinstance(i.get("cards"), list) for i in by_id.values()):
         _fail("fleet_malformed")
-    parsed = {m: (sorted(_nn(c) for c in (i.get("cards") or [])), max(_nn(i.get(k)) for k in ("in_flight", "active_requests", "active")), max(_nn(i.get(k)) for k in ("waiting", "queued_requests", "queued"))) for m, i in by_id.items()}
+    parsed = {m: (_parse_model_cards(i), max(_nn(i.get(k)) for k in ("in_flight", "active_requests", "active")), max(_nn(i.get(k)) for k in ("waiting", "queued_requests", "queued"))) for m, i in by_id.items()}
     tp_schema = has_tp_schema(by_id)
     bad_model = any(
         (str(by_id[m].get("state") or "") not in (COLD_STATES | RESIDENT_STATES) or (str(by_id[m].get("state") or "") in RESIDENT_STATES and not c))
@@ -121,15 +174,7 @@ def _sanitize_fleet(
     )
     if bad_model or any(m not in by_id or str(by_id[m].get("state") or "") not in RESIDENT_STATES for m in expected):
         _fail("fleet_invariant_failed")
-    exp_card_list = [cid for m in expected for cid in parsed[m][0]]
-    exp_cards = set(exp_card_list)
-    if len(expected) > 1 and (
-        any(not parsed[m][0] for m in expected) or len(exp_card_list) != len(exp_cards)
-    ):
-        _fail("fleet_invariant_failed")
-    allow_cards = {cid for m in allow_set if m in parsed for cid in parsed[m][0]}
-    if (allow_cards and any(not parsed[m][0] for m in expected)) or (exp_cards & allow_cards):
-        _fail("fleet_invariant_failed")
+    exp_cards = _validate_card_invariants(by_id, parsed, expected, allow_set, expected_cards)
     return {
         "models": [
             {
@@ -202,7 +247,7 @@ class _RelayHandler(server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         cfg = self.server.relay.config
         if self._guard("/admin/fleet", allow_x_api_key=True, enabled=cfg.expose_fleet_guard):
-            self._call("/admin/fleet", "GET", min(_FLEET_TIMEOUT_S, cfg.upstream_timeout_s), lambda r: self._send(HTTPStatus.BAD_GATEWAY, {"error": "upstream_fleet_invalid"}) if r.status != HTTPStatus.OK or len(raw := r.read(MAX_FLEET_BYTES + 1)) > MAX_FLEET_BYTES else self._send(HTTPStatus.OK, _sanitize_fleet(json.loads(raw.decode("utf-8")), cfg.expected_models or (cfg.allowed_model,), cfg.allow_resident)))
+            self._call("/admin/fleet", "GET", min(_FLEET_TIMEOUT_S, cfg.upstream_timeout_s), lambda r: self._send(HTTPStatus.BAD_GATEWAY, {"error": "upstream_fleet_invalid"}) if r.status != HTTPStatus.OK or len(raw := r.read(MAX_FLEET_BYTES + 1)) > MAX_FLEET_BYTES else self._send(HTTPStatus.OK, _sanitize_fleet(json.loads(raw.decode("utf-8")), cfg.expected_models or (cfg.allowed_model,), cfg.allow_resident, cfg.expected_cards)))
     def do_POST(self) -> None:
         cfg = self.server.relay.config
         if self._guard("/v1/chat/completions", allow_x_api_key=False):

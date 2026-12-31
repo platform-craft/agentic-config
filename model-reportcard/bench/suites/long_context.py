@@ -265,14 +265,39 @@ def _parse_card_free_gb(gpus: list[Any]) -> dict[str, float]:
     return card_free_gb
 
 
+def _parse_valid_cards(info: dict[str, Any] | None) -> tuple[list[int], bool]:
+    if not isinstance(info, dict):
+        return [], True
+    raw = info.get("cards") if info.get("cards") is not None else info.get("gpus")
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list):
+        return [], False
+    cards: list[int] = []
+    for item in raw:
+        if type(item) is int and item >= 0:
+            cards.append(item)
+        elif isinstance(item, str) and item.isascii() and item.isdigit():
+            cards.append(int(item))
+        else:
+            return [], False
+    if len(set(cards)) != len(cards):
+        return [], False
+    tp = info.get("tp")
+    if tp is not None and (type(tp) is not int or tp <= 0 or len(cards) != tp):
+        return [], False
+    return cards, True
+
+
 def _busy_other_models(
     iter_models: list[tuple[str, Any]],
     model_id: str,
     *,
-    cards_used: Sequence[object] = (),
+    cards_used: Sequence[int] = (),
+    cards_valid: bool = True,
     allow_disjoint_siblings: bool = False,
 ) -> list[str]:
-    own_cards = {str(c) for c in cards_used}
+    own_cards = set(cards_used) if cards_valid else set()
     busy_others: list[str] = []
     for mid, info in iter_models:
         if mid == model_id or not isinstance(info, dict):
@@ -282,9 +307,8 @@ def _busy_other_models(
         if active <= 0 and queued <= 0:
             continue
         if allow_disjoint_siblings and own_cards:
-            other_raw = info.get("cards") or info.get("gpus") or []
-            other_cards = {str(c) for c in other_raw} if isinstance(other_raw, list) else set()
-            if other_cards and own_cards.isdisjoint(other_cards):
+            other_cards, other_valid = _parse_valid_cards(info)
+            if other_valid and other_cards and own_cards.isdisjoint(other_cards):
                 continue
         busy_others.append(mid)
     return busy_others
@@ -313,17 +337,20 @@ def get_radiance_fleet_snapshot(
         else [(item.get("id", ""), item) for item in models if isinstance(item, dict)]
     )
     m_info = next((info for mid, info in iter_models if mid == model_id), None)
-    cards_used = (m_info or {}).get("cards") or (m_info or {}).get("gpus") or []
+    cards_used, cards_valid = _parse_valid_cards(m_info)
     gpus = fleet.get("gpus") or fleet.get("cards") or []
     card_free_gb = _parse_card_free_gb(gpus)
     busy_others = _busy_other_models(
         iter_models,
         model_id,
-        cards_used=cards_used if isinstance(cards_used, list) else (),
+        cards_used=cards_used,
+        cards_valid=cards_valid,
         allow_disjoint_siblings=allow_disjoint_siblings,
     )
 
-    if cards_used:
+    if not cards_valid:
+        min_free_on_model_cards = None
+    elif cards_used:
         min_free_on_model_cards = (
             min(card_free_gb[str(c)] for c in cards_used)
             if all(str(c) in card_free_gb for c in cards_used)

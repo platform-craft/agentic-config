@@ -1963,6 +1963,78 @@ class AllowResidentModelsTests(unittest.TestCase):
                 self.assertEqual(client_case.unloads, [])
                 self.assertEqual(client_case.models["bench-tp2"]["state"], "resident")
 
+    def test_unload_model_recheck_rejects_non_int_and_none_generation(self) -> None:
+        allow = frozenset({"nemochonk-nano-95b-a7b"})
+        recheck_call = 3
+
+        class MutatingUnloadRecheckClient:
+            def __init__(self, recheck_gen: tuple[object, object, object]) -> None:
+                self._fleet_calls = 0
+                self._recheck_gen = recheck_gen
+                self.unloads: list[str] = []
+                self.models: dict[str, dict[str, object]] = {
+                    "nemochonk-nano-95b-a7b": {
+                        "state": "resident",
+                        "tp": 2,
+                        "file": "nemo.rad",
+                        "cards": [0, 1],
+                        "in_flight": 1,
+                        "waiting": 0,
+                        "pinned": True,
+                    },
+                    "bench-tp2": {
+                        "state": "cold",
+                        "tp": 2,
+                        "file": "bench.rad",
+                        "cards": [],
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                        "loads": 0,
+                        "unloads": 0,
+                        "parks": 0,
+                    },
+                }
+
+            def fleet(self) -> dict[str, object]:
+                self._fleet_calls += 1
+                models_copy = {k: dict(v) for k, v in self.models.items()}
+                if self._fleet_calls == recheck_call:
+                    models_copy["bench-tp2"].update(
+                        loads=self._recheck_gen[0],
+                        unloads=self._recheck_gen[1],
+                        parks=self._recheck_gen[2],
+                    )
+                return {
+                    "version": "2.14.0",
+                    "cards": [{"card": i, "free_gb": 48.0, "queues": 0} for i in range(4)],
+                    "models": models_copy,
+                }
+
+            def request(
+                self, _method: str, path: str, timeout: float | None = None,
+            ) -> tuple[int, str]:
+                del timeout
+                if path == "/admin/models/bench-tp2/load":
+                    self.models["bench-tp2"].update(state="resident", cards=[1, 2], loads=1)
+                    return 200, "{}"
+                if path == "/admin/models/bench-tp2/unload":
+                    self.unloads.append(path)
+                    return 200, "{}"
+                return 404, "{}"
+
+        for label, bad_recheck in (
+            ("bool_float_eq", (True, 0.0, False)),
+            ("none_unloads", (1, None, 0)),
+        ):
+            with self.subTest(unload_recheck=label):
+                mut_client = MutatingUnloadRecheckClient(bad_recheck)
+                with self.assertRaises(fleet_queue.QueueError) as ctx:
+                    fleet_queue.load_model(mut_client, "bench-tp2", allow_resident=allow)
+                self.assertIn("invalid generation evidence", str(ctx.exception))
+                self.assertEqual(mut_client.unloads, [])
+                self.assertEqual(mut_client.models["bench-tp2"]["state"], "resident")
+
     def test_packed_allow_resident_disjoint_and_fail_closed(self) -> None:
         allow = frozenset({"nemochonk-nano-95b-a7b"})
         manifest = {
@@ -2550,10 +2622,14 @@ class AllowResidentModelsTests(unittest.TestCase):
                 models_state[mid]["in_flight"] = 0
             return 0
 
+        seen_expected_cards: list[tuple[tuple[str, tuple[int, ...]], ...]] = []
+
         def make_relay(
             mid: str,
             expected_models: tuple[str, ...] | None = None,
+            expected_cards: tuple[tuple[str, tuple[int, ...]], ...] = (),
         ) -> relay.ScopedRelay:
+            seen_expected_cards.append(expected_cards)
             return relay.ScopedRelay(
                 relay.RelayConfig(
                     upstream_url=root_url + "/v1",
@@ -2562,6 +2638,7 @@ class AllowResidentModelsTests(unittest.TestCase):
                     worker_token=f"wk-{mid}",
                     expose_fleet_guard=True,
                     expected_models=expected_models or (mid,),
+                    expected_cards=expected_cards,
                 ),
             )
 
@@ -2606,6 +2683,10 @@ class AllowResidentModelsTests(unittest.TestCase):
                     relay_factory=make_relay,
                 )
         self.assertEqual(rc, 0)
+        self.assertEqual(
+            seen_expected_cards,
+            [(("p1", (0, 1)), ("p2", (2, 3))), (("p1", (0, 1)), ("p2", (2, 3)))],
+        )
         for mid, expected_min_gb in (("p1", 32.0), ("p2", 40.0)):
             self.assertIn("--allow-disjoint-siblings", seen_argvs[mid])
             snap = snaps[mid]

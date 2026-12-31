@@ -411,9 +411,11 @@ _PATH_PREFIXES = (
     "https://127.",
     "https://localhost",
 )
+_DEFAULT_PUBLIC_FLEET_HOSTS = frozenset({"radiance", "strata", "basalt"})
 _PUBLIC_FLEET_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$")
 _SCRUB_PATTERNS = (
     re.compile(r"https?://\S+", re.IGNORECASE),
+    re.compile(r"file://\S+", re.IGNORECASE),
     re.compile(r"\bBearer\s+\S+", re.IGNORECASE),
     re.compile(r"\bsk-[A-Za-z0-9_-]{6,}\b"),
     re.compile(r"\b(?:api[_-]?key|token|secret|password)\s*[:=]\s*\S+", re.IGNORECASE),
@@ -533,6 +535,7 @@ def _clean_metadata_key(
     scrub_secrets: bool,
     redact_pattern: re.Pattern[str] | None,
     redact_tasks: Mapping[str, str],
+    public_fleet_hosts: frozenset[str] = _DEFAULT_PUBLIC_FLEET_HOSTS,
 ) -> str | None:
     if not isinstance(entry_key, str):
         return None
@@ -545,8 +548,10 @@ def _clean_metadata_key(
     if not scrub_secrets:
         return clean_key
     if section == "fleet":
+        norm = entry_key.strip().lower()
         ok = (
-            entry_key.strip().lower() not in _SENSITIVE_KEYS
+            norm not in _SENSITIVE_KEYS
+            and norm in public_fleet_hosts
             and bool(_PUBLIC_FLEET_KEY_RE.match(entry_key))
             and clean_key == entry_key
         )
@@ -560,12 +565,94 @@ def _clean_metadata_key(
     return None if bad_model else clean_key
 
 
+def _validate_metadata_field(
+    section: str,
+    key: str,
+    val: object,
+    *,
+    scrub_secrets: bool,
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+) -> tuple[bool, object]:
+    if key in {"family", "params", "quant", "notes", "label"}:
+        if not isinstance(val, str):
+            return False, None
+        return True, _sanitize_free_text(
+            val.strip(),
+            scrub_secrets=scrub_secrets,
+            redact_pattern=redact_pattern,
+            redact_tasks=redact_tasks,
+        )
+    if key == "tags":
+        return (
+            True,
+            [
+                _sanitize_free_text(
+                    t.strip(),
+                    scrub_secrets=scrub_secrets,
+                    redact_pattern=redact_pattern,
+                    redact_tasks=redact_tasks,
+                )
+                for t in val
+                if isinstance(t, str) and t.strip()
+            ],
+        ) if isinstance(val, list) else (False, None)
+    if key == "gpus":
+        if isinstance(val, str):
+            return True, _sanitize_free_text(
+                val.strip(),
+                scrub_secrets=scrub_secrets,
+                redact_pattern=redact_pattern,
+                redact_tasks=redact_tasks,
+            )
+        return (True, val) if _finite_float(val) is not None else (False, None)
+    if key in {"vram_gb", "hw_cost"}:
+        return (True, val) if _finite_float(val) is not None else (False, None)
+    if key == "paid_off":
+        return (True, val) if isinstance(val, bool) else (False, None)
+    if not scrub_secrets and section == "fleet":
+        return True, _scrub_value(
+            val,
+            scrub_secrets=False,
+            redact_pattern=redact_pattern,
+            redact_tasks=redact_tasks,
+        )
+    return False, None
+
+
+def _clean_metadata_entry(
+    section: str,
+    entry_val: dict[Any, Any],
+    allowed: frozenset[str],
+    *,
+    scrub_secrets: bool,
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+) -> dict[str, Any]:
+    cleaned_entry: dict[str, Any] = {}
+    for k, v in entry_val.items():
+        if not isinstance(k, str) or (scrub_secrets and k not in allowed):
+            continue
+        valid, clean_v = _validate_metadata_field(
+            section,
+            k,
+            v,
+            scrub_secrets=scrub_secrets,
+            redact_pattern=redact_pattern,
+            redact_tasks=redact_tasks,
+        )
+        if valid:
+            cleaned_entry[k] = clean_v
+    return cleaned_entry
+
+
 def _sanitize_metadata_in_place(
     model_metadata: dict[str, Any],
     *,
     scrub_secrets: bool,
     redact_pattern: re.Pattern[str] | None,
     redact_tasks: Mapping[str, str],
+    public_fleet_hosts: frozenset[str] = _DEFAULT_PUBLIC_FLEET_HOSTS,
 ) -> None:
     if scrub_secrets:
         for top_key in list(model_metadata):
@@ -583,19 +670,18 @@ def _sanitize_metadata_in_place(
                 scrub_secrets=scrub_secrets,
                 redact_pattern=redact_pattern,
                 redact_tasks=redact_tasks,
+                public_fleet_hosts=public_fleet_hosts,
             )
             if clean_key is None or not isinstance(entry_val, dict):
                 continue
-            rebuilt[clean_key] = {
-                k: _scrub_value(
-                    v,
-                    scrub_secrets=scrub_secrets,
-                    redact_pattern=redact_pattern,
-                    redact_tasks=redact_tasks,
-                )
-                for k, v in entry_val.items()
-                if not scrub_secrets or k in allowed
-            }
+            rebuilt[clean_key] = _clean_metadata_entry(
+                section,
+                entry_val,
+                allowed,
+                scrub_secrets=scrub_secrets,
+                redact_pattern=redact_pattern,
+                redact_tasks=redact_tasks,
+            )
         mapping.clear()
         mapping.update(rebuilt)
 
@@ -620,10 +706,10 @@ def load_model_metadata(path: Path) -> dict[str, Any]:
                 continue
             tags_raw = info.get("tags")
             models_out[model_id.strip()] = {
-                "family": str(info.get("family") or "").strip(),
-                "quant": str(info.get("quant") or "").strip(),
-                "params": str(info.get("params") or "").strip(),
-                "notes": str(info.get("notes") or "").strip(),
+                "family": info["family"].strip() if isinstance(info.get("family"), str) else "",
+                "quant": info["quant"].strip() if isinstance(info.get("quant"), str) else "",
+                "params": info["params"].strip() if isinstance(info.get("params"), str) else "",
+                "notes": info["notes"].strip() if isinstance(info.get("notes"), str) else "",
                 "tags": [t.strip() for t in tags_raw if isinstance(t, str) and t.strip()] if isinstance(tags_raw, list) else [],
             }
     return {"fleet": fleet, "models": models_out}
@@ -654,10 +740,12 @@ def sanitize_report_data(
     kv_capacity: list[dict[str, Any]] | None = None,
     model_metadata: dict[str, Any] | None = None,
     redact_tasks: Mapping[str, str] | None = None,
+    public_fleet_hosts: frozenset[str] = _DEFAULT_PUBLIC_FLEET_HOSTS,
 ) -> None:
     """Strip filesystem evidence paths, secrets, and sensitive local endpoints in place."""
     rt = dict(redact_tasks or {})
     redact_pattern = _redact_task_pattern(rt)
+    allowed_hosts = frozenset(h.strip().lower() for h in public_fleet_hosts if h.strip())
     summary_rows = [
         *summary.get("points", ()),
         *(task_row for group in summary.get("groups", ()) for task_row in group.get("tasks", ())),
@@ -685,6 +773,7 @@ def sanitize_report_data(
             scrub_secrets=True,
             redact_pattern=redact_pattern,
             redact_tasks=rt,
+            public_fleet_hosts=allowed_hosts,
         )
 
 
@@ -1137,6 +1226,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--kv-capacity-json", type=Path)
     parser.add_argument("--model-metadata-json", type=Path)
     parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--public-fleet-host", action="append", default=None)
     parser.add_argument("--redact-task", action="append", default=None)
     parser.add_argument("--run-id-map", action="append", default=None)
     parser.add_argument("--execution-mode-map", action="append", default=None)
@@ -1222,12 +1312,18 @@ def main(argv: list[str] | None = None) -> int:
     model_metadata = load_model_metadata(args.model_metadata_json) if args.model_metadata_json is not None else None
     redact_summary_tasks(summary, redact_tasks)
     if args.sanitize:
+        public_hosts = (
+            frozenset(h.strip().lower() for h in args.public_fleet_host if h.strip())
+            if args.public_fleet_host
+            else _DEFAULT_PUBLIC_FLEET_HOSTS
+        )
         sanitize_report_data(
             summary,
             betterbench=betterbench,
             kv_capacity=kv_capacity,
             model_metadata=model_metadata,
             redact_tasks=redact_tasks,
+            public_fleet_hosts=public_hosts,
         )
     elif redact_tasks and isinstance(model_metadata, dict):
         _sanitize_metadata_in_place(

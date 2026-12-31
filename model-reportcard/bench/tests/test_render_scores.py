@@ -420,6 +420,7 @@ class RenderScoresDashboardTests(unittest.TestCase):
                         "fleet": {
                             "Radiance": {"gpus": "4x 96GB", "endpoint": "http://192.168.1.50:8000"},
                             "ai-server.internal.lan": {"label": "GPU Box", "notes": "at [::1]:9885"},
+                            "gpu-worker-17": {"label": "Worker 17", "notes": "internal worker"},
                             "source_path": "/home/alice/fleet.toml",
                         },
                         "models": {
@@ -429,6 +430,7 @@ class RenderScoresDashboardTests(unittest.TestCase):
                                 "params": "70B",
                                 "notes": (
                                     "Fast coding model via http://192.168.1.50:9885 "
+                                    "file:///secret/path "
                                     "Bearer tok_super_secret sk-proj-abc12345 "
                                     "api_key=mysecretkey /home/alice/secret "
                                     "git.infra.lan.animus.design ipv6 ::1 fd12:3456:789a::1 "
@@ -436,6 +438,10 @@ class RenderScoresDashboardTests(unittest.TestCase):
                                 ),
                                 "tags": ["coding", "tp4", "private-customer-repo"],
                                 "unknown_secret_key": "should-be-dropped",
+                            },
+                            "m-structured": {
+                                "family": "Beta",
+                                "notes": {"endpoint": "short-box"},
                             },
                             "http://192.168.1.50/evil-model": {
                                 "family": "Leak",
@@ -487,6 +493,10 @@ class RenderScoresDashboardTests(unittest.TestCase):
                     "mysecretkey",
                     "animus.design",
                     "ai-server.internal.lan",
+                    "gpu-worker-17",
+                    "Worker 17",
+                    "short-box",
+                    "file:///secret/path",
                     "::1",
                     "fd12:3456:789a::1",
                     "fe80::1",
@@ -520,16 +530,26 @@ class RenderScoresDashboardTests(unittest.TestCase):
                 self.assertNotIn("http://192.168.1.50/evil-model", payload["model_metadata"]["models"])
                 self.assertIn("Radiance", payload["model_metadata"]["fleet"])
                 self.assertNotIn("ai-server.internal.lan", payload["model_metadata"]["fleet"])
+                self.assertNotIn("gpu-worker-17", payload["model_metadata"]["fleet"])
                 self.assertNotIn("endpoint", payload["model_metadata"]["fleet"]["Radiance"])
                 self.assertNotIn("source_path", payload["model_metadata"]["fleet"])
+                self.assertEqual(payload["model_metadata"]["models"]["m-structured"]["notes"], "")
 
-            # Direct sanitize_report_data enforces allowlists, public fleet keys, IPv6, and nested dict keys.
+            # Direct sanitize_report_data enforces allowlists, public fleet keys, strict types, IPv6, and nested dict keys.
             raw_meta: dict[str, object] = {
                 "fleet": {
-                    "Radiance": {"gpus": "4x", "secret_key": "x", "notes": "10.0.0.9 fd00::1"},
+                    "Radiance": {"gpus": "4x", "secret_key": "x", "notes": "10.0.0.9 fd00::1", "vram_gb": True},
                     "ai-server.internal.lan": {"label": "drop"},
+                    "gpu-worker-17": {"label": "drop"},
                 },
-                "models": {"m1": {"family": "F", "notes": "password=abc fe80::1", "extra": "drop"}},
+                "models": {
+                    "m1": {
+                        "family": "F",
+                        "notes": "password=abc fe80::1 file:///etc/hosts",
+                        "extra": "drop",
+                    },
+                    "m2": {"family": "G", "notes": {"endpoint": "short-box"}},
+                },
                 "extra_top": "drop",
             }
             raw_bb: list[dict[str, object]] = [
@@ -553,9 +573,11 @@ class RenderScoresDashboardTests(unittest.TestCase):
             self.assertEqual(set(raw_meta), {"fleet", "models"})
             self.assertEqual(set(raw_meta["fleet"]), {"Radiance"})
             self.assertNotIn("secret_key", raw_meta["fleet"]["Radiance"])
+            self.assertNotIn("vram_gb", raw_meta["fleet"]["Radiance"])
             self.assertEqual(raw_meta["fleet"]["Radiance"]["notes"], "[redacted] [redacted]")
             self.assertNotIn("extra", raw_meta["models"]["m1"])
-            self.assertEqual(raw_meta["models"]["m1"]["notes"], "[redacted] [redacted]")
+            self.assertEqual(raw_meta["models"]["m1"]["notes"], "[redacted] [redacted] [redacted]")
+            self.assertNotIn("notes", raw_meta["models"]["m2"])
             self.assertEqual(raw_bb[0]["nested"], {"ok": "at [redacted]"})
             self.assertEqual(raw_kv[0]["nested"], {"note": "[redacted]"})
 
