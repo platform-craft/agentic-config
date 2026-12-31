@@ -729,6 +729,130 @@ class RenderScoresDashboardTests(unittest.TestCase):
             self.assertEqual(len(scores_doc["groups"]), 1)
             self.assertEqual(scores_doc["groups"][0]["execution_mode"], "packed")
 
+    def test_sanitize_unapproved_host_across_all_inputs_and_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            ev_private = root / "ev" / "priv"
+            ev_public = root / "ev" / "pub"
+            bb_dir = root / "bb" / "gpu-worker-17-sweep"
+            out_dir = root / "out"
+            for d in (ev_private, ev_public, bb_dir):
+                d.mkdir(parents=True)
+
+            doc_priv = _eval_doc("m-priv", "task-priv")
+            doc_priv["host"] = "gpu-worker-17"
+            doc_priv["run_id"] = "gpu-worker-17-wave1"
+            doc_priv["fixture_version"] = "task-priv-gpu-worker-17-v1"
+            (ev_private / "eval.json").write_text(json.dumps(doc_priv), encoding="utf-8")
+
+            doc_pub = _eval_doc("m-pub", "task-pub")
+            doc_pub["host"] = "radiance"
+            doc_pub["run_id"] = "radiance-wave1"
+            (ev_public / "eval.json").write_text(json.dumps(doc_pub), encoding="utf-8")
+
+            (bb_dir / "results.json").write_text(
+                json.dumps(
+                    {
+                        "schema": 2,
+                        "env": {"model": "m-priv"},
+                        "notes": {"host": "gpu-worker-17", "shape": "tp2 [0,1]", "server_version": "2.14.0"},
+                        "concurrency": [
+                            {"level": 1, "ok": 4, "requests": 4, "aggregate_tps": 88.0, "ttft_ms": [90.0], "decode_tps": [88.0]},
+                        ],
+                        "prefill": [],
+                    },
+                ),
+                encoding="utf-8",
+            )
+            kv_path = root / "kv.json"
+            kv_path.write_text(
+                json.dumps(
+                    {
+                        "models": [
+                            {
+                                "model": "m-priv",
+                                "host": "gpu-worker-17",
+                                "shape": "tp2 [0,1]",
+                                "server_version": "2.14.0",
+                                "kv_max_tokens": 1_000_000,
+                                "max_num_seqs": 8,
+                            },
+                            {
+                                "model": "m-pub",
+                                "host": "radiance",
+                                "shape": "tp4 [0..3]",
+                                "server_version": "2.14.0",
+                                "kv_max_tokens": 2_000_000,
+                                "max_num_seqs": 8,
+                            },
+                        ],
+                    },
+                ),
+                encoding="utf-8",
+            )
+            meta_path = root / "meta.json"
+            meta_path.write_text(
+                json.dumps(
+                    {
+                        "fleet": {
+                            "Radiance": {"gpus": "4x 96GB"},
+                            "gpu-worker-17": {"label": "Worker 17", "gpus": "2x"},
+                        },
+                        "models": {
+                            "m-priv": {"family": "Alpha", "notes": "benchmarked on gpu-worker-17"},
+                            "m-pub": {"family": "Beta", "notes": "benchmarked on radiance"},
+                        },
+                    },
+                ),
+                encoding="utf-8",
+            )
+
+            rc = render_scores.main(
+                [
+                    "--root", str(root / "ev"),
+                    "--out-dir", str(out_dir),
+                    "--betterbench-dir", str(root / "bb"),
+                    "--kv-capacity-json", str(kv_path),
+                    "--model-metadata-json", str(meta_path),
+                    "--sanitize",
+                ],
+            )
+            self.assertEqual(rc, 0)
+            for fname in (
+                "scores.json",
+                "flat-scores.csv",
+                "scatter-points.csv",
+                "flat-scores.svg",
+                "score-vs-time-scatter.svg",
+                "scatter.html",
+            ):
+                text = (out_dir / fname).read_text(encoding="utf-8")
+                self.assertNotIn("gpu-worker-17", text, f"unapproved host leaked in {fname}")
+                if fname != "score-vs-time-scatter.svg":
+                    self.assertIn("radiance", text.lower(), f"approved host missing in {fname}")
+
+            scores_doc = json.loads((out_dir / "scores.json").read_text(encoding="utf-8"))
+            by_model = {g["model"]: g["host"] for g in scores_doc["groups"]}
+            self.assertEqual(by_model, {"m-priv": "[redacted]", "m-pub": "radiance"})
+            pt_by_model = {p["model"]: p for p in scores_doc["points"]}
+            self.assertEqual(pt_by_model["m-priv"]["host"], "[redacted]")
+            self.assertEqual(pt_by_model["m-priv"]["run_id"], "[redacted]-wave1")
+            self.assertEqual(pt_by_model["m-priv"]["fixture_version"], "task-priv-[redacted]-v1")
+            self.assertEqual(pt_by_model["m-pub"]["host"], "radiance")
+
+            # Invalid --public-fleet-host values must fail via parser.error (exit code 2).
+            for bad_host in ("", "   ", "ai-server.internal.lan", "http://10.0.0.1", "endpoint"):
+                with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as ctx:
+                    render_scores.main(
+                        [
+                            "--root", str(root / "ev"),
+                            "--out-dir", str(out_dir),
+                            "--sanitize",
+                            "--public-fleet-host", bad_host,
+                        ],
+                    )
+                self.assertEqual(ctx.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -246,22 +246,44 @@ def _finite_nonneg(val: object) -> float | None:
     return fval if math.isfinite(fval) and fval >= 0.0 else None
 
 
-def _parse_card_free_gb(gpus: list[Any]) -> dict[str, float]:
+def _explicit_card_id(item: dict[str, Any]) -> int | None:
+    for key in ("card", "index", "id"):
+        if key in item:
+            val = item[key]
+            if type(val) is int and val >= 0:
+                return val
+            if isinstance(val, str) and val.isascii() and val.isdigit():
+                return int(val)
+            return None
+    return None
+
+
+def _extract_free_gb(g: dict[str, Any]) -> float | None:
+    free_gb = _finite_nonneg(g.get("vram_free_gb"))
+    if free_gb is None and (free_bytes := _finite_nonneg(g.get("free_bytes"))) is not None:
+        free_gb = free_bytes / (1024 ** 3)
+    if free_gb is None:
+        tot = _finite_nonneg(g.get("vram_total_gb"))
+        used = _finite_nonneg(g.get("vram_used_gb"))
+        if tot is not None and used is not None and tot >= used:
+            free_gb = tot - used
+    return free_gb
+
+
+def _parse_card_free_gb(gpus: object) -> dict[str, float]:
+    if not isinstance(gpus, list):
+        return {}
     card_free_gb: dict[str, float] = {}
-    for idx, g in enumerate(gpus):
+    seen_ids: set[int] = set()
+    for g in gpus:
         if not isinstance(g, dict):
-            continue
-        gid = str(g.get("card", g.get("index", g.get("id", idx))))
-        free_gb = _finite_nonneg(g.get("vram_free_gb"))
-        if free_gb is None and (free_bytes := _finite_nonneg(g.get("free_bytes"))) is not None:
-            free_gb = free_bytes / (1024 ** 3)
-        if free_gb is None:
-            tot = _finite_nonneg(g.get("vram_total_gb"))
-            used = _finite_nonneg(g.get("vram_used_gb"))
-            if tot is not None and used is not None and tot >= used:
-                free_gb = tot - used
-        if free_gb is not None:
-            card_free_gb[gid] = round(free_gb, 3)
+            return {}
+        cid = _explicit_card_id(g)
+        if cid is None or cid in seen_ids:
+            return {}
+        seen_ids.add(cid)
+        if (free_gb := _extract_free_gb(g)) is not None:
+            card_free_gb[str(cid)] = round(free_gb, 3)
     return card_free_gb
 
 

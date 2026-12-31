@@ -32,6 +32,9 @@ def fleet_doc(*models: tuple[str, str, int, int, bool]) -> dict:
                 "in_flight": active,
                 "waiting": queued,
                 "pinned": pinned,
+                "loads": 0 if state in {"cold", "failed"} else 1,
+                "unloads": 0,
+                "parks": 0,
             }
             for model, state, active, queued, pinned in models
         ],
@@ -2694,6 +2697,325 @@ class AllowResidentModelsTests(unittest.TestCase):
             if snap is not None:
                 self.assertEqual(snap["busy_other_models"], [])
                 self.assertEqual(snap["min_free_gb"], expected_min_gb)
+
+    def test_packed_preflight_rejects_bad_placements_before_any_load(self) -> None:
+        allow = frozenset({"nemo"})
+        manifest = {
+            "version": 1,
+            "run_id": "pack-preflight-f7",
+            "host": "radiance",
+            "execution_mode": "packed",
+            "min_headroom_gb": 10.0,
+            "models": [
+                {"id": "p1", "tp": 1, "cards": [1], "min_headroom_gb": 10.0},
+                {"id": "p2", "tp": 1, "cards": [2], "min_headroom_gb": 10.0},
+            ],
+        }
+
+        class BadPreflightClient:
+            def __init__(
+                self,
+                *,
+                nemo_cards: object = None,
+                nemo_tp: object = 2,
+                p1_tp: object = 1,
+            ) -> None:
+                self.posts: list[str] = []
+                self.models: dict[str, dict[str, object]] = {
+                    "nemo": {
+                        "state": "resident",
+                        "tp": nemo_tp,
+                        "file": "nemo.rad",
+                        "cards": [0] if nemo_cards is None else nemo_cards,
+                        "in_flight": 1,
+                        "waiting": 0,
+                        "pinned": True,
+                    },
+                    "p1": {
+                        "state": "cold",
+                        "tp": p1_tp,
+                        "file": "p1.rad",
+                        "cards": [],
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                        "loads": 0,
+                        "unloads": 0,
+                        "parks": 0,
+                    },
+                    "p2": {
+                        "state": "cold",
+                        "tp": 1,
+                        "file": "p2.rad",
+                        "cards": [],
+                        "in_flight": 0,
+                        "waiting": 0,
+                        "pinned": False,
+                        "loads": 0,
+                        "unloads": 0,
+                        "parks": 0,
+                    },
+                }
+
+            def fleet(self) -> dict[str, object]:
+                return {
+                    "version": "2.14.0",
+                    "cards": [
+                        {"card": i, "free_bytes": 32 * 1024**3, "queues": 0}
+                        for i in range(4)
+                    ],
+                    "models": {k: dict(v) for k, v in self.models.items()},
+                }
+
+            def request(
+                self, _method: str, path: str, timeout: float | None = None,
+            ) -> tuple[int, str]:
+                del timeout
+                self.posts.append(path)
+                return 200, "{}"
+
+        cases: tuple[tuple[str, dict[str, object]], ...] = (
+            ("partial_tp2_cards", {"nemo_cards": [0], "nemo_tp": 2}),
+            ("bool_cards", {"nemo_cards": [True], "nemo_tp": 1}),
+            ("float_cards", {"nemo_cards": [0.5], "nemo_tp": 1}),
+            ("none_cards", {"nemo_cards": [None, 0], "nemo_tp": 2}),
+            ("duplicate_cards", {"nemo_cards": [0, 0], "nemo_tp": 2}),
+            ("target_mismatched_tp", {"nemo_cards": [0, 3], "nemo_tp": 2, "p1_tp": 3}),
+            ("target_bool_tp", {"nemo_cards": [0, 3], "nemo_tp": 2, "p1_tp": True}),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+            for label, kwargs in cases:
+                with self.subTest(preflight_case=label):
+                    client = BadPreflightClient(**kwargs)
+                    with (
+                        patch.object(fleet_queue, "check_disk", return_value={}),
+                        patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                        patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                        self.assertRaises(fleet_queue.QueueError),
+                    ):
+                        fleet_queue.packed_queue(
+                            client=client,
+                            manifest=manifest,
+                            out_dir=root / f"out-{label}",
+                            commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                            checkpoint_path=root / f"cp-{label}.json",
+                            env_base={},
+                            scratch_root=root / f"sc-{label}",
+                            min_free_gb=1,
+                            min_tmp_mb=1,
+                            command_timeout_s=10,
+                            drain_timeout_s=2,
+                            allow_resident=allow,
+                        )
+                    self.assertEqual(client.posts, [])
+
+    def test_unbounded_packed_rollback_refuses_unload_without_generation_evidence(self) -> None:
+        class TransientReadAfterLoadClient(ScriptedPackedClient):
+            def __init__(self) -> None:
+                super().__init__()
+                self._fail_next_fleet = False
+
+            def request(
+                self, method: str, path: str, timeout: int | None = None,
+            ) -> tuple[int, str]:
+                rc, body = super().request(method, path, timeout=timeout)
+                if path == "/admin/models/m1/load":
+                    self._fail_next_fleet = True
+                return rc, body
+
+            def fleet(self) -> dict[str, object]:
+                if self._fail_next_fleet:
+                    self._fail_next_fleet = False
+                    msg = "transient fleet read failure"
+                    raise fleet_queue.QueueError(msg)
+                return super().fleet()
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+            cp = root / "cp.json"
+            client = TransientReadAfterLoadClient()
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                self.assertRaises(fleet_queue.QueueError) as ctx,
+            ):
+                fleet_queue.packed_queue(
+                    client=client,
+                    manifest=packed_manifest(),
+                    out_dir=root / "out",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=cp,
+                    env_base={},
+                    scratch_root=root / "sc",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    drain_timeout_s=2,
+                )
+            self.assertIn("missing generation evidence", str(ctx.exception))
+            self.assertEqual(client.posts, ["/admin/models/m1/load"])
+            saved = json.loads(cp.read_text(encoding="utf-8"))
+            self.assertEqual(saved["owned_models"], ["m1"])
+            self.assertIn("missing generation evidence", saved["models"]["m1"]["cleanup_error"])
+
+    def test_fleet_card_free_bytes_fails_closed_on_ambiguous_or_duplicate_cards(self) -> None:
+        gb = 1024**3
+        for bad_doc in (
+            {"cards": [{"card": None, "free_bytes": 40 * gb}, {"card": 1, "free_bytes": 40 * gb}]},
+            {"cards": [{"card": 0, "free_bytes": 40 * gb}, "bad-row"]},
+            {"cards": [{"card": 0, "free_bytes": 40 * gb}, {"card": 0, "free_bytes": 5 * gb}]},
+            {"cards": "not-a-list"},
+        ):
+            self.assertEqual(fleet_queue.fleet_card_free_bytes(bad_doc), {})
+
+        class AmbiguousCardsPackedClient(ScriptedPackedClient):
+            def fleet(self) -> dict[str, object]:
+                doc = super().fleet()
+                doc["cards"] = [
+                    {"card": None, "free_bytes": 40 * gb},
+                    {"card": 1, "free_bytes": 40 * gb},
+                    {"card": 2, "free_bytes": 40 * gb},
+                    {"card": 3, "free_bytes": 40 * gb},
+                ]
+                return doc
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+            client = AmbiguousCardsPackedClient()
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                self.assertRaises(fleet_queue.QueueError) as ctx,
+            ):
+                fleet_queue.packed_queue(
+                    client=client,
+                    manifest=packed_manifest(),
+                    out_dir=root / "out",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=root / "cp.json",
+                    env_base={},
+                    scratch_root=root / "sc",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    drain_timeout_s=2,
+                )
+            self.assertIn("did not report free memory", str(ctx.exception))
+
+    def test_solo_cleanup_refuses_unload_on_changed_or_missing_generation(self) -> None:
+        class SoloGenClient:
+            def __init__(self, *, post_load_loads: object) -> None:
+                self.post_load_loads = post_load_loads
+                self.unloads: list[str] = []
+                self.model_info: dict[str, object] = {
+                    "id": "m1",
+                    "state": "cold",
+                    "cards": [],
+                    "in_flight": 0,
+                    "waiting": 0,
+                    "pinned": False,
+                    "loads": 0,
+                    "unloads": 0,
+                    "parks": 0,
+                }
+
+            def fleet(self) -> dict[str, object]:
+                return {
+                    "version": "2.14.0",
+                    "cards": [{"card": 0, "free_bytes": 32 * 1024**3, "queues": 0}],
+                    "models": [dict(self.model_info)],
+                }
+
+            def request(
+                self, _method: str, path: str, timeout: float | None = None,
+            ) -> tuple[int, str]:
+                del timeout
+                if path == "/admin/models/m1/load":
+                    self.model_info.update(state="resident", cards=[0], loads=self.post_load_loads)
+                    return 200, "{}"
+                if path == "/admin/models/m1/unload":
+                    self.unloads.append(path)
+                    return 200, "{}"
+                return 404, "{}"
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+
+            # Case 1: generation changes mid-run (reloaded by another actor: loads 1 -> 2).
+            changed_client = SoloGenClient(post_load_loads=1)
+            cp1 = root / "cp1.json"
+
+            def bump_gen(*_a: object, **_k: object) -> int:
+                changed_client.model_info["loads"] = 2
+                return 0
+
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                patch.object(fleet_queue, "run_command", side_effect=bump_gen),
+                patch.object(
+                    fleet_queue.validate_results,
+                    "validate_command_results",
+                    return_value={"ok": True, "errors": []},
+                ),
+                self.assertRaises(fleet_queue.QueueError) as ctx1,
+            ):
+                fleet_queue.queue(
+                    client=changed_client,
+                    models=["m1"],
+                    out_dir=root / "out1",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=cp1,
+                    env_base={},
+                    scratch_root=root / "sc1",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                )
+            self.assertIn("generation changed", str(ctx1.exception))
+            self.assertEqual(changed_client.unloads, [])
+            saved1 = json.loads(cp1.read_text(encoding="utf-8"))
+            self.assertIn("generation changed", saved1["models"]["m1"]["cleanup_error"])
+
+            # Case 2: generation evidence missing after load (loads=None).
+            missing_client = SoloGenClient(post_load_loads=None)
+            cp2 = root / "cp2.json"
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                patch.object(fleet_queue, "run_command", return_value=0),
+                patch.object(
+                    fleet_queue.validate_results,
+                    "validate_command_results",
+                    return_value={"ok": True, "errors": []},
+                ),
+                self.assertRaises(fleet_queue.QueueError) as ctx2,
+            ):
+                fleet_queue.queue(
+                    client=missing_client,
+                    models=["m1"],
+                    out_dir=root / "out2",
+                    commands_for_model=lambda _m, _o: [("suite", ["true"])],
+                    checkpoint_path=cp2,
+                    env_base={},
+                    scratch_root=root / "sc2",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                )
+            self.assertIn("missing or invalid generation evidence", str(ctx2.exception))
+            self.assertEqual(missing_client.unloads, [])
+            saved2 = json.loads(cp2.read_text(encoding="utf-8"))
+            self.assertIn("missing or invalid generation evidence", saved2["models"]["m1"]["cleanup_error"])
 
 
 if __name__ == "__main__":

@@ -451,11 +451,14 @@ def _sanitize_free_text(
     scrub_secrets: bool,
     redact_pattern: re.Pattern[str] | None,
     redact_tasks: Mapping[str, str],
+    extra_scrub_pattern: re.Pattern[str] | None = None,
 ) -> str:
     out = text
     if scrub_secrets:
         for pat in _SCRUB_PATTERNS:
             out = pat.sub("[redacted]", out)
+        if extra_scrub_pattern is not None:
+            out = extra_scrub_pattern.sub("[redacted]", out)
     if redact_pattern is not None:
         out = redact_pattern.sub(lambda m: redact_tasks[m.group(0)], out)
     return out
@@ -467,6 +470,7 @@ def _scrub_dict(
     scrub_secrets: bool,
     redact_pattern: re.Pattern[str] | None,
     redact_tasks: Mapping[str, str],
+    extra_scrub_pattern: re.Pattern[str] | None = None,
 ) -> dict[Any, Any]:
     out: dict[Any, Any] = {}
     for k, v in mapping.items():
@@ -482,6 +486,7 @@ def _scrub_dict(
                 scrub_secrets=scrub_secrets,
                 redact_pattern=redact_pattern,
                 redact_tasks=redact_tasks,
+                extra_scrub_pattern=extra_scrub_pattern,
             )
             if scrub_secrets and "[redacted]" in clean_k:
                 continue
@@ -490,6 +495,7 @@ def _scrub_dict(
             scrub_secrets=scrub_secrets,
             redact_pattern=redact_pattern,
             redact_tasks=redact_tasks,
+            extra_scrub_pattern=extra_scrub_pattern,
         )
     return out
 
@@ -500,6 +506,7 @@ def _scrub_value(
     scrub_secrets: bool,
     redact_pattern: re.Pattern[str] | None,
     redact_tasks: Mapping[str, str],
+    extra_scrub_pattern: re.Pattern[str] | None = None,
 ) -> object:
     if isinstance(val, str):
         return _sanitize_free_text(
@@ -507,6 +514,7 @@ def _scrub_value(
             scrub_secrets=scrub_secrets,
             redact_pattern=redact_pattern,
             redact_tasks=redact_tasks,
+            extra_scrub_pattern=extra_scrub_pattern,
         )
     if isinstance(val, list):
         return [
@@ -515,6 +523,7 @@ def _scrub_value(
                 scrub_secrets=scrub_secrets,
                 redact_pattern=redact_pattern,
                 redact_tasks=redact_tasks,
+                extra_scrub_pattern=extra_scrub_pattern,
             )
             for item in val
         ]
@@ -524,6 +533,7 @@ def _scrub_value(
             scrub_secrets=scrub_secrets,
             redact_pattern=redact_pattern,
             redact_tasks=redact_tasks,
+            extra_scrub_pattern=extra_scrub_pattern,
         )
     return val
 
@@ -573,6 +583,7 @@ def _validate_metadata_field(
     scrub_secrets: bool,
     redact_pattern: re.Pattern[str] | None,
     redact_tasks: Mapping[str, str],
+    extra_scrub_pattern: re.Pattern[str] | None = None,
 ) -> tuple[bool, object]:
     if key in {"family", "params", "quant", "notes", "label"}:
         if not isinstance(val, str):
@@ -582,6 +593,7 @@ def _validate_metadata_field(
             scrub_secrets=scrub_secrets,
             redact_pattern=redact_pattern,
             redact_tasks=redact_tasks,
+            extra_scrub_pattern=extra_scrub_pattern,
         )
     if key == "tags":
         return (
@@ -592,6 +604,7 @@ def _validate_metadata_field(
                     scrub_secrets=scrub_secrets,
                     redact_pattern=redact_pattern,
                     redact_tasks=redact_tasks,
+                    extra_scrub_pattern=extra_scrub_pattern,
                 )
                 for t in val
                 if isinstance(t, str) and t.strip()
@@ -604,6 +617,7 @@ def _validate_metadata_field(
                 scrub_secrets=scrub_secrets,
                 redact_pattern=redact_pattern,
                 redact_tasks=redact_tasks,
+                extra_scrub_pattern=extra_scrub_pattern,
             )
         return (True, val) if _finite_float(val) is not None else (False, None)
     if key in {"vram_gb", "hw_cost"}:
@@ -616,6 +630,7 @@ def _validate_metadata_field(
             scrub_secrets=False,
             redact_pattern=redact_pattern,
             redact_tasks=redact_tasks,
+            extra_scrub_pattern=extra_scrub_pattern,
         )
     return False, None
 
@@ -628,6 +643,7 @@ def _clean_metadata_entry(
     scrub_secrets: bool,
     redact_pattern: re.Pattern[str] | None,
     redact_tasks: Mapping[str, str],
+    extra_scrub_pattern: re.Pattern[str] | None = None,
 ) -> dict[str, Any]:
     cleaned_entry: dict[str, Any] = {}
     for k, v in entry_val.items():
@@ -640,6 +656,7 @@ def _clean_metadata_entry(
             scrub_secrets=scrub_secrets,
             redact_pattern=redact_pattern,
             redact_tasks=redact_tasks,
+            extra_scrub_pattern=extra_scrub_pattern,
         )
         if valid:
             cleaned_entry[k] = clean_v
@@ -653,6 +670,7 @@ def _sanitize_metadata_in_place(
     redact_pattern: re.Pattern[str] | None,
     redact_tasks: Mapping[str, str],
     public_fleet_hosts: frozenset[str] = _DEFAULT_PUBLIC_FLEET_HOSTS,
+    extra_scrub_pattern: re.Pattern[str] | None = None,
 ) -> None:
     if scrub_secrets:
         for top_key in list(model_metadata):
@@ -681,6 +699,7 @@ def _sanitize_metadata_in_place(
                 scrub_secrets=scrub_secrets,
                 redact_pattern=redact_pattern,
                 redact_tasks=redact_tasks,
+                extra_scrub_pattern=extra_scrub_pattern,
             )
         mapping.clear()
         mapping.update(rebuilt)
@@ -733,6 +752,119 @@ def redact_summary_tasks(summary: dict[str, Any], redact_tasks: Mapping[str, str
             row["fixture_version"] = fv_pattern.sub(lambda m: redact_tasks[m.group(0)], fv)
 
 
+_MIN_REDACTED_HOST_LEN = 3
+
+
+def _sanitize_host_value(
+    host: object,
+    *,
+    allowed_hosts: frozenset[str],
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+) -> str:
+    if host is None:
+        return ""
+    if not isinstance(host, str):
+        return "[redacted]"
+    stripped = host.strip()
+    if not stripped:
+        return ""
+    norm = stripped.lower()
+    if norm == "unknown":
+        return "unknown"
+    clean = _sanitize_free_text(
+        stripped,
+        scrub_secrets=True,
+        redact_pattern=redact_pattern,
+        redact_tasks=redact_tasks,
+    )
+    ok = (
+        norm in allowed_hosts
+        and norm not in _SENSITIVE_KEYS
+        and bool(_PUBLIC_FLEET_KEY_RE.match(stripped))
+        and clean == stripped
+    )
+    return stripped if ok else "[redacted]"
+
+
+def _collect_unapproved_hosts(
+    summary: dict[str, Any],
+    *,
+    betterbench: list[dict[str, Any]] | None,
+    kv_capacity: list[dict[str, Any]] | None,
+    model_metadata: dict[str, Any] | None,
+    allowed_hosts: frozenset[str],
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+) -> re.Pattern[str] | None:
+    candidates: list[object] = [
+        *(g.get("host") for g in summary.get("groups", ()) if isinstance(g, dict)),
+        *(p.get("host") for p in summary.get("points", ()) if isinstance(p, dict)),
+        *(
+            t.get("host")
+            for g in summary.get("groups", ())
+            if isinstance(g, dict)
+            for t in g.get("tasks", ())
+            if isinstance(t, dict)
+        ),
+        *(b.get("host") for b in (betterbench or ()) if isinstance(b, dict)),
+        *(k.get("host") for k in (kv_capacity or ()) if isinstance(k, dict)),
+    ]
+    if isinstance(model_metadata, dict) and isinstance(fleet := model_metadata.get("fleet"), dict):
+        candidates.extend(fleet.keys())
+    unapproved: set[str] = set()
+    for raw in candidates:
+        if not isinstance(raw, str):
+            continue
+        stripped = raw.strip()
+        if len(stripped) < _MIN_REDACTED_HOST_LEN or stripped.lower() in {"unknown", "unrecorded"}:
+            continue
+        sanitized = _sanitize_host_value(
+            stripped,
+            allowed_hosts=allowed_hosts,
+            redact_pattern=redact_pattern,
+            redact_tasks=redact_tasks,
+        )
+        if sanitized == "[redacted]":
+            unapproved.add(stripped)
+    if not unapproved:
+        return None
+    ordered = sorted(unapproved, key=len, reverse=True)
+    return re.compile("|".join(re.escape(h) for h in ordered), re.IGNORECASE)
+
+
+def _sanitize_summary_row(
+    row: dict[str, Any],
+    *,
+    clear_evidence: bool,
+    allowed_hosts: frozenset[str],
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+    extra_scrub_pattern: re.Pattern[str] | None,
+) -> None:
+    if clear_evidence:
+        row["evidence"] = ""
+    for key in _SENSITIVE_KEYS - ({"evidence"} if clear_evidence else set()):
+        row.pop(key, None)
+    if "host" in row:
+        row["host"] = _sanitize_host_value(
+            row.get("host"),
+            allowed_hosts=allowed_hosts,
+            redact_pattern=redact_pattern,
+            redact_tasks=redact_tasks,
+        )
+    for key, val in list(row.items()):
+        if key in {"host", "evidence"} or not isinstance(val, str):
+            continue
+        row[key] = _sanitize_free_text(
+            val,
+            scrub_secrets=True,
+            redact_pattern=redact_pattern,
+            redact_tasks=redact_tasks,
+            extra_scrub_pattern=extra_scrub_pattern,
+        )
+
+
 def sanitize_report_data(
     summary: dict[str, Any],
     *,
@@ -746,15 +878,39 @@ def sanitize_report_data(
     rt = dict(redact_tasks or {})
     redact_pattern = _redact_task_pattern(rt)
     allowed_hosts = frozenset(h.strip().lower() for h in public_fleet_hosts if h.strip())
+    unapproved_host_re = _collect_unapproved_hosts(
+        summary,
+        betterbench=betterbench,
+        kv_capacity=kv_capacity,
+        model_metadata=model_metadata,
+        allowed_hosts=allowed_hosts,
+        redact_pattern=redact_pattern,
+        redact_tasks=rt,
+    )
+    for group in summary.get("groups", ()):
+        if isinstance(group, dict):
+            _sanitize_summary_row(
+                group,
+                clear_evidence=False,
+                allowed_hosts=allowed_hosts,
+                redact_pattern=redact_pattern,
+                redact_tasks=rt,
+                extra_scrub_pattern=unapproved_host_re,
+            )
     summary_rows = [
         *summary.get("points", ()),
         *(task_row for group in summary.get("groups", ()) for task_row in group.get("tasks", ())),
     ]
     for row in summary_rows:
         if isinstance(row, dict):
-            row["evidence"] = ""
-            for key in _SENSITIVE_KEYS - {"evidence"}:
-                row.pop(key, None)
+            _sanitize_summary_row(
+                row,
+                clear_evidence=True,
+                allowed_hosts=allowed_hosts,
+                redact_pattern=redact_pattern,
+                redact_tasks=rt,
+                extra_scrub_pattern=unapproved_host_re,
+            )
     for entry in (
         *(item for item in (betterbench or ()) if isinstance(item, dict)),
         *(item for item in (kv_capacity or ()) if isinstance(item, dict)),
@@ -764,9 +920,17 @@ def sanitize_report_data(
             scrub_secrets=True,
             redact_pattern=redact_pattern,
             redact_tasks=rt,
+            extra_scrub_pattern=unapproved_host_re,
         )
         entry.clear()
         entry.update(cleaned)
+        if "host" in entry:
+            entry["host"] = _sanitize_host_value(
+                entry.get("host"),
+                allowed_hosts=allowed_hosts,
+                redact_pattern=redact_pattern,
+                redact_tasks=rt,
+            )
     if isinstance(model_metadata, dict):
         _sanitize_metadata_in_place(
             model_metadata,
@@ -774,6 +938,7 @@ def sanitize_report_data(
             redact_pattern=redact_pattern,
             redact_tasks=rt,
             public_fleet_hosts=allowed_hosts,
+            extra_scrub_pattern=unapproved_host_re,
         )
 
 
@@ -1210,6 +1375,33 @@ def _apply_record_maps(
                 doc["execution_mode"] = mapped_mode
 
 
+def _parse_public_fleet_hosts(
+    parser: argparse.ArgumentParser,
+    specs: list[str] | None,
+) -> frozenset[str]:
+    if not specs:
+        return _DEFAULT_PUBLIC_FLEET_HOSTS
+    out: set[str] = set()
+    for raw in specs:
+        stripped = raw.strip()
+        norm = stripped.lower()
+        clean = _sanitize_free_text(
+            stripped,
+            scrub_secrets=True,
+            redact_pattern=None,
+            redact_tasks={},
+        )
+        if (
+            not stripped
+            or norm in _SENSITIVE_KEYS
+            or not _PUBLIC_FLEET_KEY_RE.match(stripped)
+            or clean != stripped
+        ):
+            parser.error(f"invalid --public-fleet-host value: {raw!r}")
+        out.add(norm)
+    return frozenset(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
@@ -1245,6 +1437,7 @@ def main(argv: list[str] | None = None) -> int:
     exec_mode_map, default_exec_mode = _parse_key_value_map(
         parser, args.execution_mode_map, "--execution-mode-map",
     )
+    public_hosts = _parse_public_fleet_hosts(parser, args.public_fleet_host)
     records = summarize_scores.load_records(args.root)
     _apply_record_maps(
         records,
@@ -1312,11 +1505,6 @@ def main(argv: list[str] | None = None) -> int:
     model_metadata = load_model_metadata(args.model_metadata_json) if args.model_metadata_json is not None else None
     redact_summary_tasks(summary, redact_tasks)
     if args.sanitize:
-        public_hosts = (
-            frozenset(h.strip().lower() for h in args.public_fleet_host if h.strip())
-            if args.public_fleet_host
-            else _DEFAULT_PUBLIC_FLEET_HOSTS
-        )
         sanitize_report_data(
             summary,
             betterbench=betterbench,

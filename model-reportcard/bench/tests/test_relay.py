@@ -467,3 +467,76 @@ class RelayUnitTests(unittest.TestCase):
             if snap is not None:
                 self.assertIsNone(snap["min_free_gb"])
                 self.assertEqual(snap["busy_other_models"], ["p2"])
+
+    def test_ambiguous_or_null_card_id_telemetry_fails_closed(self) -> None:
+        gb = 1024**3
+        target = {
+            "id": "bench-tp2",
+            "state": "resident",
+            "tp": 2,
+            "file": "bench.rad",
+            "cards": [0, 1],
+            "in_flight": 0,
+            "waiting": 0,
+            "pinned": False,
+            "loads": 1,
+            "unloads": 0,
+            "parks": 0,
+        }
+        fleet_payload = [b"{}"]
+
+        class _FleetUp(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_a: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                body = fleet_payload[0]
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), _FleetUp)
+        (t := threading.Thread(target=srv.serve_forever, daemon=True)).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), t.join(timeout=2)))
+        up_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+
+        ambiguous_card_sets: tuple[list[object], ...] = (
+            # Null-ID row in array position 0 of missing assigned card 0 must NEVER fabricate card 0.
+            [{"card": None, "free_bytes": 40 * gb}, {"card": 1, "free_bytes": 40 * gb}],
+            # Duplicate card IDs in telemetry.
+            [
+                {"card": 0, "free_bytes": 40 * gb},
+                {"card": 0, "free_bytes": 5 * gb},
+                {"card": 1, "free_bytes": 40 * gb},
+            ],
+            # Extra null-ID row alongside [0, 1].
+            [
+                {"card": 0, "free_bytes": 40 * gb},
+                {"card": 1, "free_bytes": 40 * gb},
+                {"card": None, "free_bytes": 1 * gb},
+            ],
+            # Non-dict item in telemetry list.
+            [{"card": 0, "free_bytes": 40 * gb}, {"card": 1, "free_bytes": 40 * gb}, "bad"],
+        )
+
+        with relay.ScopedRelay(
+            relay.RelayConfig(
+                up_url,
+                _UP_TOK,
+                "bench-tp2",
+                _WK_TOK,
+                expose_fleet_guard=True,
+                expected_models=("bench-tp2",),
+            ),
+        ) as r:
+            for cards_list in ambiguous_card_sets:
+                fleet_payload[0] = json.dumps({"models": [target], "cards": cards_list}).encode()
+                snap_relay = long_context.get_radiance_fleet_snapshot(r.root_url, _WK_TOK, "bench-tp2")
+                self.assertIsNotNone(snap_relay)
+                if snap_relay is not None:
+                    self.assertIsNone(snap_relay["min_free_gb"])
+                snap_direct = long_context.get_radiance_fleet_snapshot(up_url, _UP_TOK, "bench-tp2")
+                self.assertIsNotNone(snap_direct)
+                if snap_direct is not None:
+                    self.assertIsNone(snap_direct["min_free_gb"])

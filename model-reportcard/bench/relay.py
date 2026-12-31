@@ -125,6 +125,16 @@ def _validate_card_invariants(
     return exp_cards
 
 
+def _explicit_card_id(item: Mapping[str, object]) -> int | None:
+    for key in ("card", "index", "id"):
+        if key in item:
+            try:
+                return _card_id(item[key])
+            except RelayError:
+                return None
+    return None
+
+
 def _sanitize_cards(doc: object, exp_cards: set[int]) -> list[dict[str, object]]:
     raw = doc.get("cards") if isinstance(doc, dict) else None
     if not isinstance(raw, list):
@@ -132,14 +142,14 @@ def _sanitize_cards(doc: object, exp_cards: set[int]) -> list[dict[str, object]]
     if not isinstance(raw, list) or not exp_cards:
         return []
     out: list[dict[str, object]] = []
-    for idx, item in enumerate(raw):
+    seen_ids: set[int] = set()
+    for item in raw:
         if not isinstance(item, dict):
-            continue
-        raw_cid = next((item[k] for k in ("card", "index", "id") if item.get(k) is not None), idx)
-        try:
-            cid = _card_id(raw_cid)
-        except RelayError:
-            continue
+            return []
+        cid = _explicit_card_id(item)
+        if cid is None or cid in seen_ids:
+            return []
+        seen_ids.add(cid)
         if cid not in exp_cards:
             continue
         row: dict[str, object] = {"card": cid}

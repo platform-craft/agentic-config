@@ -480,6 +480,24 @@ def wait_for_state(
     _fail(f"timeout waiting for {model} state {sorted(wanted)}; last={state}")
 
 
+def _validate_model_tp_cards(
+    mid: str,
+    info: dict[str, Any],
+    cards: list[int],
+    *,
+    stage: str,
+) -> None:
+    tp = info.get("tp")
+    if tp is None:
+        return
+    if type(tp) is not int or tp <= 0:
+        _fail(f"{stage}: model {mid} has invalid tp={tp!r}")
+    if (info.get("state") in RESIDENT_STATES or cards) and len(cards) != tp:
+        _fail(
+            f"{stage}: model {mid} tp={tp} does not match {len(cards)} cards ({cards})",
+        )
+
+
 def _collect_other_models(
     models: dict[str, dict[str, Any]],
     model: str,
@@ -496,10 +514,16 @@ def _collect_other_models(
         if mid in allow_resident:
             if state_str not in COLD_STATES | RESIDENT_STATES:
                 other_loaded.append(mid)
-            elif state_str in RESIDENT_STATES and not cards:
-                _fail(f"allowed resident model {mid} reported no cards")
             else:
+                if state_str in RESIDENT_STATES and not cards:
+                    _fail(f"allowed resident model {mid} reported no cards")
+                _validate_model_tp_cards(mid, info, cards, stage="assert_can_load")
                 for cid in cards:
+                    if cid in allowed_cards:
+                        _fail(
+                            f"card overlap on card {cid} between allowed resident "
+                            f"{allowed_cards[cid]} and {mid}",
+                        )
                     allowed_cards[cid] = mid
             continue
         allowed_states = (
@@ -537,6 +561,7 @@ def assert_can_load(
         _fail(
             f"target model {model} reported no cards while allowed resident models are loaded",
         )
+    _validate_model_tp_cards(model, target_info, target_cards, stage="assert_can_load")
     for cid in target_cards:
         if cid in allowed_cards:
             _fail(
@@ -744,7 +769,7 @@ def _validate_pack_model_spec(
         _fail(f"duplicate model id in batch manifest: {mid}")
     seen_ids.add(mid)
     tp = raw.get("tp")
-    if not isinstance(tp, int) or tp < 1:
+    if isinstance(tp, bool) or not isinstance(tp, int) or tp < 1:
         _fail(f"model {mid} needs a positive integer tp")
     cards = _validate_pack_model_cards(mid, raw.get("cards"), tp, used_cards)
     model_entry: dict[str, Any] = {"id": mid, "tp": tp, "cards": cards}
@@ -818,29 +843,55 @@ def manifest_fingerprint(manifest: dict[str, Any]) -> str:
 
 
 def model_cards(info: dict[str, Any]) -> list[int]:
-    raw = info.get("cards")
+    raw = info.get("cards") if info.get("cards") is not None else info.get("gpus")
     if raw is None:
-        raw = info.get("gpus")
+        return []
+    if not isinstance(raw, list):
+        _fail(f"unreadable card placement value: {raw!r}")
     cards: list[int] = []
-    for item in raw or []:
-        try:
+    for item in raw:
+        if type(item) is int and item >= 0:
+            cards.append(item)
+        elif isinstance(item, str) and item.isascii() and item.isdigit():
             cards.append(int(item))
-        except (TypeError, ValueError) as exc:
-            _fail_from(f"unreadable card placement value: {item!r}", exc)
+        else:
+            _fail(f"unreadable card placement value: {item!r}")
+    if len(set(cards)) != len(cards):
+        _fail(f"duplicate card placement values: {cards!r}")
     return sorted(cards)
 
 
+def _explicit_card_id(card: dict[str, Any]) -> int | None:
+    for key in ("card", "index", "id"):
+        if key in card:
+            val = card[key]
+            if type(val) is int and val >= 0:
+                return val
+            if isinstance(val, str) and val.isascii() and val.isdigit():
+                return int(val)
+            return None
+    return None
+
+
 def fleet_card_free_bytes(doc: dict[str, Any]) -> dict[int, int | None]:
+    raw_cards = doc.get("cards") if doc.get("cards") is not None else doc.get("gpus")
+    if not isinstance(raw_cards, list):
+        return {}
     out: dict[int, int | None] = {}
-    for card in doc.get("cards") or []:
-        if not isinstance(card, dict) or card.get("card") is None:
-            continue
-        try:
-            cid = int(card["card"])
-        except (TypeError, ValueError):
-            continue
+    for card in raw_cards:
+        if not isinstance(card, dict):
+            return {}
+        cid = _explicit_card_id(card)
+        if cid is None or cid in out:
+            return {}
         free = card.get("free_bytes")
-        out[cid] = int(free) if isinstance(free, (int, float)) else None
+        valid_free = (
+            not isinstance(free, bool)
+            and isinstance(free, (int, float))
+            and math.isfinite(float(free))
+            and free >= 0
+        )
+        out[cid] = int(free) if valid_free else None
     return out
 
 
@@ -878,10 +929,16 @@ def _check_allowed_resident_state(
             f"{stage}: allowed resident model {mid} is in unhandled state "
             f"{info.get('state')!r}",
         )
-    ext_cards = info.get("cards") or []
+    ext_cards = model_cards(info)
     if info.get("state") in RESIDENT_STATES and not ext_cards:
         _fail(f"{stage}: allowed resident model {mid} reported no cards")
+    _validate_model_tp_cards(mid, info, ext_cards, stage=stage)
     for cid in ext_cards:
+        if cid in external_cards:
+            _fail(
+                f"{stage}: card overlap on card {cid} between allowed resident "
+                f"{external_cards[cid]} and {mid}",
+            )
         external_cards[cid] = mid
 
 
@@ -928,6 +985,30 @@ def _check_pack_fleet_states(
     return external_cards
 
 
+def _check_cold_pack_target(
+    spec: dict[str, Any],
+    info: dict[str, Any],
+    *,
+    stage: str,
+) -> None:
+    mid = spec["id"]
+    if info.get("state") not in COLD_STATES:
+        _fail(
+            f"{stage}: expected {mid} cold/failed before load, "
+            f"state={info.get('state')!r}",
+        )
+    if info.get("tp") is not None and (
+        type(info["tp"]) is not int or info["tp"] != spec["tp"]
+    ):
+        _fail(
+            f"{stage}: model {mid} fleet tp={info.get('tp')!r} != manifest tp={spec['tp']}",
+        )
+    pre_cards = model_cards(info)
+    _validate_model_tp_cards(mid, info, pre_cards, stage=stage)
+    if pre_cards:
+        _fail(f"{stage}: cold target {mid} unexpectedly holds cards {pre_cards}")
+
+
 def _check_pack_model_placements(
     manifest: dict[str, Any],
     models: dict[str, dict[str, Any]],
@@ -950,11 +1031,7 @@ def _check_pack_model_placements(
         if not info:
             _fail(f"{stage}: target model {mid} is not present in fleet")
         if mid not in loaded_ids:
-            if info.get("state") not in COLD_STATES:
-                _fail(
-                    f"{stage}: expected {mid} cold/failed before load, "
-                    f"state={info.get('state')!r}",
-                )
+            _check_cold_pack_target(spec, info, stage=stage)
             continue
         _check_loaded_pack_model(
             spec,
@@ -983,7 +1060,8 @@ def _check_loaded_pack_model(
             f"{stage}: loaded model {mid} is not resident "
             f"(state={info.get('state')!r})",
         )
-    actual_cards = info.get("cards") or []
+    actual_cards = model_cards(info)
+    _validate_model_tp_cards(mid, info, actual_cards, stage=stage)
     if external_cards and not actual_cards:
         _fail(
             f"{stage}: loaded model {mid} reported no cards while allowed resident models are loaded",
@@ -1365,6 +1443,7 @@ def _cleanup_solo_model(
     entry: dict[str, Any],
     *,
     loaded_here: bool,
+    expected_generation: tuple[Any, Any, Any] | None = None,
     scoped: relay.ScopedRelay | None,
     checkpoint_path: Path,
     checkpoint: dict[str, Any],
@@ -1375,7 +1454,17 @@ def _cleanup_solo_model(
         scoped.close()
     try:
         if loaded_here and client is not None:
-            unload_doc, _ = unload_model(client, model, allow_resident=allow_resident)
+            if expected_generation is None or not _is_valid_generation(expected_generation):
+                _fail(
+                    f"refusing to unload {model}: missing or invalid generation evidence "
+                    f"{expected_generation!r}",
+                )
+            unload_doc, _ = unload_model(
+                client,
+                model,
+                expected_generation=expected_generation,
+                allow_resident=allow_resident,
+            )
             entry["fleet_after"] = summary(unload_doc)
         elif client is not None:
             entry["fleet_after"] = summary(client.fleet())
@@ -1451,6 +1540,7 @@ def _run_solo_model(
     entry["fleet_before"] = summary(before_doc)
     entry["started_utc"] = utc_now()
     loaded_here, scoped = False, None
+    loaded_gen: tuple[object, object, object] | None = None
     try:
         entry["disk_before"] = check_disk(
             [out_dir, scratch_root],
@@ -1479,6 +1569,8 @@ def _run_solo_model(
             raise
         if loaded_here:
             loaded_models.append(model)
+            if client is not None:
+                loaded_gen = _model_generation(model_items(after_doc).get(model) or {})
         entry["loaded_by_queue"] = loaded_here
         entry["fleet_loaded"] = summary(after_doc)
         atomic_write(checkpoint_path, checkpoint)
@@ -1526,6 +1618,7 @@ def _run_solo_model(
             model,
             entry,
             loaded_here=loaded_here,
+            expected_generation=loaded_gen,
             scoped=scoped,
             checkpoint_path=checkpoint_path,
             checkpoint=checkpoint,
@@ -1969,8 +2062,10 @@ def _load_pack_spec(
         allow_resident=allow_resident,
     )
     info = model_items(current_doc).get(mid) or {}
-    if info.get("tp") is not None and int(info["tp"]) != spec["tp"]:
-        _fail(f"model {mid} fleet tp={info.get('tp')} != manifest tp={spec['tp']}")
+    if info.get("tp") is not None and (
+        type(info["tp"]) is not int or info["tp"] != spec["tp"]
+    ):
+        _fail(f"model {mid} fleet tp={info.get('tp')!r} != manifest tp={spec['tp']}")
     entry = checkpoint["models"].setdefault(mid, {"commands": {}})
     entry["load_pending"] = True
     checkpoint["load_pending"] = mid
@@ -1999,10 +2094,10 @@ def _load_pack_spec(
     save()
     loaded_doc = wait_for_state(client, mid, RESIDENT_STATES, effective_load_timeout)
     gen = _model_generation(model_items(loaded_doc).get(mid) or {})
-    if work_cutoff is not None and gen[0] is None:
+    if not _is_valid_generation(gen):
         entry["residency_failure"] = "missing generation evidence"
         save()
-        _fail(f"after load {mid}: missing generation evidence in bounded mode")
+        _fail(f"after load {mid}: missing generation evidence")
     loaded_generations[mid] = gen
     try:
         snap = _assert_pack_residency(
@@ -2031,7 +2126,6 @@ def _unload_pack_owned(
     cleanup_errors: list[str],
     *,
     reason: str,
-    work_cutoff: float | None,
     queue_deadline: float | None,
     unload_timeout_s: int,
     set_client_deadline: Callable[[float | None], None],
@@ -2045,7 +2139,7 @@ def _unload_pack_owned(
         entry = checkpoint["models"].setdefault(mid, {"commands": {}})
         try:
             expected_gen = loaded_generations.get(mid)
-            if work_cutoff is not None and (expected_gen is None or expected_gen[0] is None):
+            if expected_gen is None or not _is_valid_generation(expected_gen):
                 _fail(f"refusing to unload {mid}: missing generation evidence")
             effective_timeout: float = float(unload_timeout_s)
             if queue_deadline is not None:
@@ -2625,7 +2719,6 @@ def _run_packed_queue(
             loaded_generations,
             cleanup_errors,
             reason=reason,
-            work_cutoff=work_cutoff,
             queue_deadline=queue_deadline,
             unload_timeout_s=unload_timeout_s,
             set_client_deadline=set_client_deadline,
