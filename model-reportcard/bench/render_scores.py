@@ -411,6 +411,7 @@ _PATH_PREFIXES = (
     "https://127.",
     "https://localhost",
 )
+_PUBLIC_FLEET_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$")
 _SCRUB_PATTERNS = (
     re.compile(r"https?://\S+", re.IGNORECASE),
     re.compile(r"\bBearer\s+\S+", re.IGNORECASE),
@@ -418,6 +419,13 @@ _SCRUB_PATTERNS = (
     re.compile(r"\b(?:api[_-]?key|token|secret|password)\s*[:=]\s*\S+", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9._-])/(?:home|Users|tmp|var|etc|opt|mnt|srv)/\S+"),
     re.compile(r"\b[A-Za-z]:\\\S+"),
+    re.compile(r"\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*(?:%[^\]]+)?\](?::\d+)?"),
+    re.compile(
+        r"(?<![A-Za-z0-9_:])(?:(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*(?:\.\d{1,3}){0,3})?|::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*(?:\.\d{1,3}){0,3}))(?:%[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_:])",
+    ),
+    re.compile(
+        r"(?<![A-Za-z0-9_:])(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}(?:\.\d{1,3}){0,3}(?:%[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_:])",
+    ),
     re.compile(
         r"\b(?:10(?:\.\d{1,3}){3}|127(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(?::\d+)?\b",
     ),
@@ -435,6 +443,55 @@ def _redact_task_pattern(redact_tasks: Mapping[str, str] | None) -> re.Pattern[s
     return re.compile("|".join(re.escape(old) for old in ordered))
 
 
+def _sanitize_free_text(
+    text: str,
+    *,
+    scrub_secrets: bool,
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+) -> str:
+    out = text
+    if scrub_secrets:
+        for pat in _SCRUB_PATTERNS:
+            out = pat.sub("[redacted]", out)
+    if redact_pattern is not None:
+        out = redact_pattern.sub(lambda m: redact_tasks[m.group(0)], out)
+    return out
+
+
+def _scrub_dict(
+    mapping: dict[Any, Any],
+    *,
+    scrub_secrets: bool,
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+) -> dict[Any, Any]:
+    out: dict[Any, Any] = {}
+    for k, v in mapping.items():
+        clean_k: object = k
+        if isinstance(k, str):
+            stripped = k.strip()
+            if scrub_secrets and (
+                stripped.lower() in _SENSITIVE_KEYS or stripped.startswith(_PATH_PREFIXES)
+            ):
+                continue
+            clean_k = _sanitize_free_text(
+                k,
+                scrub_secrets=scrub_secrets,
+                redact_pattern=redact_pattern,
+                redact_tasks=redact_tasks,
+            )
+            if scrub_secrets and "[redacted]" in clean_k:
+                continue
+        out[clean_k] = _scrub_value(
+            v,
+            scrub_secrets=scrub_secrets,
+            redact_pattern=redact_pattern,
+            redact_tasks=redact_tasks,
+        )
+    return out
+
+
 def _scrub_value(
     val: object,
     *,
@@ -443,13 +500,12 @@ def _scrub_value(
     redact_tasks: Mapping[str, str],
 ) -> object:
     if isinstance(val, str):
-        out = val
-        if scrub_secrets:
-            for pat in _SCRUB_PATTERNS:
-                out = pat.sub("[redacted]", out)
-        if redact_pattern is not None:
-            out = redact_pattern.sub(lambda m: redact_tasks[m.group(0)], out)
-        return out
+        return _sanitize_free_text(
+            val,
+            scrub_secrets=scrub_secrets,
+            redact_pattern=redact_pattern,
+            redact_tasks=redact_tasks,
+        )
     if isinstance(val, list):
         return [
             _scrub_value(
@@ -461,16 +517,47 @@ def _scrub_value(
             for item in val
         ]
     if isinstance(val, dict):
-        return {
-            k: _scrub_value(
-                v,
-                scrub_secrets=scrub_secrets,
-                redact_pattern=redact_pattern,
-                redact_tasks=redact_tasks,
-            )
-            for k, v in val.items()
-        }
+        return _scrub_dict(
+            val,
+            scrub_secrets=scrub_secrets,
+            redact_pattern=redact_pattern,
+            redact_tasks=redact_tasks,
+        )
     return val
+
+
+def _clean_metadata_key(
+    section: str,
+    entry_key: object,
+    *,
+    scrub_secrets: bool,
+    redact_pattern: re.Pattern[str] | None,
+    redact_tasks: Mapping[str, str],
+) -> str | None:
+    if not isinstance(entry_key, str):
+        return None
+    clean_key = _sanitize_free_text(
+        entry_key,
+        scrub_secrets=scrub_secrets,
+        redact_pattern=redact_pattern,
+        redact_tasks=redact_tasks,
+    )
+    if not scrub_secrets:
+        return clean_key
+    if section == "fleet":
+        ok = (
+            entry_key.strip().lower() not in _SENSITIVE_KEYS
+            and bool(_PUBLIC_FLEET_KEY_RE.match(entry_key))
+            and clean_key == entry_key
+        )
+        return entry_key if ok else None
+    bad_model = (
+        "[redacted]" in clean_key
+        or "/" in clean_key
+        or "://" in clean_key
+        or clean_key.strip().lower() in _SENSITIVE_KEYS
+    )
+    return None if bad_model else clean_key
 
 
 def _sanitize_metadata_in_place(
@@ -488,25 +575,29 @@ def _sanitize_metadata_in_place(
         mapping = model_metadata.get(section)
         if not isinstance(mapping, dict):
             continue
-        for entry_key in list(mapping):
-            entry_val = mapping.get(entry_key)
-            drop_entry = scrub_secrets and (
-                not isinstance(entry_val, dict)
-                or (section == "fleet" and entry_key in _SENSITIVE_KEYS)
+        rebuilt: dict[str, Any] = {}
+        for entry_key, entry_val in list(mapping.items()):
+            clean_key = _clean_metadata_key(
+                section,
+                entry_key,
+                scrub_secrets=scrub_secrets,
+                redact_pattern=redact_pattern,
+                redact_tasks=redact_tasks,
             )
-            if drop_entry:
-                mapping.pop(entry_key, None)
-            elif isinstance(entry_val, dict):
-                mapping[entry_key] = {
-                    k: _scrub_value(
-                        v,
-                        scrub_secrets=scrub_secrets,
-                        redact_pattern=redact_pattern,
-                        redact_tasks=redact_tasks,
-                    )
-                    for k, v in entry_val.items()
-                    if not scrub_secrets or k in allowed
-                }
+            if clean_key is None or not isinstance(entry_val, dict):
+                continue
+            rebuilt[clean_key] = {
+                k: _scrub_value(
+                    v,
+                    scrub_secrets=scrub_secrets,
+                    redact_pattern=redact_pattern,
+                    redact_tasks=redact_tasks,
+                )
+                for k, v in entry_val.items()
+                if not scrub_secrets or k in allowed
+            }
+        mapping.clear()
+        mapping.update(rebuilt)
 
 
 def load_model_metadata(path: Path) -> dict[str, Any]:
@@ -580,17 +671,14 @@ def sanitize_report_data(
         *(item for item in (betterbench or ()) if isinstance(item, dict)),
         *(item for item in (kv_capacity or ()) if isinstance(item, dict)),
     ):
-        for key in list(entry):
-            val = entry.get(key)
-            if key in _SENSITIVE_KEYS or (isinstance(val, str) and val.strip().startswith(_PATH_PREFIXES)):
-                entry.pop(key, None)
-            else:
-                entry[key] = _scrub_value(
-                    val,
-                    scrub_secrets=True,
-                    redact_pattern=redact_pattern,
-                    redact_tasks=rt,
-                )
+        cleaned = _scrub_dict(
+            entry,
+            scrub_secrets=True,
+            redact_pattern=redact_pattern,
+            redact_tasks=rt,
+        )
+        entry.clear()
+        entry.update(cleaned)
     if isinstance(model_metadata, dict):
         _sanitize_metadata_in_place(
             model_metadata,

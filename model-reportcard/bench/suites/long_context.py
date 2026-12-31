@@ -24,6 +24,7 @@ import contextlib
 import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import sys
@@ -34,7 +35,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_OUT_DIR = Path(os.environ.get("BENCH_LONG_CONTEXT_OUT", "long-context-results"))
@@ -238,38 +239,64 @@ def admin_req(base_url: str, api_key: str, path: str, timeout: int = 20) -> tupl
         return 0, ""
 
 
+def _finite_nonneg(val: object) -> float | None:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    fval = float(val)
+    return fval if math.isfinite(fval) and fval >= 0.0 else None
+
+
 def _parse_card_free_gb(gpus: list[Any]) -> dict[str, float]:
     card_free_gb: dict[str, float] = {}
     for idx, g in enumerate(gpus):
         if not isinstance(g, dict):
             continue
         gid = str(g.get("card", g.get("index", g.get("id", idx))))
-        free_gb = g.get("vram_free_gb")
-        if free_gb is None and g.get("free_bytes") is not None:
-            free_gb = float(g["free_bytes"]) / (1024 ** 3)
-        if free_gb is None and g.get("vram_total_gb") is not None and g.get("vram_used_gb") is not None:
-            free_gb = float(g["vram_total_gb"]) - float(g["vram_used_gb"])
+        free_gb = _finite_nonneg(g.get("vram_free_gb"))
+        if free_gb is None and (free_bytes := _finite_nonneg(g.get("free_bytes"))) is not None:
+            free_gb = free_bytes / (1024 ** 3)
+        if free_gb is None:
+            tot = _finite_nonneg(g.get("vram_total_gb"))
+            used = _finite_nonneg(g.get("vram_used_gb"))
+            if tot is not None and used is not None and tot >= used:
+                free_gb = tot - used
         if free_gb is not None:
-            card_free_gb[gid] = round(float(free_gb), 3)
+            card_free_gb[gid] = round(free_gb, 3)
     return card_free_gb
 
 
 def _busy_other_models(
     iter_models: list[tuple[str, Any]],
     model_id: str,
+    *,
+    cards_used: Sequence[object] = (),
+    allow_disjoint_siblings: bool = False,
 ) -> list[str]:
+    own_cards = {str(c) for c in cards_used}
     busy_others: list[str] = []
     for mid, info in iter_models:
         if mid == model_id or not isinstance(info, dict):
             continue
         active = int(info.get("active_requests", info.get("active", info.get("in_flight", 0))) or 0)
         queued = int(info.get("queued_requests", info.get("queued", info.get("waiting", 0))) or 0)
-        if active > 0 or queued > 0:
-            busy_others.append(mid)
+        if active <= 0 and queued <= 0:
+            continue
+        if allow_disjoint_siblings and own_cards:
+            other_raw = info.get("cards") or info.get("gpus") or []
+            other_cards = {str(c) for c in other_raw} if isinstance(other_raw, list) else set()
+            if other_cards and own_cards.isdisjoint(other_cards):
+                continue
+        busy_others.append(mid)
     return busy_others
 
 
-def get_radiance_fleet_snapshot(base_url: str, api_key: str, model_id: str) -> dict[str, Any] | None:
+def get_radiance_fleet_snapshot(
+    base_url: str,
+    api_key: str,
+    model_id: str,
+    *,
+    allow_disjoint_siblings: bool = False,
+) -> dict[str, Any] | None:
     """Read the Radiance fleet snapshot for live VRAM and residency checks."""
     code, body = admin_req(base_url, api_key, "/admin/fleet", timeout=20)
     if code != _HTTP_OK:
@@ -289,10 +316,21 @@ def get_radiance_fleet_snapshot(base_url: str, api_key: str, model_id: str) -> d
     cards_used = (m_info or {}).get("cards") or (m_info or {}).get("gpus") or []
     gpus = fleet.get("gpus") or fleet.get("cards") or []
     card_free_gb = _parse_card_free_gb(gpus)
-    busy_others = _busy_other_models(iter_models, model_id)
+    busy_others = _busy_other_models(
+        iter_models,
+        model_id,
+        cards_used=cards_used if isinstance(cards_used, list) else (),
+        allow_disjoint_siblings=allow_disjoint_siblings,
+    )
 
-    vals = [card_free_gb[str(c)] for c in cards_used if str(c) in card_free_gb] if cards_used else list(card_free_gb.values())
-    min_free_on_model_cards = min(vals) if vals else None
+    if cards_used:
+        min_free_on_model_cards = (
+            min(card_free_gb[str(c)] for c in cards_used)
+            if all(str(c) in card_free_gb for c in cards_used)
+            else None
+        )
+    else:
+        min_free_on_model_cards = min(card_free_gb.values()) if card_free_gb else None
 
     host_mem = fleet.get("host_memory") or fleet.get("host") or {}
     held = host_mem.get("held_gb")
@@ -469,8 +507,15 @@ def _check_pre_band_fleet(
     api_key: str,
     model_id: str,
     min_vram_req: float,
+    *,
+    allow_disjoint_siblings: bool = False,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
-    fleet_before = get_radiance_fleet_snapshot(base_url, api_key, model_id)
+    fleet_before = get_radiance_fleet_snapshot(
+        base_url,
+        api_key,
+        model_id,
+        allow_disjoint_siblings=allow_disjoint_siblings,
+    )
     if fleet_before is None:
         reason = "fleet_api_unreachable"
         return None, {"target_tokens": band, "status": "aborted_fail_closed", "reason": reason}, reason
@@ -539,10 +584,16 @@ def _run_band(
     chars_per_token: float,
     min_vram_req: float,
 ) -> tuple[dict[str, Any], str | None, bool]:
+    allow_disjoint = bool(getattr(args, "allow_disjoint_siblings", False))
     fleet_before = None
     if args.host == "radiance":
         fleet_before, err_rec, stop_reason = _check_pre_band_fleet(
-            band, base_url, api_key, model_id, min_vram_req,
+            band,
+            base_url,
+            api_key,
+            model_id,
+            min_vram_req,
+            allow_disjoint_siblings=allow_disjoint,
         )
         if err_rec is not None:
             return err_rec, stop_reason, False
@@ -569,7 +620,16 @@ def _run_band(
             worker_results.append(res)
     band_wall_s = round(time.monotonic() - t_band, 3)
 
-    fleet_after = get_radiance_fleet_snapshot(base_url, api_key, model_id) if args.host == "radiance" else None
+    fleet_after = (
+        get_radiance_fleet_snapshot(
+            base_url,
+            api_key,
+            model_id,
+            allow_disjoint_siblings=allow_disjoint,
+        )
+        if args.host == "radiance"
+        else None
+    )
     residency_changed = bool(
         fleet_before
         and fleet_after
@@ -609,8 +669,15 @@ def _check_radiance_init(
     api_key: str,
     model_id: str,
     advertised_max_len: int | None,
+    *,
+    allow_disjoint_siblings: bool = False,
 ) -> tuple[bool, int | None]:
-    fleet_init = get_radiance_fleet_snapshot(base_url, api_key, model_id)
+    fleet_init = get_radiance_fleet_snapshot(
+        base_url,
+        api_key,
+        model_id,
+        allow_disjoint_siblings=allow_disjoint_siblings,
+    )
     if fleet_init is None:
         print("FAIL-CLOSED: could not read Radiance /admin/fleet", file=sys.stderr)
         return False, advertised_max_len
@@ -652,7 +719,11 @@ def run_probe(args: argparse.Namespace) -> int:
 
     if args.host == "radiance":
         ok, advertised_max_len = _check_radiance_init(
-            base_url, api_key, model_id, advertised_max_len,
+            base_url,
+            api_key,
+            model_id,
+            advertised_max_len,
+            allow_disjoint_siblings=bool(getattr(args, "allow_disjoint_siblings", False)),
         )
         if not ok:
             return 3
@@ -743,6 +814,7 @@ def main() -> int:
     p.add_argument("--concurrency", type=int, default=1)
     p.add_argument("--min-vram-free-gb", type=float, default=None)
     p.add_argument("--timeout", type=int, default=1200)
+    p.add_argument("--allow-disjoint-siblings", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     return run_probe(p.parse_args())
 

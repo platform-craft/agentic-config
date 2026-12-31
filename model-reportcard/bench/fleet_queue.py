@@ -549,6 +549,10 @@ def assert_can_load(
     _fail(f"target model {model} is in unhandled state {state!r}; refusing to act")
 
 
+def _is_valid_generation(gen: tuple[object, object, object]) -> bool:
+    return all(type(v) is int and v >= 0 for v in gen)
+
+
 def load_model(
     client: RadianceClient,
     model: str,
@@ -594,9 +598,9 @@ def load_model(
             target_after.get("parks"),
         )
         owns_load = (
-            isinstance(before_gen[0], int)
-            and not isinstance(before_gen[0], bool)
-            and after_gen == (before_gen[0] + 1, before_gen[1], before_gen[2])
+            _is_valid_generation(before_gen)
+            and _is_valid_generation(after_gen)
+            and after_gen == (int(before_gen[0]) + 1, before_gen[1], before_gen[2])
         )
         refuse_reason = (
             "target is pinned"
@@ -1117,6 +1121,19 @@ def run_command(
                 _fail_from(f"command exceeded {timeout_s}s timeout", None)
 
 
+def _with_packed_long_context_flag(
+    commands: list[tuple[str, list[str]]],
+) -> list[tuple[str, list[str]]]:
+    out: list[tuple[str, list[str]]] = []
+    for suite, argv in commands:
+        is_long_ctx = any(str(tok).endswith("long_context.py") for tok in argv)
+        if is_long_ctx and "--allow-disjoint-siblings" not in argv:
+            out.append((suite, [*argv, "--allow-disjoint-siblings"]))
+        else:
+            out.append((suite, argv))
+    return out
+
+
 def build_commands(
     *,
     matrix_config: Path,
@@ -1151,7 +1168,8 @@ def build_commands(
         model_key=model,
         execution_mode=execution_mode,
     )
-    return matrix.build_commands(config, bank, suites, args)
+    commands = matrix.build_commands(config, bank, suites, args)
+    return _with_packed_long_context_flag(commands) if execution_mode == "packed" else commands
 
 
 def _rewrite_base_url(commands: list[tuple[str, list[str]]], base_url: str) -> list[tuple[str, list[str]]]:
@@ -1803,7 +1821,7 @@ def _prepare_pack_commands(
     for spec in manifest["models"]:
         mid = spec["id"]
         checkpoint["models"].setdefault(mid, {"commands": {}})
-        commands = commands_for_model(mid, out_dir / mid)
+        commands = _with_packed_long_context_flag(commands_for_model(mid, out_dir / mid))
         if not commands:
             _fail(f"no commands selected for model {mid}")
         resolved_timeouts: list[int] = []

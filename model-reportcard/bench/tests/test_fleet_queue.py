@@ -17,6 +17,8 @@ from unittest.mock import patch
 from urllib import parse
 
 import fleet_queue
+import relay
+from suites import long_context
 
 SECOND_THREAD_CALL = 2
 
@@ -1805,7 +1807,9 @@ class AllowResidentModelsTests(unittest.TestCase):
                 self,
                 target_cards: list[int],
                 *,
-                initial_loads: int | None = 0,
+                initial_loads: object = 0,
+                initial_unloads: object = 0,
+                initial_parks: object = 0,
                 post_load_patch: dict[str, object] | None = None,
             ) -> None:
                 self.target_cards = target_cards
@@ -1830,8 +1834,8 @@ class AllowResidentModelsTests(unittest.TestCase):
                         "waiting": 0,
                         "pinned": False,
                         "loads": initial_loads,
-                        "unloads": 0,
-                        "parks": 0,
+                        "unloads": initial_unloads,
+                        "parks": initial_parks,
                     },
                 }
 
@@ -1940,12 +1944,17 @@ class AllowResidentModelsTests(unittest.TestCase):
         self.assertEqual(empty_post_client.unloads, ["/admin/models/bench-tp2/unload"])
         self.assertEqual(empty_post_client.models["bench-tp2"]["state"], "cold")
 
-        # Guarded rollback refuses to unload when post-load target is busy, pinned, or generation mismatches/missing.
+        # Guarded rollback refuses to unload when post-load target is busy, pinned, or generation mismatches/missing/non-int.
         for label, client_case in (
             ("busy", SeqClient([1, 2], post_load_patch={"waiting": 1})),
             ("pinned", SeqClient([1, 2], post_load_patch={"pinned": True})),
             ("gen_mismatch", SeqClient([1, 2], post_load_patch={"loads": 2})),
-            ("gen_missing", SeqClient([1, 2], initial_loads=None)),
+            ("gen_missing_loads", SeqClient([1, 2], initial_loads=None)),
+            ("gen_missing_unloads", SeqClient([1, 2], initial_unloads=None)),
+            ("gen_missing_parks", SeqClient([1, 2], initial_parks=None)),
+            ("gen_float_unloads", SeqClient([1, 2], initial_unloads=0.0)),
+            ("gen_bool_parks", SeqClient([1, 2], initial_parks=False)),
+            ("gen_bool_loads", SeqClient([1, 2], initial_loads=False)),
         ):
             with self.subTest(rollback_refusal=label):
                 with self.assertRaises(fleet_queue.QueueError) as ctx:
@@ -2423,6 +2432,187 @@ class AllowResidentModelsTests(unittest.TestCase):
             self.assertEqual(models_state["p2"]["loads"], 0)
             self.assertEqual(models_state["p3"]["loads"], 1)
             self.assertEqual(models_state["p3"]["state"], "cold")
+
+    def _start_packed_mock_server(
+        self,
+        state_lock: threading.Lock,
+        models_state: dict[str, dict[str, object]],
+        card_map: dict[str, list[int]],
+        card_free: dict[int, int],
+    ) -> str:
+        class _Up(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_a: object) -> None:
+                return
+
+            def _send_json(self, doc: dict[str, object], status: int = HTTPStatus.OK) -> None:
+                body = json.dumps(doc).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self) -> None:
+                with state_lock:
+                    snap = {
+                        "version": "2.14.0",
+                        "cards": [
+                            {"card": i, "free_bytes": card_free[i], "queues": 0}
+                            for i in range(4)
+                        ],
+                        "models": {k: dict(v) for k, v in models_state.items()},
+                    }
+                self._send_json(snap)
+
+            def do_POST(self) -> None:
+                parts = self.path.strip("/").split("/")
+                mid, action = parts[2], parts[3]
+                with state_lock:
+                    if action == "load":
+                        models_state[mid]["state"] = "resident"
+                        models_state[mid]["cards"] = list(card_map[mid])
+                        models_state[mid]["loads"] = int(models_state[mid]["loads"]) + 1
+                        self._send_json({"ok": True})
+                        return
+                    if action == "unload":
+                        models_state[mid]["state"] = "cold"
+                        models_state[mid]["cards"] = []
+                        models_state[mid]["unloads"] = int(models_state[mid]["unloads"]) + 1
+                        self._send_json({"ok": True})
+                        return
+                self._send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), _Up)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), t.join(timeout=2)))
+        return f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def test_packed_two_busy_siblings_long_context_flag_and_relay(self) -> None:
+        gb = 1024**3
+        manifest = {
+            "version": 1,
+            "run_id": "pack-siblings-1",
+            "host": "radiance",
+            "execution_mode": "packed",
+            "min_headroom_gb": 10.0,
+            "models": [
+                {"id": "p1", "tp": 2, "cards": [0, 1], "min_headroom_gb": 10.0},
+                {"id": "p2", "tp": 2, "cards": [2, 3], "min_headroom_gb": 10.0},
+            ],
+        }
+        state_lock = threading.Lock()
+        models_state: dict[str, dict[str, object]] = {
+            mid: {
+                "state": "cold",
+                "tp": 2,
+                "file": f"{mid}.rad",
+                "cards": [],
+                "in_flight": 0,
+                "waiting": 0,
+                "pinned": False,
+                "loads": 0,
+                "unloads": 0,
+                "parks": 0,
+            }
+            for mid in ("p1", "p2")
+        }
+        root_url = self._start_packed_mock_server(
+            state_lock,
+            models_state,
+            {"p1": [0, 1], "p2": [2, 3]},
+            {0: 36 * gb, 1: 32 * gb, 2: 44 * gb, 3: 40 * gb},
+        )
+        up_auth = f"auth-{manifest['run_id']}"
+        barrier = threading.Barrier(2, timeout=5.0)
+        snaps: dict[str, dict[str, object] | None] = {}
+        seen_argvs: dict[str, list[str]] = {}
+
+        def fake_run_command(
+            argv: list[str],
+            env: dict[str, str],
+            **_kwargs: object,
+        ) -> int:
+            mid = argv[argv.index("--model") + 1]
+            seen_argvs[mid] = list(argv)
+            with state_lock:
+                models_state[mid]["in_flight"] = 1
+            barrier.wait()
+            base_url = argv[argv.index("--base-url") + 1]
+            snaps[mid] = long_context.get_radiance_fleet_snapshot(
+                base_url,
+                env["PI_API_KEY"],
+                mid,
+                allow_disjoint_siblings="--allow-disjoint-siblings" in argv,
+            )
+            barrier.wait()
+            with state_lock:
+                models_state[mid]["in_flight"] = 0
+            return 0
+
+        def make_relay(
+            mid: str,
+            expected_models: tuple[str, ...] | None = None,
+        ) -> relay.ScopedRelay:
+            return relay.ScopedRelay(
+                relay.RelayConfig(
+                    upstream_url=root_url + "/v1",
+                    upstream_token=up_auth,
+                    allowed_model=mid,
+                    worker_token=f"wk-{mid}",
+                    expose_fleet_guard=True,
+                    expected_models=expected_models or (mid,),
+                ),
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sb").mkdir()
+            with (
+                patch.object(fleet_queue, "check_disk", return_value={}),
+                patch.object(fleet_queue, "process_leftovers", return_value=[]),
+                patch.object(fleet_queue, "SANDBOX_ROOT", root / "sb"),
+                patch.object(fleet_queue, "run_command", side_effect=fake_run_command),
+                patch.object(
+                    fleet_queue.validate_results,
+                    "validate_command_results",
+                    return_value={"ok": True, "errors": []},
+                ),
+            ):
+                rc = fleet_queue.packed_queue(
+                    client=fleet_queue.RadianceClient(root_url, up_auth),
+                    manifest=manifest,
+                    out_dir=root / "out",
+                    commands_for_model=lambda m, _o: [
+                        (
+                            "long_context",
+                            [
+                                "python3",
+                                "model-reportcard/bench/suites/long_context.py",
+                                "--model",
+                                m,
+                                "--base-url",
+                                root_url + "/v1",
+                            ],
+                        ),
+                    ],
+                    checkpoint_path=root / "cp.json",
+                    env_base={},
+                    scratch_root=root / "sc",
+                    min_free_gb=1,
+                    min_tmp_mb=1,
+                    command_timeout_s=10,
+                    drain_timeout_s=2,
+                    relay_factory=make_relay,
+                )
+        self.assertEqual(rc, 0)
+        for mid, expected_min_gb in (("p1", 32.0), ("p2", 40.0)):
+            self.assertIn("--allow-disjoint-siblings", seen_argvs[mid])
+            snap = snaps[mid]
+            self.assertIsNotNone(snap)
+            if snap is not None:
+                self.assertEqual(snap["busy_other_models"], [])
+                self.assertEqual(snap["min_free_gb"], expected_min_gb)
 
 
 if __name__ == "__main__":

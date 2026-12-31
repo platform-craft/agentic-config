@@ -121,7 +121,12 @@ def _sanitize_fleet(
     )
     if bad_model or any(m not in by_id or str(by_id[m].get("state") or "") not in RESIDENT_STATES for m in expected):
         _fail("fleet_invariant_failed")
-    exp_cards = {cid for m in expected for cid in parsed[m][0]}
+    exp_card_list = [cid for m in expected for cid in parsed[m][0]]
+    exp_cards = set(exp_card_list)
+    if len(expected) > 1 and (
+        any(not parsed[m][0] for m in expected) or len(exp_card_list) != len(exp_cards)
+    ):
+        _fail("fleet_invariant_failed")
     allow_cards = {cid for m in allow_set if m in parsed for cid in parsed[m][0]}
     if (allow_cards and any(not parsed[m][0] for m in expected)) or (exp_cards & allow_cards):
         _fail("fleet_invariant_failed")

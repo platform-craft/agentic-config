@@ -419,6 +419,7 @@ class RenderScoresDashboardTests(unittest.TestCase):
                     {
                         "fleet": {
                             "Radiance": {"gpus": "4x 96GB", "endpoint": "http://192.168.1.50:8000"},
+                            "ai-server.internal.lan": {"label": "GPU Box", "notes": "at [::1]:9885"},
                             "source_path": "/home/alice/fleet.toml",
                         },
                         "models": {
@@ -430,10 +431,15 @@ class RenderScoresDashboardTests(unittest.TestCase):
                                     "Fast coding model via http://192.168.1.50:9885 "
                                     "Bearer tok_super_secret sk-proj-abc12345 "
                                     "api_key=mysecretkey /home/alice/secret "
-                                    "git.infra.lan.animus.design for private-customer-repo"
+                                    "git.infra.lan.animus.design ipv6 ::1 fd12:3456:789a::1 "
+                                    "fe80::1 [::1]:9885 for private-customer-repo"
                                 ),
                                 "tags": ["coding", "tp4", "private-customer-repo"],
                                 "unknown_secret_key": "should-be-dropped",
+                            },
+                            "http://192.168.1.50/evil-model": {
+                                "family": "Leak",
+                                "notes": "drop me",
                             },
                         },
                     },
@@ -480,6 +486,11 @@ class RenderScoresDashboardTests(unittest.TestCase):
                     "sk-proj-abc12345",
                     "mysecretkey",
                     "animus.design",
+                    "ai-server.internal.lan",
+                    "::1",
+                    "fd12:3456:789a::1",
+                    "fe80::1",
+                    "evil-model",
                     "should-be-dropped",
                 ):
                     self.assertNotIn(forbidden, content, f"{forbidden} leaked in {fname}")
@@ -506,21 +517,47 @@ class RenderScoresDashboardTests(unittest.TestCase):
                 self.assertIn("redacted-coding-task", m1_meta["notes"])
                 self.assertIn("redacted-coding-task", m1_meta["tags"])
                 self.assertNotIn("unknown_secret_key", m1_meta)
+                self.assertNotIn("http://192.168.1.50/evil-model", payload["model_metadata"]["models"])
+                self.assertIn("Radiance", payload["model_metadata"]["fleet"])
+                self.assertNotIn("ai-server.internal.lan", payload["model_metadata"]["fleet"])
                 self.assertNotIn("endpoint", payload["model_metadata"]["fleet"]["Radiance"])
                 self.assertNotIn("source_path", payload["model_metadata"]["fleet"])
 
-            # Direct sanitize_report_data also enforces allowlists on raw model_metadata dicts.
+            # Direct sanitize_report_data enforces allowlists, public fleet keys, IPv6, and nested dict keys.
             raw_meta: dict[str, object] = {
-                "fleet": {"Radiance": {"gpus": "4x", "secret_key": "x", "notes": "10.0.0.9"}},
-                "models": {"m1": {"family": "F", "notes": "password=abc", "extra": "drop"}},
+                "fleet": {
+                    "Radiance": {"gpus": "4x", "secret_key": "x", "notes": "10.0.0.9 fd00::1"},
+                    "ai-server.internal.lan": {"label": "drop"},
+                },
+                "models": {"m1": {"family": "F", "notes": "password=abc fe80::1", "extra": "drop"}},
                 "extra_top": "drop",
             }
-            render_scores.sanitize_report_data({"groups": [], "points": []}, model_metadata=raw_meta)
+            raw_bb: list[dict[str, object]] = [
+                {
+                    "label": "bb1",
+                    "nested": {"http://192.168.1.50:9885": "drop-key", "ok": "at [::1]:9885"},
+                },
+            ]
+            raw_kv: list[dict[str, object]] = [
+                {
+                    "model": "m1",
+                    "nested": {"http://192.168.1.50:9885": "drop-key", "note": "fe80::1"},
+                },
+            ]
+            render_scores.sanitize_report_data(
+                {"groups": [], "points": []},
+                betterbench=raw_bb,
+                kv_capacity=raw_kv,
+                model_metadata=raw_meta,
+            )
             self.assertEqual(set(raw_meta), {"fleet", "models"})
+            self.assertEqual(set(raw_meta["fleet"]), {"Radiance"})
             self.assertNotIn("secret_key", raw_meta["fleet"]["Radiance"])
-            self.assertEqual(raw_meta["fleet"]["Radiance"]["notes"], "[redacted]")
+            self.assertEqual(raw_meta["fleet"]["Radiance"]["notes"], "[redacted] [redacted]")
             self.assertNotIn("extra", raw_meta["models"]["m1"])
-            self.assertEqual(raw_meta["models"]["m1"]["notes"], "[redacted]")
+            self.assertEqual(raw_meta["models"]["m1"]["notes"], "[redacted] [redacted]")
+            self.assertEqual(raw_bb[0]["nested"], {"ok": "at [redacted]"})
+            self.assertEqual(raw_kv[0]["nested"], {"note": "[redacted]"})
 
             # Missing or malformed metadata JSON returns {}.
             self.assertEqual(render_scores.load_model_metadata(root / "no-such.json"), {})

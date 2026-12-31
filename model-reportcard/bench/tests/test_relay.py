@@ -252,3 +252,154 @@ class RelayUnitTests(unittest.TestCase):
                 self.assertEqual(snap["min_free_gb"], 40.0)
                 self.assertEqual(sorted(snap["card_free_gb"]), ["2", "3"])
                 self.assertEqual(snap["busy_other_models"], [])
+
+    def test_long_context_missing_or_invalid_card_vram_fails_closed(self) -> None:
+        gb = 1024**3
+        target = {
+            "id": "bench-tp2",
+            "state": "resident",
+            "tp": 2,
+            "file": "bench.rad",
+            "cards": [2, 3],
+            "in_flight": 0,
+            "waiting": 0,
+            "pinned": False,
+            "loads": 1,
+            "unloads": 0,
+            "parks": 0,
+        }
+        fleet_payload = [b"{}"]
+
+        class _FleetUp(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_a: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                body = fleet_payload[0]
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), _FleetUp)
+        (t := threading.Thread(target=srv.serve_forever, daemon=True)).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), t.join(timeout=2)))
+        up_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+
+        with relay.ScopedRelay(
+            relay.RelayConfig(
+                up_url,
+                _UP_TOK,
+                "bench-tp2",
+                _WK_TOK,
+                expose_fleet_guard=True,
+                expected_models=("bench-tp2",),
+            ),
+        ) as r:
+            bad_card_sets = (
+                # Card 3 completely missing.
+                [{"card": 2, "free_bytes": 44 * gb}],
+                # Card 3 present with null/unusable free reading.
+                [{"card": 2, "free_bytes": 44 * gb}, {"card": 3, "vram_free_gb": None, "free_bytes": None}],
+                # Card 3 present with boolean or negative free reading.
+                [{"card": 2, "free_bytes": 44 * gb}, {"card": 3, "vram_free_gb": True}],
+                [{"card": 2, "free_bytes": 44 * gb}, {"card": 3, "vram_free_gb": -1.0}],
+            )
+            for cards_list in bad_card_sets:
+                fleet_payload[0] = json.dumps({"models": [target], "cards": cards_list}).encode()
+                snap = long_context.get_radiance_fleet_snapshot(r.root_url, _WK_TOK, "bench-tp2")
+                self.assertIsNotNone(snap)
+                if snap is not None:
+                    self.assertIsNone(snap["min_free_gb"])
+
+    def test_multi_expected_requires_pairwise_disjoint_cards_and_disjoint_siblings(self) -> None:
+        gb = 1024**3
+        p1 = {"id": "p1", "state": "resident", "tp": 2, "file": "p1.rad", "cards": [0, 1], "in_flight": 1, "waiting": 0}
+        p2 = {"id": "p2", "state": "resident", "tp": 2, "file": "p2.rad", "cards": [2, 3], "in_flight": 1, "waiting": 0}
+        cards = [
+            {"card": 0, "free_bytes": 38 * gb},
+            {"card": 1, "free_bytes": 34 * gb},
+            {"card": 2, "free_bytes": 46 * gb},
+            {"card": 3, "free_bytes": 42 * gb},
+        ]
+        fleet_payload = [json.dumps({"models": [p1, p2], "cards": cards}).encode()]
+
+        class _FleetUp(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_a: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                body = fleet_payload[0]
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), _FleetUp)
+        (t := threading.Thread(target=srv.serve_forever, daemon=True)).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), t.join(timeout=2)))
+        up_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+
+        with relay.ScopedRelay(
+            relay.RelayConfig(
+                up_url,
+                _UP_TOK,
+                "p1",
+                _WK_TOK,
+                expose_fleet_guard=True,
+                expected_models=("p1", "p2"),
+            ),
+        ) as r:
+            snap_disjoint = long_context.get_radiance_fleet_snapshot(
+                r.root_url,
+                _WK_TOK,
+                "p1",
+                allow_disjoint_siblings=True,
+            )
+            self.assertIsNotNone(snap_disjoint)
+            if snap_disjoint is not None:
+                self.assertEqual(snap_disjoint["busy_other_models"], [])
+                self.assertEqual(snap_disjoint["min_free_gb"], 34.0)
+
+            snap_strict = long_context.get_radiance_fleet_snapshot(
+                r.root_url,
+                _WK_TOK,
+                "p1",
+                allow_disjoint_siblings=False,
+            )
+            self.assertIsNotNone(snap_strict)
+            if snap_strict is not None:
+                self.assertEqual(snap_strict["busy_other_models"], ["p2"])
+
+            # Overlapping expected cards or missing expected cards fail closed at the relay.
+            for bad_models in (
+                [p1, {**p2, "cards": [1, 2]}],
+                [p1, {**p2, "cards": []}],
+                [{**p1, "cards": []}, p2],
+            ):
+                fleet_payload[0] = json.dumps({"models": bad_models, "cards": cards}).encode()
+                status_bad, _ = _req(r.root_url + "/admin/fleet", _WK_TOK)
+                self.assertEqual(status_bad, HTTPStatus.SERVICE_UNAVAILABLE)
+
+        # Direct long_context fail-closed checks on overlapping or empty sibling cards.
+        fleet_payload[0] = json.dumps({"models": [p1, {**p2, "cards": [1, 2]}], "cards": cards}).encode()
+        snap_overlap = long_context.get_radiance_fleet_snapshot(
+            up_url,
+            _UP_TOK,
+            "p1",
+            allow_disjoint_siblings=True,
+        )
+        self.assertIsNotNone(snap_overlap)
+        if snap_overlap is not None:
+            self.assertEqual(snap_overlap["busy_other_models"], ["p2"])
+
+        fleet_payload[0] = json.dumps({"models": [p1, {**p2, "cards": []}], "cards": cards}).encode()
+        snap_empty = long_context.get_radiance_fleet_snapshot(
+            up_url,
+            _UP_TOK,
+            "p1",
+            allow_disjoint_siblings=True,
+        )
+        self.assertIsNotNone(snap_empty)
+        if snap_empty is not None:
+            self.assertEqual(snap_empty["busy_other_models"], ["p2"])
