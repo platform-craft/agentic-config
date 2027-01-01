@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add boundary escalation and cross-family review rules. See [Models per role](core/flow/models-per-role.md).
 - Add the opt-in **Pull request approval** stage. A pull request stays a draft until two peer agents on different models approve its head commit under their own host accounts and CI passes. `[review.pull_request]` on the default branch turns it on.
 - The C# language pack allows a loop for effects, streaming, or speed, and no longer for readability or allocation. It then agrees with **Pragmatic functional programming**.
 - Add the **Pragmatic functional programming** FLOW section: typed domain data, errors as values, a pure core, one home for each intent, and when to refactor. The design, implementation, and review roles read it. Gate change: the architecture gate asks no citation for such a refactor inside files the change already touches. A new module needs the user's approval before it enters a plan.
