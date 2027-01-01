@@ -16,7 +16,8 @@ When nothing changes for a reader, return **not needed** with the reason. That i
 
 - One rule, one home: link to the owning record or spec. Do not restate it. Index a new page in the same change. A document move updates its entry links and every agent read-first list in the same change. Extend an existing page before you add one.
 - Describe verified code only. Verify every sample and link against the code.
-- Voice: FLOW Gate 9. Keep history out of every page. Keep phase or iteration numbering, finding IDs, verdicts, model names, and `agent-artifacts/` paths out too (Gate 9 owns the rule and its one exception).
+- Voice: FLOW Gate 9. Keep history out of every page. Keep phase, slice, iteration, and milestone numbering out of every page. Keep finding IDs, verdicts, model names, and `agent-artifacts/` paths out too. Gate 9 owns the rule and its one exception.
 - Each page meets FLOW Gate 9 and links the implementation. Add a diagram only when it clarifies the flow. A project file may require diagrams. It may also use data-driven SVG infographics: tracked source data and a tracked renderer, with the rendered files committed.
+- Check each page against FLOW Gate 9 as a map that helps readers navigate the current work and gives guidance. Check comments as signposts for a reason or where to look next. Check that comments do not repeat what the code shows.
 
 Write `agent-artifacts/iteration-{n}/documenter-report.md` and return its absolute path. Note any code/documentation mismatch without fixing it. Documentation earns its place by saying what the code cannot.

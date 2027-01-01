@@ -51,6 +51,8 @@ A missed extra gate fails the same way. An extra gate adds a check. It never rel
    - Document generated code through its generator. A generated file changes at the next run.
    - Descriptive pages state the current truth with no history, except a short note on why a known piece of technical debt is kept. History goes stale and hides the current rule.
    - A changed rule replaces the old text. Add no *superseded*, *previously*, or *now* narrative. Attribute no ruling to a person or date.
+   - A shipped page must omit phase, slice, iteration, and milestone numbering. Numbering shows task progress, not page content.
+   - A page must act as a map that gives guidance and helps readers navigate the current work. Comments must act as signposts that explain a reason or show where to look next. Comments must not repeat what the code shows.
    - Decision records and specs follow **Frozen records** instead.
 10. **Performance review**: when enabled, every feature carries a `performance-reviewer` verdict on the diff after adversarial review ends, before security review.
 11. **Frozen records**: a diff fails when it edits the body of an *Implemented* decision record. It also fails when it edits a frozen spec without recorded user sign-off. Frozen specs are those listed under **Frozen records**.

@@ -20,3 +20,4 @@
 - The composer writes `.opencode/agents/<role>.md` for each wrapper role except the supervisor roles, marked as generated.
 - The Kotlin pack prompts a writing role for Gradle metadata and lock writes (`-M`, `--write-verification-metadata`, `--write-locks`, `--update-locks`). The verification mode stays denied and now covers both dash forms.
 - A consumer that updates past the OpenCode wrapper change must track the composed files. Un-ignore the folder, ignore its contents, then negate each path the composer writes: for OpenCode `!.opencode/`, `.opencode/*`, `!.opencode/agents/`, and `!.opencode/opencode.json`. See **Check for drift** in `docs/usage.md`.
+- Add the numbering rule and guidance on pages as maps and comments as signposts to Gate 9 and the documenter role.
