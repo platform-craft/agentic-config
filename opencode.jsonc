@@ -4,25 +4,28 @@
   // Model bindings live here. The composer writes a model only for a role with
   // a tier (docs/usage.md, Harness permissions and Cost tiers).
   "agent": {
-    "principal": { "model": "ai-server/radiance-architect" },
-    "director": { "model": "ai-server/radiance-architect" },
-    "architect": { "model": "ai-server/radiance-architect" },
+    "principal": { "model": "opencode-go/muse-ember-1.1" },
+    "director": { "model": "opencode-go/muse-ember-1.1" },
+    "architect": { "model": "opencode-go/hy4-flash" },
     "architect-planner": { "model": "ai-server/radiance-architect" },
-    "reviewer": { "model": "ai-server/radiance-architect" },
-    "implementer": { "model": "ai-server/radiance-coder" },
-    "documenter": { "model": "ai-server/radiance-coder" },
-    "bug-squasher": { "model": "ai-server/radiance-coder" },
-    "reviewer-light": { "model": "ai-server/radiance-coder" },
+    "reviewer": { "model": "opencode-go/deepseek-v4.1-flash" },
+    "implementer": { "model": "legion/Qwen4-35B-A3B" },
+    "documenter": { "model": "legion/Qwen4-35B-A3B" },
+    "bug-squasher": { "model": "legion/Qwen4-35B-A3B" },
+    "reviewer-light": { "model": "legion/Qwen4-35B-A3B" },
     "ponytail-auditor": { "model": "openai/gpt-6.2-sol", "variant": "medium" },
     "security-reviewer": { "model": "openai/gpt-6.2-sol" },
     "performance-reviewer": { "model": "openai/gpt-6.2-sol" },
-    "architect-reviewer": { "model": "openai/gpt-6.2-sol", "variant": "medium" },
+    "architect-reviewer": {
+      "model": "openai/gpt-6.2-sol",
+      "variant": "medium",
+    },
     "review-defender": { "model": "openai/gpt-6.2-sol", "variant": "medium" },
     // Peer for FLOW Pull request approval. Not a shared role, so its permissions live here.
     "pull-request-peer": {
       "description": "Reviews one pull request on the host. Cannot edit, push, or merge.",
       "mode": "primary",
-      "model": "ai-server/radiance-architect",
+      "model": "opencode-go/muse-ember-1.1",
       "permission": {
         "*": "deny",
         "glob": "allow",
@@ -30,19 +33,30 @@
         // this agent, so change both together. FLOW Pull request approval checks it before each run.
         "read": {
           "*": "allow",
-          ".env*": "deny", "*/.env*": "deny", "*.env": "deny", "*.mcp.json*": "deny",
-          "*settings.local.json": "deny", "*credentials*": "deny", "*auth.json": "deny",
-          "*.direnv/*": "deny", "*.hprof": "deny",
-          "~/.ssh/*": "deny", "~/.aws/*": "deny", "~/.gnupg/*": "deny", "~/.netrc": "deny",
-          "~/.pgpass": "deny", "~/.codex/*": "deny", "~/.config/opencode/*": "deny",
-          "~/.local/share/opencode/*": "deny"
+          ".env*": "deny",
+          "*/.env*": "deny",
+          "*.env": "deny",
+          "*.mcp.json*": "deny",
+          "*settings.local.json": "deny",
+          "*credentials*": "deny",
+          "*auth.json": "deny",
+          "*.direnv/*": "deny",
+          "*.hprof": "deny",
+          "~/.ssh/*": "deny",
+          "~/.aws/*": "deny",
+          "~/.gnupg/*": "deny",
+          "~/.netrc": "deny",
+          "~/.pgpass": "deny",
+          "~/.codex/*": "deny",
+          "~/.config/opencode/*": "deny",
+          "~/.local/share/opencode/*": "deny",
         },
         "external_directory": "deny",
         "gitea_pull_request_read": "allow",
         "gitea_pull_request_review_write": "allow",
         "gitea-mcp_pull_request_read": "allow",
-        "gitea-mcp_pull_request_review_write": "allow"
-      }
-    }
-  }
+        "gitea-mcp_pull_request_review_write": "allow",
+      },
+    },
+  },
 }
