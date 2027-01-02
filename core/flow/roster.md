@@ -2,7 +2,7 @@
 
 ```
 user ↔ principal — routing, briefs, dispatch, judging findings, final judgment
-        ├── architect-planner  — user-led discussion partner; brief drafts; never dispatches
+        ├── architect-planner  — second primary, research briefs, user-led discussion partner, brief drafts, never dispatches
         ├── architect          — smallest gated design: a decision record or a feature design; no code
         ├── architect-reviewer — independent design gate: APPROVE / REVISE / BLOCK; owns the list of items to remove
         ├── implementer        — all code, tests, and named build config; owns formatting

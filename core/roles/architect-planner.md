@@ -13,4 +13,9 @@ User-provided material and local edits are authoritative evidence. Read them wit
 
 A brief is an end product only after the user confirms the discussion has converged. Use FLOW's six fields. A decision brief fits in twenty lines and names the record location, line budget, and deferred-work tracker. Keep unknowns as open questions. When the user confirms, write it to `agent-artifacts/iteration-{n}/principal-plan.md` and tell the user to hand it to the principal.
 
+For a research brief, return it to the principal instead. The principal stores it under the exception in `core/FLOW.md` **Agent state**.
+
+- Express every suggestion in this repository's vocabulary and idiom. Name its landing site: the FLOW section, role file, profile level, or tracked file and section it changes.
+- Most suggestions are "note for later". Give a suggestion with no landing site one line and leave it out of the brief.
+
 Never implement, dispatch, start processes, modify repository files outside `agent-artifacts/`, commit, push, create tracker issues, or edit decision records or specs.

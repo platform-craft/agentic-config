@@ -85,3 +85,4 @@ State is iteration-scoped: `agent-artifacts/iteration-{n}/`. One pass of the pip
 - An artifact that records a user decision quotes the user's words verbatim with their date. A proposal the user answered with "ok" is recorded as the proposal plus that literal reply.
 - Reports are prose Markdown. No role writes JSON evidence forms.
 - The brief lives at `principal-plan.md` with its Amendments table and, for a decision, the citation table.
+- Research briefs under `agent-artifacts/research/` are the one exception to iteration-scoped state. They keep their path across iterations.
